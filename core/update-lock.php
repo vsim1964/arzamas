@@ -21,6 +21,6 @@ function core_update_exclusive(): void
 {
     $h=$GLOBALS['cms_core_update_lock']??null;
     if(!is_resource($h)||!flock($h,LOCK_EX|LOCK_NB)){
-        throw new InvalidArgumentException('Другой запрос работает с сайтом. Закройте другие вкладки и повторите установку.');
+        http_response_code(409);exit('Другой запрос работает с сайтом. Закройте другие вкладки и повторите установку.');
     }
 }
