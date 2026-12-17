@@ -4,6 +4,14 @@ on:
     branches: [main]
     paths:
       - 'admin/core-update.php'
+      - 'admin/module-install.php'
+      - 'admin/modules.php'
+      - 'core/update-lock.php'
+      - 'core/bootstrap.php'
+      - 'modules/site/core-installer.php'
+      - 'modules/site/module-package.php'
+      - 'tools/recover-core-update.php'
+      - 'tests/package-installers.php'
       - 'admin/maintenance.php'
       - 'modules/site/update-package.php'
       - 'tools/build-update.py'
@@ -30,5 +38,14 @@ jobs:
           php -l admin/maintenance.php
           php -l modules/site/update-package.php
           php -l tests/update-package.php
+          php -l core/update-lock.php
+          php -l core/bootstrap.php
+          php -l admin/module-install.php
+          php -l admin/modules.php
+          php -l modules/site/core-installer.php
+          php -l modules/site/module-package.php
+          php -l tools/recover-core-update.php
+          php -l tests/package-installers.php
           php tests/update-package.php
+          php tests/package-installers.php
           python3 tests/update-builder.py
