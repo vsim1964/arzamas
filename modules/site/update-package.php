@@ -22,7 +22,7 @@ function update_core_path(string $path): bool
     return in_array($parts[0],['admin','assets','core','database','docs','install','modules','packages','tests','themes','tools'],true);
 }
 
-function update_package_inspect(string $file,string $trustedHash,string $version,int $schema): array
+function update_package_inspect(string $file,string $trustedHash,string $version,int $schema,bool $details=false): array
 {
     if(!class_exists('ZipArchive')){throw new InvalidArgumentException('В PHP необходимо включить расширение zip.');}
     $trustedHash=strtolower(trim($trustedHash));
@@ -82,6 +82,6 @@ function update_package_inspect(string $file,string $trustedHash,string $version
             $seen[strtolower($path)]=true;
         }
         return ['from'=>$m['from'],'to'=>$m['to'],'from_schema'=>$m['from_schema'],'to_schema'=>$m['to_schema'],
-                'files'=>count($m['files']),'delete'=>count($m['delete']),'sha256'=>$actualHash];
+                'files'=>count($m['files']),'delete'=>count($m['delete']),'sha256'=>$actualHash]+($details?['manifest'=>$m]:[]);
     }finally{$zip->close();}
 }
