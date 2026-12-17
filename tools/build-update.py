@@ -77,6 +77,7 @@ def build(repo, old_ref, new_ref, output):
         "format": "arzamas-update-v1",
         "from": old_v, "to": new_v, "from_schema": old_s, "to_schema": new_s,
         "source_commit": old_commit, "target_commit": new_commit,
+        "source_files": {p: hashlib.sha256(old_files[p]).hexdigest() for p in sorted(old_files)},
         "files": {p: hashlib.sha256(new_files[p]).hexdigest() for p in sorted(new_files)},
         "delete": sorted(old_files.keys() - new_files.keys()),
     }
