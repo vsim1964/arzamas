@@ -1,0 +1,18 @@
+{
+  "label": "Классическая",
+  "description": "Книжное оформление: тёплый фон, засечки, спокойная типографика.",
+  "defaults": {
+    "background": "#f3eee4",
+    "surface": "#fffcf5",
+    "text": "#332a23",
+    "accent": "#805020",
+    "header": "#534235",
+    "header_text": "#fffaf0",
+    "font": "serif",
+    "heading_font": "serif",
+    "font_size": 18,
+    "site_width": 1200,
+    "sidebar_width": 240,
+    "radius": 3
+  }
+}

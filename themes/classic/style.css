@@ -1,0 +1,4 @@
+.theme-classic .article-body{line-height:1.85}
+.theme-classic .hero{border-top:3px double var(--cms-accent)}
+.theme-classic .block-title{border-bottom:1px solid var(--cms-accent);padding-bottom:8px}
+.theme-classic .brand{font-weight:600}

@@ -1,0 +1,128 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../core/bootstrap.php';
+require_installation();
+$errors = [];
+try {
+    $user = require_material_access();
+    if (!materials_ready()) {
+        redirect('admin/');
+    }
+    $id = material_id($_GET['id'] ?? '0');
+    $row = $id ? material_find($id) : null;
+    if (isset($_GET['id']) && !$row) {
+        not_found();
+    }
+    $returnToPage=$id>0&&($_GET['return']??'')==='material';
+    $returnPath=$returnToPage?material_display_path($id,$row['status']):'admin/materials.php';
+    $data = $row ?: ['title'=>'','body'=>'','material_date'=>date('Y-m-d'),'status'=>'draft'];
+    $alias=$id?material_alias($id):null;
+    $oldImage = $row['image_name'] ?? null;
+    $oldSidebar = material_sidebar_image($id);
+    $richHtml = $id ? rich_load($id) : null;
+    if (!$id && !isset($_GET['type'])) { redirect('admin/material-create.php'); }
+    $type = $id ? content_type_for_material($id) : content_type(material_id($_GET['type'] ?? ''));
+    if (!$type) { not_found(); }
+    $typeId = (int)$type['id'];
+    if($id?!material_permission($user,'edit',$row,$typeId):!has_permission($user,'create',$typeId)){access_denied();}
+    $canPublish=has_permission($user,'publish',$typeId);
+    $currentStatus=$row['status']??'draft';
+    $statusOptions=[$currentStatus=>material_statuses()[$currentStatus]];
+    if($id){foreach(material_status_targets($currentStatus) as $target=>$label){if(material_can_change_status($user,$row,$typeId,$target)){$statusOptions[$target]=material_statuses()[$target];}}}
+    $definitions = content_fields($typeId);
+    $values = $id ? field_values($id) : [];
+    $groups = taxonomy_groups($typeId);
+    $selectedTerms = $id ? material_term_ids($id) : [];
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if ($_POST === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            $errors[] = 'Запрос слишком велик. Проверьте размер изображения и лимит post_max_size в PHP.';
+        } else {
+            verify_csrf();
+            $data = [
+                'title'=>trim(post_string('title')),
+                'body'=>post_string('body'),
+                'summary'=>post_string('summary'),
+                'material_date'=>post_string('material_date'),
+                'status'=>post_string('status'),
+            ];
+            if(!$canPublish&&$data['status']==='published'){access_denied();}
+            if(!isset($statusOptions[$data['status']])){$errors[]='Недопустимый переход между статусами.';}
+            if(post_string('rich_mode')==='1'){
+                try{
+                    if(!is_string($_POST['rich_html']??null)){throw new InvalidArgumentException('Текст редактора не передан.');}
+                    $richHtml=rich_clean($_POST['rich_html']);
+                    $data['body']=rich_plain($richHtml);
+                    $data['rich_html']=$richHtml;
+                }catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
+            }elseif($richHtml!==null){
+                $errors[]='Для изменения форматированного материала нужен работающий визуальный редактор. Включите JavaScript и PHP DOM.';
+            }
+            $errors = array_merge($errors,validate_material($data));
+            [$values,$fieldErrors] = submitted_fields($definitions,$_POST['custom'] ?? [],$id);
+            $errors = array_merge($errors,$fieldErrors);
+            if(post_string('form_complete')!=='1'){
+                $errors[]='Форма передана не полностью. Проверьте лимит max_input_vars в PHP.';
+            }else{
+                try{$selectedTerms=validated_term_ids($groups,$_POST['terms']??[]);}
+                catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
+            }
+            if (!$errors) {
+                $newImage = null; $newSidebar = null;
+                try {
+                    $file = $_FILES['image'] ?? [];
+                    $newImage = save_image(is_array($file) ? $file : [],post_string('image_original')==='1');
+                    $image = $newImage ?? (post_string('remove_image') === '1' ? null : $oldImage);
+                    $sidebarFile=$_FILES['sidebar_image']??[];
+                    $newSidebar=save_image(is_array($sidebarFile)?$sidebarFile:[],post_string('sidebar_image_original')==='1');
+                    if($newSidebar!==null||post_string('remove_sidebar_image')==='1'){$data['sidebar_image']=$newSidebar;}
+                    save_typed_material($id, $data, $image, (int) $user['id'], $typeId, $values, $selectedTerms);
+                    if ($oldImage !== $image) {
+                        remove_image($oldImage);
+                    }
+                    redirect($returnToPage?material_display_path($id,$data['status']):'admin/materials.php?saved=1');
+                } catch (InvalidArgumentException $error) {
+                    remove_image($newImage); remove_image($newSidebar);
+                    $errors[] = $error->getMessage();
+                } catch (Throwable $error) {
+                    remove_image($newImage); remove_image($newSidebar);
+                    throw $error;
+                }
+            }
+        }
+    }
+} catch (Throwable $error) {
+    unavailable($error);
+}
+page_start($id ? 'Редактирование материала' : 'Новый материал', true);
+?>
+<p><a href="<?= e(url('admin/materials.php')) ?>">Материалы</a> / <?= $id ? 'Редактирование' : 'Создание' ?></p>
+<section class="panel">
+<h1><?= $id ? 'Редактирование материала' : 'Новый материал' ?></h1><?php if($id&&is_superadmin($user)): ?><p><a href="<?= e(url(page_presentation_url('material','page',$id))) ?>">Индивидуальная компоновка</a></p><?php endif; ?><p class="muted">Тип: <?= e($type['label']) ?><?php if(!$id): ?> · <a href="<?= e(url('admin/material-create.php')) ?>">Выбрать другой</a><?php elseif(is_superadmin($user)): ?> · <a class="button secondary" href="<?= e(url('admin/material-type-change.php?id='.$id.($returnToPage?'&return=material':''))) ?>">Изменить тип материала</a><?php endif; ?></p>
+<?php if(($_GET['type_changed']??'')==='1'): ?><p class="notice">Тип материала изменён. Прежние значения сохранены в архиве.</p><?php endif; ?>
+<?php foreach ($errors as $error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endforeach; ?>
+<form method="post" enctype="multipart/form-data">
+<?= csrf_field() ?>
+<label for="title">Заголовок</label><input id="title" name="title" required maxlength="255" value="<?= e($data['title']) ?>">
+<?php if($alias!==null): ?><p class="muted">Адрес материала: <?= e(url($alias)) ?><?php if(is_superadmin($user)): ?> · <a href="<?= e(url('admin/site.php')) ?>">Изменить адрес</a><?php endif; ?></p><?php else: ?><small>Короткий адрес будет создан автоматически при сохранении.</small><?php endif; ?>
+<label for="summary">Анонс</label><textarea id="summary" name="summary" rows="4" maxlength="5000"><?= e($data['summary']??'') ?></textarea><small>Краткое описание для списков материалов. Если пусто, анонс строится из текста.</small>
+<?php render_rich_editor($data['body'],$richHtml); ?>
+<div class="fields"><div><label for="material_date">Дата публикации (задаётся редактором)</label><input id="material_date" name="material_date" type="date" required value="<?= e($data['material_date']) ?>"></div>
+<div><label for="status">Статус</label><select id="status" name="status"><?php foreach($statusOptions as $status=>$label): ?><option value="<?= e($status) ?>" <?= $data['status']===$status?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div></div>
+<label for="image">Основное изображение</label>
+<?php if ($oldImage): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id)) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_image" value="1"> Удалить текущее изображение</label><?php endif; ?>
+<input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp,image/gif">
+<label class="checkbox-label"><input type="checkbox" name="image_original" value="1"> Загрузить обложку без оптимизации</label>
+<small>JPEG, PNG, WebP, GIF; до 5 МБ, с учётом настроек PHP. Новое изображение заменяет прежнее. Автоматическая оптимизация применяется при загрузке нового файла.</small>
+<h2 class="field-heading">Дополнительное изображение</h2>
+<?php if($oldSidebar): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id.'&slot=sidebar')) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_sidebar_image" value="1"> Удалить дополнительное изображение</label><?php endif; ?>
+<label for="sidebar_image">Фото, портрет или обложка</label><input type="file" id="sidebar_image" name="sidebar_image" accept="image/jpeg,image/png,image/webp,image/gif">
+<label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
+<small>Необязательное изображение; его место задаётся компоновкой. JPEG, PNG, WebP, GIF; до 5 МБ. Основное изображение не изменяется.</small>
+<?php if($definitions): ?><h2 class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
+<?php render_taxonomy_fields($groups,$selectedTerms); ?>
+<input type="hidden" name="form_complete" value="1">
+<div class="form-actions"><button>Сохранить</button><a href="<?= e(url($returnPath)) ?>">Отмена</a></div>
+</form>
+</section>
+<script src="<?= e(url('assets/js/references.js')) ?>" defer></script>
+<script src="<?= e(url('assets/js/rich-editor.js?v='.CMS_VERSION)) ?>" defer></script><?php page_end(); ?>

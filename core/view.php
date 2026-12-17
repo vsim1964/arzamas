@@ -1,0 +1,47 @@
+<?php
+declare(strict_types=1);
+
+function page_start(string $title,bool $admin=false,array $context=[]): void
+{
+    // Installation, administration and error pages retain the base interface.
+    $themed=!$admin&&$context!==[]&&installed();
+    $state=$themed?theme_public_state():['key'=>'','site_name'=>CMS_NAME,'logo'=>'','config'=>theme_defaults()];
+    $GLOBALS['cms_render_theme']=$themed?$state['key']:'';
+    if($themed&&site_maintenance_active()){http_response_code(503);header('Retry-After: 300');$themed=false;$GLOBALS['cms_render_theme']='';$state=['key'=>'','site_name'=>CMS_NAME,'logo'=>'','config'=>theme_defaults()];$regions=[];$columns='';$GLOBALS['cms_page_layout']=['regions'=>[],'state'=>$state,'themed'=>false];$navUser=null;require theme_template('page-start');echo '<section class="panel"><h1>Техническое обслуживание</h1><p>Сайт временно закрыт.</p><a href="'.e(url('admin/')).'">Управление</a></section>';page_end();exit;}
+    $candidates=$themed?page_presentation_public_candidates($context):[];
+    foreach($candidates as $layout){
+        $context['layout_mode']=$layout['mode'];
+        $context['layout_has_material_parts']=false;foreach($layout['rows'] as $r){if($r['kind']==='material_title'&&$r['enabled']&&$r['block_enabled']){$context['layout_has_material_parts']=true;break;}}
+        $context['layout_has_alphabet']=false;foreach($layout['rows'] as $r){if($r['kind']==='alphabet'&&$r['enabled']&&$r['block_enabled']){$context['layout_has_alphabet']=true;break;}}
+        $renderedKinds=[];$regionParts=[];
+        $regions=prepare_public_regions($context,$layout['rows'],$renderedKinds,$regionParts);
+        // Never replace the native content if a mandatory renderer produced no output.
+        if($layout['mode']==='blocks'&&!layout_render_complete($context['scope'],$renderedKinds)){
+            if(page_presentation_is_preview()){page_presentation_preview_error('Обязательный блок не вывел содержимое. Проверьте компоновку.');}
+            error_log('CMS layout fallback: mandatory content unavailable');
+            unset($context['layout_mode'],$context['layout_has_alphabet'],$context['layout_has_material_parts']);
+            continue;
+        }
+        $columns=region_columns($regions);
+        $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>true,'context'=>$context,'layout_mode'=>$layout['mode'],'layout_level'=>$layout['level'],'layout_id'=>$layout['id'],'region_parts'=>$regionParts];
+        require CMS_ROOT.'/themes/base/templates/layout-start.php';return;
+    }
+    $regions=$themed?prepare_site_menus(prepare_public_regions($context)):[];
+    $columns=region_columns($regions);
+    $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>$themed,'context'=>$context];
+    $navUser=null;
+    if($admin&&installed()){try{$navUser=current_user();}catch(Throwable $error){error_log('CMS navigation: '.get_class($error));}}
+    require theme_template('page-start');
+}
+
+function page_end(?callable $afterContent=null,?callable $afterPage=null): void
+{
+    $layout=$GLOBALS['cms_page_layout']??[];
+    $regions=$layout['regions']??[];$state=$layout['state']??['site_name'=>CMS_NAME];$themed=$layout['themed']??false;
+    if(isset($layout['layout_mode'])){
+        $context=$layout['context']??[];$regionParts=$layout['region_parts']??[];$columns=region_columns($regions);
+        require CMS_ROOT.'/themes/base/templates/layout-end.php';return;
+    }
+    if($afterContent!==null){$afterContent();}
+    require theme_template('page-end');
+}

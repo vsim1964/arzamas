@@ -1,0 +1,3 @@
+.theme-dark{color-scheme:dark}
+.theme-dark .hero{border-left:4px solid var(--cms-accent)}
+.theme-dark .view-item,.theme-dark .site-block{box-shadow:none}

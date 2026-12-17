@@ -1,0 +1,255 @@
+<?php
+declare(strict_types=1);
+
+const MATERIAL_JSON_BYTES=4194304;
+const MATERIAL_JSON_COUNT=100;
+
+function material_json_key(mixed $v): string
+{
+    if(!is_string($v)||!valid_machine_name($v)){throw new InvalidArgumentException('Недопустимое системное имя материала, типа, поля или словаря.');}
+    return $v;
+}
+function material_json_object(mixed $v,string $label): array
+{
+    if(!($v instanceof stdClass)){throw new InvalidArgumentException('Ожидается объект '.$label.'.');}
+    return get_object_vars($v);
+}
+function material_json_list(mixed $v,int $limit,string $label): array
+{
+    if(!is_array($v)||!array_is_list($v)||count($v)>$limit){throw new InvalidArgumentException('Некорректный массив '.$label.'.');}
+    return $v;
+}
+function material_json_decode(string $raw,string $today): array
+{
+    if(strlen($raw)>MATERIAL_JSON_BYTES){throw new InvalidArgumentException('Размер файла превышает 4 МиБ.');}
+    if(str_starts_with($raw,"\xEF\xBB\xBF")){$raw=substr($raw,3);}
+    try{$doc=json_decode($raw,false,64,JSON_THROW_ON_ERROR);}catch(JsonException $e){throw new InvalidArgumentException('Некорректный JSON: '.$e->getMessage());}
+    if(!($doc instanceof stdClass)||($doc->format??null)!=='arzamas-materials'||($doc->version??null)!==1){throw new InvalidArgumentException('Ожидается формат arzamas-materials версии 1.');}
+    $rows=material_json_list($doc->materials??null,MATERIAL_JSON_COUNT,'materials');$out=[];
+    if(!$rows){throw new InvalidArgumentException('Файл не содержит материалов.');}
+    foreach($rows as $r){
+        $r=material_json_object($r,'material');
+        if(array_diff(array_keys($r),['key','type','title','status','body','body_format','material_date','summary','fields','taxonomy'])){
+            throw new InvalidArgumentException('Неизвестное свойство материала; изображения обложки пока не импортируются.');
+        }
+        $key=material_json_key($r['key']??null);
+        if(isset($out[$key])){throw new InvalidArgumentException('Повтор ключа '.$key.'.');}
+        $type=material_json_key($r['type']??null);
+        $title=$r['title']??null;$body=$r['body']??null;$date=$r['material_date']??$today;
+        $format=$r['body_format']??'html';$status=$r['status']??'draft';
+        if(!is_string($title)||!is_string($body)||!is_string($date)||!valid_material_date($date)||
+           !in_array($format,['html','text'],true)||!isset(material_statuses()[is_string($status)?$status:''])||
+           !preg_match('/\A.{1,255}\z/us',trim($title))||strlen($body)>rich_limit()||str_contains($body,"\0")||str_contains($title,"\0")){
+            throw new InvalidArgumentException('Проверьте заголовок, текст, формат и дату: '.$key);
+        }
+        // Imported HTML goes through exactly the same filter as the editor.
+        $html=$format==='html'?rich_clean($body):null;
+        $plain=$html===null?$body:rich_plain($html);
+        $data=['title'=>trim($title),'body'=>$plain,'summary'=>$r['summary']??'','material_date'=>$date,'status'=>'draft'];
+        if($errors=validate_material($data)){throw new InvalidArgumentException($key.': '.implode(' ',$errors));}
+        $fields=material_json_object($r['fields']??new stdClass(),'fields');$taxonomy=material_json_object($r['taxonomy']??new stdClass(),'taxonomy');
+        foreach($fields as $name=>$value){material_json_key($name);}
+        foreach($taxonomy as $name=>$paths){
+            material_json_key($name);
+            foreach(material_json_list($paths,5000,'термины') as $path){
+                if(!material_json_list($path,64,'путь термина')){throw new InvalidArgumentException('Пустой путь термина.');}
+                foreach($path as $part){if(!is_string($part)||!valid_label($part)){throw new InvalidArgumentException('Некорректное название термина.');}}
+            }
+        }
+        $out[$key]=['key'=>$key,'type'=>$type,'data'=>$data,'html'=>$html,'fields'=>$fields,'taxonomy'=>$taxonomy,'requested_status'=>$status];
+    }
+    return $out;
+}
+
+function material_json_scalar(array $f,mixed $value): string
+{
+    if($value===null){$value='';}
+    if(is_int($value)&&in_array($f['field_type'],['integer','decimal'],true)){$value=(string)$value;}
+    if(is_bool($value)&&$f['field_type']==='boolean'){$value=$value?'1':'0';}
+    if(!is_string($value)||str_contains($value,"\0")||preg_match('//u',$value)!==1||!valid_field_value($f,$value)){
+        throw new InvalidArgumentException('Некорректное значение поля '.$f['machine_name'].'.');
+    }
+    return $value;
+}
+function material_json_reference_keys(array $f,mixed $value,bool $multiple): array
+{
+    if($value===null||$value===''){$value=[];}
+    if(is_string($value)){$value=[$value];}
+    $keys=material_json_list($value,100,'ссылки');
+    if((!$multiple&&count($keys)>1)||($f['required_flag']&&!$keys)){throw new InvalidArgumentException('Неверное количество ссылок: '.$f['machine_name']);}
+    foreach($keys as $key){material_json_key($key);}
+    if(count(array_unique($keys))!==count($keys)){throw new InvalidArgumentException('Повтор ссылки: '.$f['machine_name']);}
+    return $keys;
+}
+function material_json_term_path(array $terms,array $path): int
+{
+    $parent=0;
+    foreach($path as $label){
+        $matches=[];
+        foreach($terms as $t){if((int)($t['parent_id']??0)===$parent&&$t['label']===$label){$matches[]=(int)$t['id'];}}
+        if(count($matches)!==1){throw new InvalidArgumentException('Термин не найден или неоднозначен: '.implode(' / ',$path));}
+        $parent=$matches[0];
+    }
+    return $parent;
+}
+function material_json_term_names(array $terms,int $id): array
+{
+    $byId=[];foreach($terms as $t){$byId[(int)$t['id']]=$t;}
+    $path=[];$seen=[];
+    while($id){
+        if(!isset($byId[$id])||isset($seen[$id])||count($path)>=64){throw new InvalidArgumentException('Некорректная иерархия термина.');}
+        $seen[$id]=true;$t=$byId[$id];array_unshift($path,$t['label']);$id=(int)($t['parent_id']??0);
+    }
+    return $path;
+}
+
+function material_json_plan(PDO $pdo,array $input,bool $lock=false): array
+{
+    $suffix=$lock?' FOR UPDATE':'';
+    // Lock type rows first, consistently with ordinary material editing.
+    $types=$pdo->query('SELECT * FROM cms_content_types ORDER BY id'.$suffix)->fetchAll();
+    $byName=[];foreach($types as $t){$byName[$t['machine_name']]=$t;}
+    $keyRows=$pdo->query('SELECT k.machine_name,k.material_id,mm.type_id FROM cms_material_keys k JOIN cms_material_type_map mm ON mm.material_id=k.material_id ORDER BY k.machine_name'.$suffix)->fetchAll();
+    $keys=[];foreach($keyRows as $r){$keys[$r['machine_name']]=$r;}
+    $plan=[];$new=0;$skipped=0;$references=0;$termsCount=0;$fieldCount=0;$titles=[];
+    $titleQuery=$pdo->prepare('SELECT m.id FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id WHERE mm.type_id=? AND m.title=?'.$suffix);
+    foreach($input as $key=>$r){
+        $t=$byName[$r['type']]??null;
+        if(!$t){throw new InvalidArgumentException('Тип не найден: '.$r['type']);}
+        $typeId=(int)$t['id'];$existing=$keys[$key]??null;
+        if($existing&&(int)$existing['type_id']!==$typeId){throw new InvalidArgumentException('Ключ уже принадлежит другому типу: '.$key);}
+        if($existing){
+            $skipped++;$plan[$key]=['existing'=>(int)$existing['material_id'],'type_id'=>$typeId,'values'=>[],'refs'=>[],'terms'=>[]];continue;
+        }
+        $title=$r['data']['title'];
+        $titleQuery->execute([$typeId,$title]);$same=$titleQuery->fetchColumn();$titleQuery->closeCursor();
+        if($same){throw new InvalidArgumentException('Уже есть материал с таким заголовком и типом: '.$title.'. Назначьте ему ключ '.$key.' в административной панели.');}
+        if(isset($titles[$typeId][$title])){throw new InvalidArgumentException('Повтор заголовка в пакете: '.$title);}
+        $titles[$typeId][$title]=true;
+        $defs=content_fields($typeId);$groups=taxonomy_groups($typeId);
+        $fieldNames=array_column($defs,null,'machine_name');$groupNames=array_column($groups,null,'machine_name');
+        if($unknown=array_diff(array_keys($r['fields']),array_keys($fieldNames))){throw new InvalidArgumentException($key.': неизвестные поля '.implode(', ',$unknown));}
+        if($unknown=array_diff(array_keys($r['taxonomy']),array_keys($groupNames))){throw new InvalidArgumentException($key.': словари не подключены: '.implode(', ',$unknown));}
+        $values=[];$refs=[];$termIds=[];
+        foreach($defs as $f){
+            $name=$f['machine_name'];$fid=(int)$f['id'];$value=$r['fields'][$name]??null;
+            if($f['field_type']!=='entity_reference'){
+                $v=material_json_scalar($f,$value);if($v!==''){$values[$fid]=$v;}continue;
+            }
+            $settings=reference_settings($fid);
+            if(!$settings){throw new InvalidArgumentException('Отсутствуют настройки связи '.$name);}
+            $targetType=(int)$settings['target_type_id'];
+            foreach(material_json_reference_keys($f,$value,(bool)$settings['multiple_flag']) as $target){
+                if($target===$key){throw new InvalidArgumentException('Ссылка материала на себя: '.$key);}
+                $targetRow=$keys[$target]??null;
+                $targetInput=$input[$target]??null;
+                if(!$targetRow&&!$targetInput){throw new InvalidArgumentException('Не найден связанный материал '.$target.' для '.$key.'. Загрузите его в том же пакете или заранее.');}
+                $actual=$targetRow?(int)$targetRow['type_id']:(int)($byName[$targetInput['type']]['id']??0);
+                if($actual!==$targetType){throw new InvalidArgumentException('Неверный тип связанного материала '.$target.' для '.$name);}
+                $refs[$fid][]=$target;$references++;
+            }
+        }
+        foreach($r['taxonomy'] as $name=>$paths){
+            foreach($paths as $path){$id=material_json_term_path($groupNames[$name]['terms'],$path);$termIds[$id]=$id;}
+        }
+        $new++;$termsCount+=count($termIds);$fieldCount+=count($values)+count($refs);
+        $plan[$key]=['existing'=>null,'type_id'=>$typeId,'values'=>$values,'refs'=>$refs,'terms'=>array_values($termIds),
+            'definitions'=>$defs,'groups'=>$groups];
+    }
+    $hash=hash('sha256',serialize([$input,$plan,$keys]));
+    return ['rows'=>$plan,'keys'=>$keys,'hash'=>$hash,'new'=>$new,'skipped'=>$skipped,'references'=>$references,'terms'=>$termsCount,'fields'=>$fieldCount];
+}
+
+function material_json_preview(PDO $pdo,array $input): array
+{
+    $pdo->beginTransaction();
+    try{$plan=material_json_plan($pdo,$input);$pdo->commit();return $plan;}
+    catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}
+function material_json_apply(PDO $pdo,array $input,string $expected,int $author): array
+{
+    $pdo->beginTransaction();
+    try{
+        $plan=material_json_plan($pdo,$input,true);
+        if(!hash_equals($expected,$plan['hash'])){throw new InvalidArgumentException('Данные изменились после предпросмотра. Загрузите файл снова.');}
+        $actor=current_user();
+        if(!$actor||!is_superadmin($actor)||(int)$actor['id']!==$author){throw new InvalidArgumentException('Нет разрешения на импорт.');}
+        $ids=[];foreach($plan['keys'] as $key=>$r){$ids[$key]=(int)$r['material_id'];}
+        $map=$pdo->prepare('INSERT INTO cms_material_type_map(material_id,type_id) VALUES(?,?)');
+        $keyInsert=$pdo->prepare('INSERT INTO cms_material_keys(material_id,machine_name) VALUES(?,?)');
+        // All rows and keys are created before inserting any cross-references.
+        foreach($input as $key=>$r){
+            $p=$plan['rows'][$key];if($p['existing']!==null){continue;}
+            $id=material_save(0,$r['data'],null,$author);$ids[$key]=$id;
+            $map->execute([$id,$p['type_id']]);$keyInsert->execute([$id,$key]);
+            if($r['html']!==null){rich_save($pdo,$id,$r['html']);}
+        }
+        $insert=$pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)');
+        foreach($input as $key=>$r){
+            $p=$plan['rows'][$key];if($p['existing']!==null){continue;}
+            $id=$ids[$key];$values=$p['values'];
+            foreach($p['refs'] as $fid=>$targets){$values[$fid]=array_map(static fn($k)=>$ids[$k],$targets);}
+            [$checked,$errors]=submitted_fields(content_fields($p['type_id']),$values,$id);
+            if($errors){throw new InvalidArgumentException($key.': '.implode(' ',$errors));}
+            foreach($checked as $fid=>$value){if(is_string($value)&&$value!==''){$insert->execute([$id,$fid,$value]);}}
+            save_material_references($pdo,$id,content_fields($p['type_id']),$checked);
+            save_material_terms($pdo,$id,$p['type_id'],$p['terms']);
+        }
+        $pdo->commit();return $plan;
+    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}
+
+function material_exchange_key(int $id): ?string
+{
+    $q=database()->prepare('SELECT machine_name FROM cms_material_keys WHERE material_id=?');$q->execute([$id]);
+    $v=$q->fetchColumn();return $v===false?null:(string)$v;
+}
+function material_assign_key(int $id,string $key): void
+{
+    material_json_key($key);$pdo=database();$pdo->beginTransaction();
+    try{
+        $type=content_type_for_material($id);
+        if(!$type){throw new InvalidArgumentException('Материал не найден.');}
+        $q=$pdo->prepare('SELECT id FROM cms_content_types WHERE id=? FOR UPDATE');$q->execute([$type['id']]);$q->fetchColumn();$q->closeCursor();
+        $q=$pdo->prepare('SELECT id FROM cms_materials WHERE id=? FOR UPDATE');$q->execute([$id]);$found=$q->fetchColumn();$q->closeCursor();
+        if(!$found||material_exchange_key($id)){throw new InvalidArgumentException('Материал удалён или уже имеет постоянный ключ.');}
+        $pdo->prepare('INSERT INTO cms_material_keys(material_id,machine_name) VALUES(?,?)')->execute([$id,$key]);
+        $pdo->commit();
+    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}
+function material_json_export(PDO $pdo,?int $only=null): string
+{
+    $pdo->beginTransaction();
+    try{
+        $keys=$pdo->query('SELECT material_id,machine_name FROM cms_material_keys')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $rows=$pdo->query('SELECT m.*,t.machine_name AS type_name,t.id AS type_id FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types t ON t.id=mm.type_id ORDER BY m.id')->fetchAll();
+        $out=[];
+        foreach($rows as $r){
+            $id=(int)$r['id'];if($only!==null&&$id!==$only){continue;}
+            if(!isset($keys[$id])){throw new InvalidArgumentException('Назначьте системное имя материалу: '.$r['title']);}
+            if(($r['image_name']!==null&&$r['image_name']!=='')||material_sidebar_image($id)!==null){throw new InvalidArgumentException('Экспорт изображений пока не поддерживается: '.$r['title']);}
+            $values=field_values($id);$fields=[];
+            foreach(content_fields((int)$r['type_id']) as $f){
+                $fid=(int)$f['id'];if(!array_key_exists($fid,$values)){continue;}
+                if($f['field_type']==='entity_reference'){
+                    $ref=[];foreach($values[$fid] as $target){if(!isset($keys[$target])){throw new InvalidArgumentException('Назначьте системное имя связанному материалу №'.$target);}$ref[]=$keys[$target];}
+                    $fields[$f['machine_name']]=$ref;
+                }else{$fields[$f['machine_name']]=$values[$fid];}
+            }
+            $taxonomy=[];$selected=array_fill_keys(material_term_ids($id),true);
+            foreach(taxonomy_groups((int)$r['type_id']) as $g){
+                foreach($g['terms'] as $term){if(isset($selected[(int)$term['id']])){$taxonomy[$g['machine_name']][]=material_json_term_names($g['terms'],(int)$term['id']);unset($selected[(int)$term['id']]);}}
+            }
+            if($selected){throw new InvalidArgumentException('Не удалось экспортировать часть терминов: '.$r['title']);}
+            $html=rich_load($id);
+            // Numeric internal links are local to a site, not portable.
+            if($html!==null&&preg_match('/(?:cms-material:|material\.php\?id=)/i',$html)){throw new InvalidArgumentException('В тексте есть локальная гиперссылка: '.$r['title'].'. Экспорт таких ссылок пока не поддерживается.');}
+            $out[]=['key'=>$keys[$id],'type'=>$r['type_name'],'title'=>$r['title'],'status'=>$r['status'],'material_date'=>$r['material_date'],
+                'summary'=>$r['summary']??'','body'=>$html??$r['body'],'body_format'=>$html===null?'text':'html','fields'=>(object)$fields,'taxonomy'=>(object)$taxonomy];
+        }
+        if(!$out){throw new InvalidArgumentException('Нет материалов для экспорта.');}
+        $json=json_encode(['format'=>'arzamas-materials','version'=>1,'materials'=>$out],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
+        material_json_decode($json,date('Y-m-d'));
+        $pdo->commit();return $json;
+    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}

@@ -1,0 +1,37 @@
+CREATE TABLE IF NOT EXISTS cms_roles (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ machine_name VARCHAR(64) NOT NULL UNIQUE,
+ label VARCHAR(160) NOT NULL,
+ description TEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS cms_role_permissions (
+ role_id BIGINT UNSIGNED NOT NULL,
+ permission VARCHAR(40) NOT NULL,
+ PRIMARY KEY(role_id,permission),
+ CONSTRAINT fk_rp_role FOREIGN KEY(role_id) REFERENCES cms_roles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS cms_role_type_permissions (
+ role_id BIGINT UNSIGNED NOT NULL,
+ type_id BIGINT UNSIGNED NOT NULL,
+ permission VARCHAR(40) NOT NULL,
+ PRIMARY KEY(role_id,type_id,permission),
+ CONSTRAINT fk_rtp_role FOREIGN KEY(role_id) REFERENCES cms_roles(id) ON DELETE CASCADE,
+ CONSTRAINT fk_rtp_type FOREIGN KEY(type_id) REFERENCES cms_content_types(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS cms_user_roles (
+ user_id BIGINT UNSIGNED NOT NULL,
+ role_id BIGINT UNSIGNED NOT NULL,
+ PRIMARY KEY(user_id,role_id),
+ CONSTRAINT fk_ur_user FOREIGN KEY(user_id) REFERENCES cms_users(id) ON DELETE CASCADE,
+ CONSTRAINT fk_ur_role FOREIGN KEY(role_id) REFERENCES cms_roles(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS cms_user_state (
+ user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ blocked TINYINT(1) NOT NULL DEFAULT 0,
+ auth_version CHAR(32) NOT NULL,
+ CONSTRAINT fk_us_user FOREIGN KEY(user_id) REFERENCES cms_users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

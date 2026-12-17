@@ -1,0 +1,45 @@
+{
+  "format": "arzamas-content-types",
+  "version": 1,
+  "types": [
+    {
+      "machine_name": "test_book",
+      "label": "Книга",
+      "description": "",
+      "fields": [
+        {
+          "machine_name": "summary",
+          "label": "Аннотация",
+          "field_type": "textarea",
+          "weight": 30
+        },
+        {
+          "machine_name": "editor",
+          "label": "Редактор",
+          "field_type": "entity_reference",
+          "target_type": "test_author",
+          "multiple": false
+        },
+        {
+          "machine_name": "authors",
+          "label": "Авторы",
+          "field_type": "entity_reference",
+          "target_type": "test_author",
+          "multiple": true
+        }
+      ],
+      "vocabularies": [
+        "test_categories"
+      ]
+    },
+    {
+      "machine_name": "test_author",
+      "label": "Автор",
+      "description": "",
+      "fields": [],
+      "vocabularies": [
+        "test_categories"
+      ]
+    }
+  ]
+}

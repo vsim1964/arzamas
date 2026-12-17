@@ -1,0 +1,8 @@
+Options -Indexes
+<FilesMatch "(?i)^(?!.*\.(?:css|js|png|jpe?g|webp|gif|svg|woff2?)$).*$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "(?i)\.(?:php[0-9]*|phtml|phar|cgi|pl|py|shtml|htaccess|ini)(?:\.|$)">
+    Require all denied
+</FilesMatch>

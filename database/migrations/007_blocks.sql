@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS cms_blocks (
+ id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+ label VARCHAR(160) NOT NULL,
+ kind VARCHAR(24) NOT NULL,
+ body TEXT NOT NULL,
+ view_id BIGINT UNSIGNED DEFAULT NULL,
+ vocabulary_id BIGINT UNSIGNED DEFAULT NULL,
+ region VARCHAR(24) NOT NULL,
+ weight INT NOT NULL DEFAULT 0,
+ enabled TINYINT(1) NOT NULL DEFAULT 1,
+ show_title TINYINT(1) NOT NULL DEFAULT 1,
+ page_scope VARCHAR(24) NOT NULL DEFAULT 'all',
+ page_key VARCHAR(64) NOT NULL DEFAULT '',
+ material_type_id BIGINT UNSIGNED DEFAULT NULL,
+ item_limit INT UNSIGNED NOT NULL DEFAULT 5,
+ INDEX idx_block_region (enabled,region,weight,id),
+ CONSTRAINT fk_block_view FOREIGN KEY(view_id) REFERENCES cms_views(id),
+ CONSTRAINT fk_block_vocab FOREIGN KEY(vocabulary_id) REFERENCES cms_vocabularies(id),
+ CONSTRAINT fk_block_type FOREIGN KEY(material_type_id) REFERENCES cms_content_types(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

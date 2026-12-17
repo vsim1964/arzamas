@@ -1,0 +1,104 @@
+<?php
+declare(strict_types=1);
+
+const CMS_VERSION = '3.3.0-rc3';
+const CMS_NAME = 'Арзамас';
+const CMS_DISPLAY_VERSION = '3.3.0-rc3';
+const CMS_SCHEMA_VERSION = 22;
+const CMS_ROOT = __DIR__ . '/..';
+const CMS_CONFIG = CMS_ROOT . '/site/config/local.php';
+require_once __DIR__ . '/storage.php';
+
+require_once __DIR__ . '/http.php';
+require_once __DIR__ . '/database.php';
+require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/view.php';
+require_once __DIR__ . '/bulk.php';
+require_once __DIR__ . '/extensions.php';
+require_once __DIR__ . '/migrations.php';
+require_once CMS_ROOT . '/modules/materials/model.php';
+require_once CMS_ROOT . '/modules/materials/actions.php';
+require_once CMS_ROOT . '/modules/materials/optimization.php';
+require_once CMS_ROOT . '/modules/materials/remote-image.php';
+require_once CMS_ROOT . '/modules/materials/images.php';
+require_once CMS_ROOT . '/modules/materials/svg.php';
+require_once CMS_ROOT . '/modules/materials/rich.php';
+require_once CMS_ROOT . '/modules/materials/editor.php';
+require_once CMS_ROOT . '/modules/types/model.php';
+require_once CMS_ROOT . '/modules/types/field-registry.php';
+require_once CMS_ROOT . '/modules/types/conversion.php';
+require_once CMS_ROOT . '/modules/types/view.php';
+require_once CMS_ROOT . '/modules/taxonomy/model.php';
+require_once CMS_ROOT . '/modules/taxonomy/view.php';
+require_once CMS_ROOT . '/modules/views/model.php';
+require_once CMS_ROOT . '/modules/views/view.php';
+require_once CMS_ROOT . '/modules/references/model.php';
+require_once CMS_ROOT . '/modules/references/view.php';
+require_once CMS_ROOT . '/modules/blocks/regions.php';
+require_once CMS_ROOT . '/modules/blocks/model.php';
+require_once CMS_ROOT . '/modules/blocks/context.php';
+require_once CMS_ROOT . '/modules/blocks/view.php';
+require_once CMS_ROOT . '/modules/blocks/layout.php';
+require_once CMS_ROOT . '/modules/themes/model.php';
+require_once CMS_ROOT . '/modules/users/model.php';
+require_once CMS_ROOT . '/modules/users/permissions.php';
+require_once CMS_ROOT . '/modules/site/pages.php';
+require_once CMS_ROOT . '/modules/site/page-presentations.php';
+require_once CMS_ROOT . '/modules/site/model.php';
+require_once CMS_ROOT . '/modules/site/view.php';
+require_once CMS_ROOT . '/modules/site/backup.php';
+
+date_default_timezone_set('UTC');
+header('Content-Type: text/html; charset=UTF-8');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: same-origin');
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+
+function installed(): bool
+{
+    return is_file(storage_config_path(CMS_ROOT));
+}
+
+function config(): array
+{
+    static $config;
+    return $config ??= require storage_config_path(CMS_ROOT);
+}
+
+function database(): PDO
+{
+    static $pdo;
+    return $pdo ??= connect_database(config()['database']);
+}
+
+function require_installation(): void
+{
+    if (!installed()) {
+        redirect('install/');
+    }
+}
+
+function site_settings(): array
+{
+    return database()->query('SELECT name, value FROM cms_settings')->fetchAll(PDO::FETCH_KEY_PAIR);
+}
+
+function unavailable(Throwable $error): never
+{
+    error_log('CMS: ' . get_class($error) . ' (code ' . $error->getCode() . ')');
+    http_response_code(503);
+    page_start('Сайт недоступен');
+    echo '<section class="panel"><h1>Сайт временно недоступен</h1><p>Проверьте подключение к базе данных и локальную конфигурацию. Подробности не выводятся в браузер.</p></section>';
+    page_end();
+    exit;
+}
+
+function not_found(): never
+{
+    http_response_code(404);
+    page_start('Страница не найдена');
+    echo '<section class="panel"><h1>Страница не найдена</h1><p>Материал отсутствует или не опубликован.</p><a href="' . e(url()) . '">На главную</a></section>';
+    page_end();
+    exit;
+}

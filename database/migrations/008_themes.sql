@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS cms_theme_settings (
+ theme_key VARCHAR(64) NOT NULL PRIMARY KEY,
+ config_json MEDIUMTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

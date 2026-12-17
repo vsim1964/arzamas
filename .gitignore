@@ -1,0 +1,27 @@
+# Local configuration and installation locks
+/config/local.php
+/config/local.php.*
+/config/.install.lock
+/site/config/local.php
+/site/config/local.php.*
+/site/config/.install.lock
+# Uploaded images and installed user extensions
+/uploads/*
+!/uploads/.htaccess
+/site/uploads/*
+!/site/uploads/.htaccess
+/extensions/*
+!/extensions/.htaccess
+/site/extensions/*
+!/site/extensions/.htaccess
+/site/backups/*
+!/site/backups/.htaccess
+/site/logs/*
+!/site/logs/.htaccess
+/.idea/
+/.vscode/
+/.env
+/.env.*
+*.sql.gz
+/*.sql
+/*.sql.zip

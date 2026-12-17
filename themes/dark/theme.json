@@ -1,0 +1,18 @@
+{
+  "label": "Тёмная",
+  "description": "Тёмный фон, контрастный текст и приглушённые поверхности.",
+  "defaults": {
+    "background": "#171d28",
+    "surface": "#222b39",
+    "text": "#e7edf4",
+    "accent": "#91c6ff",
+    "header": "#101620",
+    "header_text": "#eef4ff",
+    "font": "system",
+    "heading_font": "system",
+    "font_size": 16,
+    "site_width": 1200,
+    "sidebar_width": 240,
+    "radius": 10
+  }
+}

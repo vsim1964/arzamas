@@ -1,0 +1,12 @@
+Options -Indexes
+RedirectMatch 404 "(?i)(^|/)\.git(/|$)"
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^([a-z0-9][a-z0-9_/-]*)$ route.php?path=$1 [END,QSA]
+</IfModule>

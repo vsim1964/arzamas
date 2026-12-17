@@ -1,0 +1,44 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../core/bootstrap.php';require_installation();
+try{
+    require_permission('manage_types');$user=current_user();if(!materials_ready()){redirect('admin/');}
+    $types=content_types();$kinds=field_registry_kind_labels();$rows=field_registry_rows();$context=field_registry_context();
+    $type=is_string($_GET['type']??null)?$_GET['type']:'';
+    $kind=is_string($_GET['kind']??null)?$_GET['kind']:'';
+    $selected=is_string($_GET['field']??null)?$_GET['field']:'';
+    $q=is_string($_GET['q']??null)?trim($_GET['q']):'';
+    $canBlocks=has_permission($user,'manage_blocks');$canViews=has_permission($user,'manage_views');$canLayouts=is_superadmin($user);
+    $details=null;$list=[];
+    foreach($rows as $field){
+        if($field['key']===$selected){$details=$field;}
+        if($type==='standard'&&(int)$field['id']!==0){continue;}
+        if($type!==''&&$type!=='standard'&&(int)$field['type_id']!==(int)$type){continue;}
+        if($kind!==''&&$field['field_type']!==$kind){continue;}
+        if($q!==''&&stripos($field['machine_name'],$q)===false&&preg_match('/'.preg_quote($q,'/').'/iu',$field['label'].' '.$field['type_label'])!==1){continue;}
+        $list[]=$field;
+    }
+    if($selected!==''&&!$details){not_found();}
+}catch(Throwable $e){unavailable($e);}
+page_start('Поля',true);
+?>
+<div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a> / Поля</p><h1>Поля</h1></div><a class="button" href="#new-field">Добавить поле</a></div>
+<p>Общий реестр стандартных и дополнительных полей. Стандартные поля общие для всех типов; дополнительные принадлежат конкретному типу материала.</p>
+<?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
+<?php if($context['invalid']): ?><p class="notice error">Не удалось прочитать часть настроек: <?= e(implode(', ',$context['invalid'])) ?>. Сведения об использовании могут быть неполными.</p><?php endif; ?>
+<section class="panel" id="new-field"><h2>Добавить поле</h2><form action="<?= e(url('admin/field-edit.php')) ?>" method="get"><input type="hidden" name="return" value="fields"><label for="new-type">Тип материала</label><select id="new-type" name="type" required><option value="">— Выберите тип —</option><?php foreach($types as $t): ?><option value="<?= e($t['id']) ?>"><?= e($t['label']) ?></option><?php endforeach; ?></select><div class="form-actions"><button>Продолжить</button></div></form></section>
+<section class="panel"><h2>Реестр полей</h2><form method="get"><div class="fields">
+<div><label for="type">Принадлежность</label><select id="type" name="type"><option value="">Все поля</option><option value="standard" <?= $type==='standard'?'selected':'' ?>>Стандартные</option><?php foreach($types as $t): ?><option value="<?= e($t['id']) ?>" <?= (string)$t['id']===$type?'selected':'' ?>><?= e($t['label']) ?></option><?php endforeach; ?></select></div>
+<div><label for="kind">Вид поля</label><select id="kind" name="kind"><option value="">Все виды</option><?php foreach($kinds as $k=>$label): ?><option value="<?= e($k) ?>" <?= $k===$kind?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
+<div><label for="q">Поиск</label><input id="q" name="q" value="<?= e($q) ?>"></div></div><div class="form-actions"><button>Найти</button><a href="<?= e(url('admin/fields.php')) ?>">Сбросить</a></div></form>
+<p>Найдено: <?= count($list) ?></p><div class="table-wrap"><table><thead><tr><th>Название</th><th>Системное имя</th><th>Вид</th><th>Принадлежность</th><th>На сайте</th><th>Использование</th><th>Действия</th></tr></thead><tbody>
+<?php foreach($list as $f): $u=field_registry_usage($f,$context);$custom=(int)$f['id']>0; ?><tr><td><a href="<?= e(url('admin/fields.php?field='.$f['key'].'#usage')) ?>"><?= e($f['label']) ?></a></td><td><code><?= e($f['machine_name']) ?></code></td><td><?= e($kinds[$f['field_type']]??$f['field_type']) ?></td><td><?php if($custom): ?><a href="<?= e(url('admin/type-fields.php?id='.$f['type_id'])) ?>"><?= e($f['type_label']) ?></a><?php else: ?>Все типы<?php endif; ?></td><td><?= $custom?($f['public_flag']?'Да':'Нет'):'По компоновке' ?></td><td><a href="<?= e(url('admin/fields.php?field='.$f['key'].'#usage')) ?>Блоки: <?= count($u['blocks']) ?>; размещения: <?= count($u['placements']) ?>; компоновки*: <?= count($u['layouts']) ?>; Views: <?= count($u['views']) ?></a></td><td class="actions"><?php if($custom): ?><a href="<?= e(url('admin/field-edit.php?type='.$f['type_id'].'&id='.$f['id'].'&return=fields')) ?>">Изменить</a> <a href="<?= e(url('admin/field-delete.php?type='.$f['type_id'].'&id='.$f['id'].'&return=fields')) ?>">Удалить</a><?php endif; ?><?php if($canBlocks&&$f['public_flag']): ?> <a href="<?= e(url('admin/block-edit.php?kind='.$f['block_kind'].($custom?'&field_id='.$f['id']:''))) ?>">Создать блок</a><?php endif; ?></td></tr><?php endforeach; ?>
+</tbody></table></div><p class="muted">* Число записей размещения в черновиках и опубликованных компоновках. Общие блоки полей учитываются как возможное использование, даже если у материала нет значения. Штатные шаблоны и код расширений не анализируются.</p></section>
+<?php if($details): $u=field_registry_usage($details,$context);$regions=block_regions(); ?>
+<section class="panel" id="usage"><h2>Использование: <?= e($details['label']) ?> (<?= e($details['type_label']) ?>)</h2>
+<h3>Блоки</h3><?php if(!$u['blocks']): ?><p>Нет настроенных блоков.</p><?php else: ?><ul><?php foreach($u['blocks'] as $b): ?><li><?php if($canBlocks): ?><a href="<?= e(url('admin/block-edit.php?id='.$b['id'])) ?>"><?= e($b['label']) ?></a><?php else: ?><?= e($b['label']) ?><?php endif; ?> — <?= e(['direct'=>'Отдельное поле','group'=>'Общий или составной блок','view'=>'Через Views'][$b['match']]) ?><?= $b['enabled']?'':' · отключён' ?></li><?php endforeach; ?></ul><?php endif; ?>
+<h3>Обычные размещения блоков</h3><?php if(!$u['placements']): ?><p>Нет.</p><?php else: ?><ul><?php foreach($u['placements'] as $p): ?><li><?php if($canBlocks): ?><a href="<?= e(url('admin/block-placement.php?id='.$p['placement_id'])) ?>"><?= e($p['label']) ?></a><?php else: ?><?= e($p['label']) ?><?php endif; ?> — <?= e($regions[$p['region']]??$p['region']) ?> · <?= e(block_scopes()[$p['page_scope']]??$p['page_scope']) ?><?= $p['enabled']&&$p['block_enabled']?'':' · отключено' ?></li><?php endforeach; ?></ul><?php endif; ?>
+<h3>Компоновки страниц</h3><?php if(!$u['layouts']): ?><p>Нет.</p><?php else: ?><div class="table-wrap"><table><thead><tr><th>Страница / уровень</th><th>Версия</th><th>Блок</th><th>Регион</th><th>Состояние</th></tr></thead><tbody><?php foreach($u['layouts'] as $l): $p=$l['placement'];$b=$u['blocks'][$p['block_id']];$label=(page_type_labels()[$l['scope']]??$l['scope']).' / '.(layout_target_label($l['scope'],$l['level'],$l['id'])??('№'.$l['id'])); ?><tr><td><?php if($canLayouts): ?><a href="<?= e(url(page_presentation_url($l['scope'],$l['level'],$l['id']))) ?>"><?= e($label) ?></a><?php else: ?><?= e($label) ?><?php endif; ?></td><td><?= $l['stage']==='active'?'Опубликована':'Черновик' ?></td><td><?= e($b['label']) ?></td><td><?= e($regions[$p['region']]??$p['region']) ?></td><td><?= $p['enabled']&&$b['enabled']?'Включено':'Отключено' ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+<h3>Представления данных (Views)</h3><?php if(!$u['views']): ?><p>Нет.</p><?php else: ?><ul><?php foreach($u['views'] as $v): ?><li><?php if($canViews): ?><a href="<?= e(url('admin/view-edit.php?id='.$v['id'])) ?>"><?= e($v['label']) ?></a><?php else: ?><?= e($v['label']) ?><?php endif; ?> — <?= e(implode(', ',$v['roles'])) ?><?= $v['enabled']?'':' · отключено' ?></li><?php endforeach; ?></ul><?php endif; ?>
+</section><?php endif; ?>
+<?php page_end(); ?>

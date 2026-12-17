@@ -1,0 +1,59 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../core/bootstrap.php';
+require_installation();
+$errorMessage='';
+try{
+ require_permission('manage_types');if(!materials_ready()){redirect('admin/');}
+ $typeId=material_id($_GET['type']??'');$type=content_type($typeId);if(!$type){not_found();}
+ $id=material_id($_GET['id']??'');$field=$id?content_field($typeId,$id):null;if(isset($_GET['id'])&&!$field){not_found();}
+ $back=($_GET['return']??'')==='fields'?'admin/fields.php':'admin/type-fields.php?id='.$typeId;
+ $kinds=field_types();
+ $nextWeight=0;foreach(content_fields($typeId) as $existing){$nextWeight=max($nextWeight,(int)$existing['weight']);}
+ $nextWeight=min(10000,$nextWeight+10);
+ $data=$field??['machine_name'=>'','label'=>'','field_type'=>'text','required_flag'=>0,'public_flag'=>1,'weight'=>$nextWeight,'options_json'=>'[]','help_text'=>''];
+ $optionsText=implode("\n",field_options($data));
+ $types=content_types();
+ $reference=$field&&$field['field_type']==='entity_reference'?reference_settings($id):null;
+ $targetId=(int)($reference['target_type_id']??0);$multiple=(bool)($reference['multiple_flag']??false);
+ if($_SERVER['REQUEST_METHOD']==='POST'){
+  verify_csrf();
+  $data=['machine_name'=>$field['machine_name']??trim(post_string('machine_name')),'label'=>trim(post_string('label')),'field_type'=>$field['field_type']??post_string('field_type'),'required_flag'=>post_string('required_flag')==='1'?1:0,'public_flag'=>post_string('public_flag')==='1'?1:0,'weight'=>post_string('weight'),'options_json'=>$field['options_json']??'[]','help_text'=>trim(post_string('help_text'))];
+  if(!$field){$targetId=material_id(post_string('target_type'));$multiple=post_string('multiple_flag')==='1';}
+  $optionsText=$field?implode("\n",field_options($field)):post_string('options');
+  try{
+   if(!valid_machine_name($data['machine_name'])||!valid_label($data['label'])||!isset($kinds[$data['field_type']])||filter_var($data['weight'],FILTER_VALIDATE_INT,['options'=>['min_range'=>-10000,'max_range'=>10000]])===false||strlen($data['help_text'])>10000||preg_match('//u',$data['help_text'])!==1){throw new InvalidArgumentException('Проверьте имя, вид поля, порядок и подсказку.');}
+   if(!$field&&$data['field_type']==='select'){$data['options_json']=json_encode(parse_field_options($optionsText),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);}
+   if($id){database()->prepare('UPDATE cms_content_fields SET label=?,required_flag=?,public_flag=?,weight=?,help_text=? WHERE id=? AND type_id=?')->execute([$data['label'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['help_text'],$id,$typeId]);}
+   else{
+    $pdo=database();$pdo->beginTransaction();
+    try{
+     if($data['field_type']==='entity_reference'&&!content_type($targetId)){throw new InvalidArgumentException('Выберите допустимый тип связанных материалов.');}
+     $pdo->prepare('INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?,?,?,?,?,?,?,?,?)')->execute([$typeId,$data['machine_name'],$data['label'],$data['field_type'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['options_json'],$data['help_text']]);
+     $newId=(int)$pdo->lastInsertId();
+     if($data['field_type']==='entity_reference'){$pdo->prepare('INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,?)')->execute([$newId,$targetId,(int)$multiple]);}
+     $pdo->commit();
+    }catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
+   }
+   redirect($back.(str_contains($back,'?')?'&':'?').'saved=1');
+  }catch(InvalidArgumentException $error){$errorMessage=$error->getMessage();}
+  catch(PDOException $error){if(($error->errorInfo[1]??null)==1062){$errorMessage='Поле с таким системным именем уже существует.';}else{throw $error;}}
+ }
+}catch(Throwable $error){unavailable($error);}
+page_start('Настройка поля',true);
+?>
+<p><a href="<?= e(url($back)) ?>"><?= ($_GET['return']??'')==='fields'?'Все поля':e($type['label']).' — поля' ?></a></p><section class="panel narrow"><h1><?= $id?'Редактирование поля':'Добавление поля' ?></h1>
+<?php if($errorMessage): ?><p class="notice error"><?= e($errorMessage) ?></p><?php endif; ?>
+<form method="post"><?= csrf_field() ?>
+<label for="label">Название</label><input id="label" name="label" required maxlength="160" value="<?= e($data['label']) ?>">
+<label for="machine_name">Системное имя</label><input id="machine_name" name="machine_name" required maxlength="64" pattern="[a-z][a-z0-9_]{0,63}" value="<?= e($data['machine_name']) ?>" <?= $id?'readonly':'' ?>>
+<label for="field_type">Вид поля</label><select id="field_type" name="field_type" <?= $id?'disabled':'' ?>><?php foreach($kinds as $key=>$label): ?><option value="<?= e($key) ?>" <?= $data['field_type']===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
+<?php if(!$id||$data['field_type']==='select'): ?><label for="options">Варианты списка (только для вида «Список значений»)</label><textarea id="options" name="options" rows="4" <?= $id?'readonly':'' ?>><?= e($optionsText) ?></textarea><small>Один вариант на строку. Вид поля, системное имя и варианты списка после создания пока неизменяемы.</small><?php endif; ?>
+<?php if(!$id||$data['field_type']==='entity_reference'): ?><fieldset data-reference-settings <?= $data['field_type']!=='entity_reference'?'hidden':'' ?>><legend>Настройки связи</legend>
+<label for="target_type">Тип связанного материала</label><select id="target_type" name="target_type" <?= $id?'disabled':'' ?>><option value="">— Выберите тип —</option><?php foreach($types as $target): ?><option value="<?= e($target['id']) ?>" <?= $targetId===(int)$target['id']?'selected':'' ?>><?= e($target['label']) ?></option><?php endforeach; ?></select>
+<label class="checkbox-label"><input type="checkbox" name="multiple_flag" value="1" <?= $multiple?'checked':'' ?> <?= $id?'disabled':'' ?>> Разрешить несколько связанных материалов</label><small>Тип назначения и множественность после создания не меняются.</small></fieldset><?php endif; ?>
+<label class="checkbox-label"><input type="checkbox" name="required_flag" value="1" <?= $data['required_flag']?'checked':'' ?>> Обязательное поле</label>
+<label class="checkbox-label"><input type="checkbox" name="public_flag" value="1" <?= $data['public_flag']?'checked':'' ?>> Показывать на публичной странице</label>
+<label for="weight">Порядок (меньшее число — выше)</label><input id="weight" name="weight" type="number" min="-10000" max="10000" required value="<?= e($data['weight']) ?>"><small>Для нового поля автоматически предлагается следующий номер с шагом 10. Можно изменить.</small>
+<label for="help_text">Подсказка при заполнении</label><textarea id="help_text" name="help_text" rows="3"><?= e($data['help_text']) ?></textarea>
+<div class="form-actions"><button>Сохранить</button><a href="<?= e(url($back)) ?>">Отмена</a></div></form></section><script src="<?= e(url('assets/js/references.js')) ?>" defer></script><?php page_end(); ?>

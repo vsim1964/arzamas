@@ -1,0 +1,43 @@
+{
+  "format": "arzamas-taxonomy",
+  "version": 1,
+  "vocabularies": [
+    {
+      "name": "Тестовые рубрики",
+      "slug": "test_categories",
+      "description": "Проверка переноса",
+      "terms": [
+        {
+          "name": "Техника",
+          "weight": 10,
+          "children": [
+            {
+              "name": "Механика",
+              "weight": 10,
+              "children": [
+                {
+                  "name": "Двигатели",
+                  "description": "Третий уровень",
+                  "weight": 10
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Природа",
+          "weight": 20
+        }
+      ]
+    },
+    {
+      "name": "Тестовые метки",
+      "slug": "test_tags",
+      "terms": [
+        {
+          "name": "Пример"
+        }
+      ]
+    }
+  ]
+}

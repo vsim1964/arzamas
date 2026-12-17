@@ -1,0 +1,118 @@
+<?php
+declare(strict_types=1);
+
+// Standard fields have stable identifiers; custom fields belong to a single type.
+function standard_field_registry(): array
+{
+    $rows=[
+        ['title','Заголовок','text','material_title',['title'],'Обязательное'],
+        ['summary','Анонс','textarea','material_summary',['summary','body'],'Необязательное'],
+        ['body','Основной текст','html','material_text',['body','summary'],'Необязательное'],
+        ['image_name','Основное изображение','image','material_image',['image'],'Необязательное'],
+        ['sidebar_image','Дополнительное изображение','image','material_sidebar_image',[],'Необязательное'],
+        ['author_id','Автор','user','material_author',['author'],'Учётная запись создателя'],
+        ['material_date','Дата публикации','date','material_date',['date'],'Задаётся редактором'],
+        ['updated_at','Дата изменения','datetime','material_updated',['updated_at'],'Автоматически'],
+        ['status','Статус','status','material_status',['status'],'Редакционный цикл'],
+    ];
+    $out=[];
+    foreach($rows as [$name,$label,$kind,$block,$views,$source]){
+        $out[]=['key'=>'s_'.$name,'id'=>0,'type_id'=>0,'type_label'=>'Все типы','machine_name'=>$name,'label'=>$label,'field_type'=>$kind,'public_flag'=>1,'block_kind'=>$block,'view_keys'=>$views,'source'=>$source];
+    }
+    return $out;
+}
+function field_registry_rows(): array
+{
+    $out=standard_field_registry();
+    $rows=database()->query('SELECT f.*,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id ORDER BY t.label,f.weight,f.id')->fetchAll();
+    foreach($rows as $row){
+        $out[]=$row+['key'=>'f_'.$row['id'],'block_kind'=>'material_field','view_keys'=>['f_'.$row['id']],'source'=>$row['required_flag']?'Обязательное':'Необязательное'];
+    }
+    return $out;
+}
+function field_registry_kind_labels(): array
+{
+    return field_types()+['html'=>'Форматированный текст','image'=>'Изображение','user'=>'Пользователь','datetime'=>'Дата и время','status'=>'Статус'];
+}
+
+// Only stored configuration dependencies, not a claim about runtime visibility.
+function field_block_match(array $field,array $block): ?string
+{
+    $kind=$block['kind']??'';
+    if((int)$field['id']>0){
+        if($kind==='material_field'&&(string)$field['id']===(string)($block['body']??'')){return 'direct';}
+        if(!$field['public_flag']){return null;}
+        if($kind==='material_fields'){return 'group';}
+        if($kind==='material_subtitle'&&$field['machine_name']==='subtitle'&&in_array($field['field_type'],['text','textarea'],true)){return 'group';}
+        if($kind==='material_outgoing'&&($field['field_type']==='entity_reference'||$field['machine_name']==='see_also')){return 'group';}
+        return null;
+    }
+    if($kind===$field['block_kind']){return 'direct';}
+    if($kind==='material_metadata'&&$field['machine_name']==='material_date'){return 'group';}
+    return null;
+}
+function field_view_roles(array $config,array $keys): array
+{
+    $out=[];
+    foreach(['columns'=>'Вывод','filters'=>'Публичный фильтр'] as $k=>$label){
+        if(is_array($config[$k]??null)&&array_intersect($keys,$config[$k])){$out[]=$label;}
+    }
+    if(in_array($config['sort']??null,$keys,true)){$out[]='Сортировка';}
+    foreach(is_array($config['conditions']??null)?$config['conditions']:[] as $c){
+        if(is_array($c)&&in_array($c['field']??null,$keys,true)){$out[]='Условие отбора';break;}
+    }
+    return $out;
+}
+function field_registry_context(): array
+{
+    $layouts=[];$invalid=[];
+    foreach(site_settings() as $key=>$value){
+        if(!$target=layout_parse_key((string)$key)){continue;}
+        if($value===''){continue;}
+        try{$layouts[]=$target+['items'=>layout_decode($value)['items']];}catch(Throwable $e){$invalid[]=(string)$key;}
+    }
+    $views=[];
+    foreach(views_list() as $view){
+        try{$views[]=$view+['config'=>view_decode($view)];}catch(Throwable $e){$invalid[]='Views №'.$view['id'];}
+    }
+    return ['blocks'=>block_library_list(),'placements'=>blocks_list(),'layouts'=>$layouts,'views'=>$views,'invalid'=>$invalid];
+}
+function field_registry_usage(array $field,array $context): array
+{
+    $blocks=[];$views=[];
+    foreach($context['views'] as $view){
+        $roles=field_view_roles($view['config'],$field['view_keys']);
+        if($roles){$views[(int)$view['id']]=$view+['roles'=>$roles];}
+    }
+    foreach($context['blocks'] as $block){
+        $match=field_block_match($field,$block);
+        if(!$match&&$block['kind']==='view'&&isset($views[(int)$block['view_id']])){$match='view';}
+        if($match){$blocks[(int)$block['id']]=$block+['match'=>$match];}
+    }
+    $placements=[];$layouts=[];
+    foreach($context['placements'] as $p){
+        if(isset($blocks[(int)$p['id']])){$placements[]=$p;}
+    }
+    foreach($context['layouts'] as $layout){
+        foreach($layout['items'] as $p){
+            if(isset($blocks[(int)$p['block_id']])){$layouts[]=$layout+['placement'=>$p];}
+        }
+    }
+    return ['blocks'=>$blocks,'views'=>$views,'placements'=>$placements,'layouts'=>$layouts];
+}
+function field_delete_dependencies(int $id): array
+{
+    if($id<1){throw new InvalidArgumentException('Стандартное поле удалить нельзя.');}
+    $out=[];
+    $q=database()->prepare("SELECT label FROM cms_blocks WHERE kind='material_field' AND body=?");$q->execute([(string)$id]);
+    foreach($q->fetchAll(PDO::FETCH_COLUMN) as $label){$out[]='Блок: '.$label;}
+    foreach(views_list() as $view){
+        try{$config=view_decode($view);}catch(Throwable $e){$out[]='Повреждённые настройки Views: '.$view['label'];continue;}
+        if(field_view_roles($config,['f_'.$id])){$out[]='Views: '.$view['label'];}
+    }
+    return $out;
+}
+function field_require_deletable(int $id): void
+{
+    if($deps=field_delete_dependencies($id)){throw new InvalidArgumentException('Сначала устраните зависимости: '.implode('; ',$deps).'.');}
+}
