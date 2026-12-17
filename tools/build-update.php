@@ -45,7 +45,7 @@ function builder_snapshot(string $ref): array
                    ($ops===ZipArchive::OPSYS_UNIX&&!in_array(($attrs>>16)&0170000,[0,0100000],true))){
                     throw new RuntimeException('Invalid core file: '.$p);
                 }
-                $data=$z->getFromIndex($i,16777217);
+                $data=$z->getFromIndex($i,$s['size']+1);
                 if($data===false||strlen($data)!==$s['size']){throw new RuntimeException('Unreadable core file: '.$p);}
                 $files[$p]=$data;$seen[strtolower($p)]=true;
             }
