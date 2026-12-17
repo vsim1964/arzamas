@@ -72,10 +72,14 @@ try{
         }catch(InvalidArgumentException $e){$error=$e->getMessage();}
     }
     $byId=array_column($library,null,'id');
+    $preview=null;
+    if(!$orphan&&$hasDraft&&$error===''){
+        $preview=page_presentation_preview_url($scope,$level,$id,page_presentation_sample($scope,$level,$id));
+    }
 }catch(Throwable $e){unavailable($e);}
 page_start('Конструктор компоновок',true);
 ?>
-<div class="admin-header"><div><p><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">Представление страницы</a> / Компоновки</p><h1>Конструктор компоновок</h1></div><a href="<?= e(url('admin/block-library.php')) ?>">Библиотека блоков</a></div>
+<div class="admin-header"><div><p><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">Представление страницы</a> / Компоновки</p><h1>Конструктор компоновок</h1></div><div class="actions"><?php if($preview!==null): ?><a class="button secondary" href="<?= e($preview) ?>">Предпросмотр сохранённого черновика</a><?php endif; ?><a href="<?= e(url('admin/block-library.php')) ?>">Библиотека блоков</a></div></div>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
 <section class="panel"><form method="get" class="filterbar"><label for="scope">Тип страницы</label><select id="scope" name="scope"><?php foreach($types as $k=>$scopeLabel): ?><option value="<?= e($k) ?>"<?= $scope===$k?' selected':'' ?>><?= e($scopeLabel) ?></option><?php endforeach; ?></select><button>Открыть</button></form>
@@ -86,7 +90,7 @@ page_start('Конструктор компоновок',true);
 <p>При публикации новый набор размещений заменяет прежние внешние регионы, встроенные шапку, навигацию и подвал темы. В режиме основного содержимого сохраняется штатный вывод самого объекта или выборки. Старые размещения не удаляются.</p>
 <form method="post"><?= csrf_field() ?><div class="form-actions"><button class="secondary" name="action" value="preset">Создать начальную компоновку</button><?php if(page_main_block_kind($scope)!==null&&$draft['mode']==='native'): ?><button class="secondary" name="action" value="complete">Перенести основной источник в блок</button><?php endif; ?><?php if($parent): ?><button class="secondary" name="action" value="copy_parent">Копировать родительскую в черновик</button><?php endif; ?><?php if($active): ?><button class="secondary" name="action" value="restore_draft">Восстановить черновик из опубликованной версии</button><button class="secondary" name="action" value="disable"><?= $level==='scope'?'Вернуть штатный шаблон':'Вернуть наследование (сохранить черновик)' ?></button><?php endif; ?></div></form>
 <?php if($hasDraft||$active): ?><form method="post"><?= csrf_field() ?><p class="muted">Удаление собственной настройки удаляет черновик и публикацию, не удаляя блоки. Страница вернётся к наследованию или штатному шаблону.</p><button class="danger" name="action" value="reset">Удалить собственную настройку</button></form><?php endif; ?>
-<p class="muted">Начальная компоновка заменяет только черновик, создаёт недостающие блоки в библиотеке и не воспроизводит все специальные элементы Postmo.</p></section>
+<p class="muted">Начальная компоновка заменяет только черновик, создаёт недостающие блоки в библиотеке и не воспроизводит все пользовательские элементы сайта.</p></section>
 <form method="post" id="layout-editor"><?= csrf_field() ?>
 <section class="panel"><h2><?= e($label) ?> — черновик<?= !$hasDraft&&!$active&&$parent?' (копия родительской)':'' ?></h2><label for="mode">Режим содержимого</label><select id="mode" name="mode"><?php foreach($modes as $k=>$modeLabel): ?><option value="<?= e($k) ?>"<?= $draft['mode']===$k?' selected':'' ?>><?= e($modeLabel) ?></option><?php endforeach; ?></select>
 <p>Переместите блок, выбрав другой регион. Порядок задаётся числом: меньшее значение выводится раньше. Отметка «Удалить» убирает только размещение из черновика.</p>
@@ -109,5 +113,5 @@ page_start('Конструктор компоновок',true);
 </div></section>
 <section class="panel"><h2>Добавить блок из библиотеки</h2><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
 <label for="add_region">Регион</label><select id="add_region" name="add_region"><?php foreach($regions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select><button name="action" value="add">Добавить в черновик</button></section>
-<input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить черновик</button><button name="action" value="publish">Опубликовать собственную компоновку</button><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">К представлению</a></div></form>
+<input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить черновик</button><?php if($preview!==null): ?><a class="button secondary" href="<?= e($preview) ?>">Предпросмотр сохранённого черновика</a><?php endif; ?><button name="action" value="publish">Опубликовать собственную компоновку</button><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">К представлению</a></div></form>
 <?php page_end(); ?>
