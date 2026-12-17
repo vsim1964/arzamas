@@ -24,7 +24,7 @@ function builder_snapshot(string $ref): array
     $tmp=tempnam(sys_get_temp_dir(),'arz-git-');
     if($tmp===false){throw new RuntimeException('Temporary file unavailable.');}
     try{
-        $proc=proc_open(['git','archive','--format=zip','--output='.$tmp,$ref],
+        $proc=proc_open(['git','-c','core.autocrlf=false','-c','core.eol=lf','archive','--format=zip','--output='.$tmp,$ref],
             [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
         if(!is_resource($proc)){throw new RuntimeException('Git unavailable.');}
         fclose($pipes[0]);$out=stream_get_contents($pipes[1]);fclose($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[2]);
