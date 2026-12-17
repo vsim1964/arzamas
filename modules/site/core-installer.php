@@ -31,10 +31,18 @@ function core_update_location(string $root,string $path,bool $mkdir=false): stri
 
 function core_update_store(string $path,string $data): void
 {
-    if(file_put_contents($path,$data,LOCK_EX)!==strlen($data)||
-       !hash_equals(hash('sha256',$data),(string)hash_file('sha256',$path))){
-        throw new RuntimeException('Не удалось сохранить и проверить файл обновления.');
-    }
+    $h=fopen($path,'xb');
+    if(!$h){throw new RuntimeException('Не удалось создать файл обновления.');}
+    try{
+        $offset=0;$length=strlen($data);
+        while($offset<$length){
+            $n=fwrite($h,substr($data,$offset,1048576));
+            if($n===false||$n===0){throw new RuntimeException('Не удалось записать файл обновления.');}
+            $offset+=$n;
+        }
+        if(!fflush($h)||(function_exists('fsync')&&!fsync($h))){throw new RuntimeException('Не удалось сохранить файл обновления.');}
+    }finally{fclose($h);}
+    if(!hash_equals(hash('sha256',$data),(string)hash_file('sha256',$path))){throw new RuntimeException('Файл обновления не прошёл проверку.');}
 }
 function core_update_read(string $path): string
 {
@@ -84,7 +92,7 @@ function core_update_rollback(string $root,string $job,array $records): void
         if(function_exists('opcache_invalidate')){@opcache_invalidate($dest,true);}
     }
 }
-function core_update_install(string $root,string $file,string $hash,string $version,int $schema): array
+function core_update_install(string $root,string $file,string $hash,string $version,int $schema,?callable $afterChange=null): array
 {
     $info=update_package_inspect($file,$hash,$version,$schema,true);$m=$info['manifest'];
     if($m['to_schema']!==$schema){throw new InvalidArgumentException('Пока поддерживаются только обновления без изменения схемы БД.');}
@@ -152,6 +160,7 @@ function core_update_install(string $root,string $file,string $hash,string $vers
                 if(!hash_equals($r['new_hash'],hash('sha256',$new))){throw new RuntimeException('Повреждён подготовленный файл.');}
                 core_update_replace($job,$dest,$new,$r['mode']);
             }elseif(!unlink($dest)){throw new RuntimeException('Не удалось удалить устаревший файл.');}
+            if($afterChange!==null){$afterChange($r['path']);}
         }
         if(!unlink($marker)){throw new RuntimeException('Не удалось снять маркер обновления.');}
         $pending=false;
