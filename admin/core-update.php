@@ -5,7 +5,7 @@ require_once CMS_ROOT.'/modules/site/update-package.php';
 require_once CMS_ROOT.'/modules/site/core-installer.php';
 require_installation();
 require_admin();
-$error='';$info=null;$hash='';$installedUpdate=null;
+$error='';$info=null;$hash='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
     verify_csrf();
     $hash=post_string('sha256');
@@ -20,10 +20,11 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
             if(!in_array($_SERVER['REMOTE_ADDR']??'',['127.0.0.1','::1'],true)){throw new InvalidArgumentException('Опытная установка разрешена только локально.');}
             if(post_string('backup')!=='1'){throw new InvalidArgumentException('Сначала сохраните независимую резервную копию базы и папки сайта.');}
             core_update_exclusive();
-            $installedUpdate=core_update_install(CMS_ROOT,$upload['tmp_name'],$hash,CMS_VERSION,schema_version(database()));
+            core_update_install(CMS_ROOT,$upload['tmp_name'],$hash,CMS_VERSION,schema_version(database()));
+            redirect('admin/');
         }
     }catch(InvalidArgumentException|JsonException $e){$error=$e->getMessage();}
-    catch(Throwable $e){error_log('Core update: '.get_class($e));$error='Операция не завершена. Если сайт заблокирован, остановите Apache и выполните tools/recover-core-update.php. См. docs/CORE_UPDATES.md.';}
+    catch(Throwable $e){error_log('Core update: '.get_class($e));$error='Операция не завершена. Проверьте журнал PHP и docs/CORE_UPDATES.md.';if(file_exists(CMS_ROOT.'/site/config/.core-update-pending')){http_response_code(503);exit('Обновление прервано. Остановите Apache и выполните tools/recover-core-update.php.');}}
 }
 page_start('Обновление ядра',true);
 ?>
@@ -40,9 +41,7 @@ page_start('Обновление ядра',true);
 <label class="checkbox-label"><input type="checkbox" name="backup" value="1"> Резервные копии базы и файлов созданы; доверяю источнику пакета</label>
 <div class="form-actions"><button name="action" value="inspect">Проверить пакет</button><button name="action" value="install">Установить обновление</button></div>
 </form>
-<?php if($installedUpdate!==null): ?>
-<p class="notice">Файлы ядра обновлены до <?= e($installedUpdate['to']) ?>. Схема БД не изменялась. <a href="<?= e(url('admin/')) ?>">Открыть панель и проверить версию</a>.</p>
-<?php elseif($info!==null&&$error===''): ?>
+<?php if($info!==null&&$error===''): ?>
 <h2>Пакет прошёл проверку</h2>
 <dl><dt>Версия</dt><dd><?= e($info['from']) ?> → <?= e($info['to']) ?></dd>
 <dt>Схема</dt><dd><?= e($info['from_schema']) ?> → <?= e($info['to_schema']) ?></dd>
