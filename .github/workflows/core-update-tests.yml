@@ -1,0 +1,34 @@
+name: Core ZIP update checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'admin/core-update.php'
+      - 'admin/maintenance.php'
+      - 'modules/site/update-package.php'
+      - 'tools/build-update.py'
+      - 'tests/update-package.php'
+      - 'tests/update-builder.py'
+      - '.github/workflows/core-update-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y php-cli php-zip
+          php -m | grep -x zip
+      - run: |
+          php -l admin/core-update.php
+          php -l admin/maintenance.php
+          php -l modules/site/update-package.php
+          php -l tests/update-package.php
+          php tests/update-package.php
+          python3 tests/update-builder.py
