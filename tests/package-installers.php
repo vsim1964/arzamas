@@ -84,6 +84,28 @@ try{
     $module=['module.json'=>json_encode($m),'module.php'=>'<?php return [];','test.js'=>'/* test */'];
     $zip=$root.'/module.zip';$hash=makezip($zip,$module);
     $package=module_package_read($zip,$hash);
+    $key='extension.autolink_test';
+    $retained=json_encode(['enabled'=>true,'config'=>['manual'=>'123 | пример','first_only'=>true]],JSON_THROW_ON_ERROR);
+    $settings=[$key=>$retained];$calls=0;
+    refuse(fn()=>module_package_install($package,$root,$settings),'retained settings without consent');
+    check(!is_dir($root.'/site/extensions/autolink_test'),'no installation without consent');
+    refuse(fn()=>module_package_install($package,$root,[$key=>'broken'],static function(){throw new RuntimeException('unexpected callback');}),'malformed retained settings');
+    refuse(fn()=>module_package_install($package,$root,$settings,static function(){throw new RuntimeException('settings persistence failed');}),'cannot persist retained settings');
+    check(!is_dir($root.'/site/extensions/autolink_test'),'no publication on settings failure');
+    module_package_install($package,$root,$settings,function($name,$old,$disabled)use($root,$key,$retained,&$settings,&$calls){
+        check($name===$key&&$old===$retained,'original setting retained');
+        check(!is_dir($root.'/site/extensions/autolink_test'),'settings disabled before publication');
+        $next=json_decode($disabled,true,32,JSON_THROW_ON_ERROR);
+        check($next['enabled']===false&&$next['config']===json_decode($retained,true)['config'],'retained configuration unchanged and disabled');
+        $settings[$key]=$disabled;$calls++;
+    });
+    check($calls===1,'retained settings callback invoked');
+    refuse(fn()=>module_package_install($package,$root,$settings,static function(){throw new RuntimeException('unexpected callback');}),'existing module with settings');
+    cleanup($root.'/site/extensions/autolink_test');
+    module_package_install($package,$root,$settings,function($name,$old,$disabled)use($key,&$settings){
+        check($name===$key&&$old===$disabled&&$old===$settings[$key],'already disabled settings unchanged');
+    });
+    cleanup($root.'/site/extensions/autolink_test');
     module_package_install($package,$root,[]);
     check(file_get_contents($root.'/site/extensions/autolink_test/module.php')===$module['module.php'],'module installed');
     refuse(fn()=>module_package_install($package,$root,[]),'existing module');
