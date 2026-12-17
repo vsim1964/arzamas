@@ -85,9 +85,15 @@ function core_update_rollback(string $root,string $job,array $records): void
         if(isset($r['old'])){
             $old=core_update_read($job.'/'.$r['old']);
             if(!hash_equals($r['old_hash'],hash('sha256',$old))){throw new RuntimeException('Резервный файл повреждён.');}
+            if(is_file($dest)&&hash_equals($r['old_hash'],(string)hash_file('sha256',$dest))){continue;}
+            if(is_file($dest)&&(!isset($r['new_hash'])||!hash_equals($r['new_hash'],(string)hash_file('sha256',$dest)))){
+                throw new RuntimeException('Файл изменён вне журнала; требуется ручное восстановление.');
+            }
             core_update_replace($job,$dest,$old,$r['mode']);
-        }elseif(is_file($dest)&&!unlink($dest)){
-            throw new RuntimeException('Не удалось удалить новый файл при откате.');
+        }elseif(is_file($dest)){
+            if(!isset($r['new_hash'])||!hash_equals($r['new_hash'],(string)hash_file('sha256',$dest))||!unlink($dest)){
+                throw new RuntimeException('Не удалось безопасно удалить новый файл при откате.');
+            }
         }
         if(function_exists('opcache_invalidate')){@opcache_invalidate($dest,true);}
     }
