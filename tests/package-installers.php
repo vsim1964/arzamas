@@ -59,6 +59,15 @@ try{
     $bad=$manifest;$bad['to_schema']=23;$badPayload=$payload;$badPayload['manifest.json']=json_encode($bad);
     $badZip=$root.'/bad.zip';$badHash=makezip($badZip,$badPayload);
     refuse(fn()=>core_update_install($root,$badZip,$badHash,'3.3.0',22),'schema change');
+    $calls=0;
+    refuse(function()use($root,$archive,$hash,&$calls){
+        core_update_install($root,$archive,$hash,'3.3.0',22,function()use(&$calls){
+            if(++$calls===2){throw new RuntimeException('injected write failure');}
+        });
+    },'injected installation failure');
+    check($calls===2,'fault occurred after two writes');
+    foreach($old as $path=>$data){check(file_get_contents($root.'/'.$path)===$data,'automatic rollback: '.$path);}
+    check(!file_exists($root.'/admin/new.php')&&!file_exists($root.'/site/config/.core-update-pending'),'automatic rollback completed');
     $result=core_update_install($root,$archive,$hash,'3.3.0',22);
     check($result['to']==='3.3.1'&&$result['changed']===4,'successful update');
     foreach($new as $path=>$data){check(file_get_contents($root.'/'.$path)===$data,'target bytes: '.$path);}
