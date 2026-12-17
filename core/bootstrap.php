@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/update-lock.php';
+core_update_guard(dirname(__DIR__));
 
 const CMS_VERSION = '3.3.0';
 const CMS_NAME = 'Арзамас';
