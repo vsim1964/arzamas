@@ -17,7 +17,22 @@ if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         $info=['id'=>$package['id'],'name'=>$package['name'],'version'=>$package['version']];
         if(post_string('action')==='install'){
             if(post_string('trusted')!=='1'){throw new InvalidArgumentException('Подтвердите доверие к источнику исполняемого кода.');}
-            module_package_install($package,CMS_ROOT,site_settings());
+            $prepareRetained=null;
+            if(post_string('retain_settings')==='1'){
+                $prepareRetained=static function(string $key,string $old,string $disabled): void{
+                    $pdo=database();
+                    if($old===$disabled){
+                        $q=$pdo->prepare('SELECT value FROM cms_settings WHERE name=?');
+                        $q->execute([$key]);
+                        if($q->fetchColumn()!==$old){throw new InvalidArgumentException('Настройки изменились. Повторите проверку пакета.');}
+                        return;
+                    }
+                    $q=$pdo->prepare('UPDATE cms_settings SET value=? WHERE name=? AND BINARY value=?');
+                    $q->execute([$disabled,$key,$old]);
+                    if($q->rowCount()!==1){throw new InvalidArgumentException('Настройки изменились. Повторите проверку пакета.');}
+                };
+            }
+            module_package_install($package,CMS_ROOT,site_settings(),$prepareRetained);
             redirect('admin/modules.php?saved=1');
         }
     }catch(InvalidArgumentException|JsonException $e){$error=$e->getMessage();}
@@ -35,6 +50,8 @@ page_start('Установка модуля',true);
 <label>ZIP-пакет <input type="file" name="package" accept=".zip,application/zip" required></label>
 <label>SHA-256 <input name="sha256" required maxlength="64" pattern="[A-Fa-f0-9]{64}" value="<?= e(post_string('sha256')) ?>"></label>
 <label class="checkbox-label"><input type="checkbox" name="trusted" value="1"> Доверяю источнику PHP-кода</label>
+<label class="checkbox-label"><input type="checkbox" name="retain_settings" value="1"> При повторной установке сохранить прежние настройки и оставить модуль отключённым</label>
+<p class="muted">Если установка прервётся после подготовки прежних настроек, они останутся сохранёнными, но модуль будет отключён.</p>
 <div class="form-actions"><button name="action" value="inspect">Проверить пакет</button><button name="action" value="install">Установить модуль</button></div>
 </form>
 </section>
