@@ -26,7 +26,7 @@ function module_package_read(string $file,string $hash): array
                ($attrs&0x10)!==0||($ops===ZipArchive::OPSYS_UNIX&&!in_array(($attrs>>16)&0170000,[0,0100000],true))){
                 throw new InvalidArgumentException('Запрещённый путь, тип файла или размер ZIP.');
             }
-            $data=$zip->getFromIndex($i,4194305);
+            $data=$zip->getFromIndex($i,$s['size']+1);
             if($data===false||strlen($data)!==$s['size']){throw new InvalidArgumentException('Повреждённый файл ZIP.');}
             $files[$name]=$data;$seen[$lower]=true;
         }
@@ -45,7 +45,7 @@ function module_package_read(string $file,string $hash): array
     }finally{$zip->close();}
 }
 
-function module_package_install(array $package,string $root,array $settings): void
+function module_package_install(array $package,string $root,array $settings,?callable $prepareRetained=null): void
 {
     $id=$package['id'];$base=$root.'/site/extensions';$legacy=$root.'/extensions';
     if(!extension_valid_id($id)||!storage_protected_directory($base)||is_link($root.'/site')||!is_writable($base)){
@@ -62,8 +62,23 @@ function module_package_install(array $package,string $root,array $settings): vo
                 if(strcasecmp($name,$id)===0){throw new InvalidArgumentException('Модуль уже установлен. Замена существующих модулей пока не поддерживается.');}
             }
         }
-        if(array_key_exists('extension.'.$id,$settings)){
-            throw new InvalidArgumentException('Сохранены прежние настройки этого модуля. Автоматическая повторная установка пока не поддерживается.');
+        $key='extension.'.$id;$retained=null;$disabled=null;
+        if(array_key_exists($key,$settings)){
+            if($prepareRetained===null){
+                throw new InvalidArgumentException('Сохранены прежние настройки модуля. Подтвердите их сохранение при повторной установке.');
+            }
+            $retained=$settings[$key];
+            if(!is_string($retained)){throw new InvalidArgumentException('Прежние настройки повреждены.');}
+            $state=json_decode($retained,false,32,JSON_THROW_ON_ERROR);
+            if(!is_object($state)||!is_bool($state->enabled??null)||
+               (!is_object($state->config??null)&&!is_array($state->config??null))){
+                throw new InvalidArgumentException('Прежние настройки повреждены. Установка отменена без их удаления.');
+            }
+            $disabled=$retained;
+            if($state->enabled){
+                $state->enabled=false;
+                $disabled=json_encode($state,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+            }
         }
         $candidate=$base.'/.install-'.bin2hex(random_bytes(16));
         if(!mkdir($candidate,0700)){throw new RuntimeException('Не удалось создать временный каталог.');}
@@ -75,6 +90,9 @@ function module_package_install(array $package,string $root,array $settings): vo
                 throw new RuntimeException('Не удалось записать файл модуля.');
             }
         }
+        // Persist disabled state before making executable files discoverable.
+        // If publication fails, the retained configuration remains safely disabled.
+        if($retained!==null){$prepareRetained($key,$retained,$disabled);}
         if(!rename($stage,$base.'/'.$id)){throw new RuntimeException('Не удалось опубликовать каталог модуля.');}
         $stage=null;
     }finally{
