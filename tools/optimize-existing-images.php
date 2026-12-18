@@ -43,7 +43,7 @@ try{
             try{if(fwrite($handle,$raw)!==strlen($raw)||!fflush($handle)){throw new RuntimeException('Backup write failed.');}}finally{fclose($handle);}
             if(!hash_equals(hash('sha256',$raw),hash_file('sha256',$backupFile))){throw new RuntimeException('Backup verification failed.');}
             $tmp=tempnam(dirname($path),'opt-');
-            if(!$tmp||dirname($tmp)!==dirname($path)||file_put_contents($tmp,$result['raw'])!==$length||!hash_equals(hash('sha256',$result['raw']),hash_file('sha256',$tmp))){throw new RuntimeException('Replacement verification failed.');}
+            if(!$tmp||realpath(dirname($tmp))!==realpath(dirname($path))||file_put_contents($tmp,$result['raw'])!==$length||!hash_equals(hash('sha256',$result['raw']),hash_file('sha256',$tmp))){throw new RuntimeException('Replacement verification failed.');}
             if(!hash_equals(hash('sha256',$raw),hash_file('sha256',$path))||!@rename($tmp,$path)){throw new RuntimeException('Original changed or replacement failed; backup retained.');}
             $tmp=null;echo "Applied. Original in backup directory.\n";
         }catch(Throwable $e){$failed=true;fwrite(STDERR,$name.': '.$e->getMessage().PHP_EOL);}
