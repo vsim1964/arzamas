@@ -17,12 +17,14 @@ try{
     try{theme_setting_set($pdo,'home_kind',$kind);theme_setting_set($pdo,'home_id',(string)$id);$pdo->commit();}catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
    }elseif($action==='image_optimization'){
     $quality=filter_var(post_string('quality'),FILTER_VALIDATE_INT,['options'=>['min_range'=>60,'max_range'=>100]]);
+    $target=filter_var(post_string('target_kb'),FILTER_VALIDATE_INT,['options'=>['min_range'=>50,'max_range'=>5000]]);
     $side=post_string('max_side');
-    if($quality===false||!in_array($side,['1600','2400','3200','original'],true)){throw new InvalidArgumentException('Проверьте качество WebP и максимальный размер.');}
+    if($quality===false||$target===false||!in_array($side,['1600','2400','3200','original'],true)){throw new InvalidArgumentException('Проверьте качество WebP и максимальный размер.');}
     $pdo=database();$pdo->beginTransaction();
     try{
      theme_setting_set($pdo,'image_optimize',post_string('enabled')==='1'?'1':'0');
      theme_setting_set($pdo,'image_quality',(string)$quality);
+     theme_setting_set($pdo,'image_target_kb',(string)$target);
      theme_setting_set($pdo,'image_max_side',$side);
      theme_setting_set($pdo,'image_png_lossless',post_string('png')==='1'?'1':'0');
      $pdo->commit();
@@ -63,9 +65,10 @@ page_start('Настройки сайта',true);
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="image_optimization">
 <label class="checkbox-label"><input type="checkbox" name="enabled" value="1" <?= $imageOptions['enabled']?'checked':'' ?>> Автоматически оптимизировать при загрузке</label>
 <label>Качество WebP (60–100)<input type="number" name="quality" min="60" max="100" required value="<?= e($imageOptions['quality']) ?>"></label>
+<label>Целевой объём фотографии (КБ, 50–5000)<input type="number" name="target_kb" min="50" max="5000" required value="<?= e($imageOptions['target_kb']) ?>"></label>
 <label>Максимальная длинная сторона фотографии<select name="max_side"><?php foreach(['1600'=>'1600 пикселей','2400'=>'2400 пикселей','3200'=>'3200 пикселей','original'=>'Исходное разрешение'] as $key=>$label): ?><option value="<?= e($key) ?>" <?= (string)$key===$imageOptions['max_side']?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
 <label class="checkbox-label"><input type="checkbox" name="png" value="1" <?= $imageOptions['png']?'checked':'' ?>> Оптимизировать PNG без потерь</label>
-<p class="muted">PNG сохраняет разрешение и прозрачность. GIF и анимированный WebP сохраняются без перекодирования. Встроенные SVG проходят отдельную проверку. Лимиты: исходник 5 МБ, встроенное изображение 1 МБ и 3000 пикселей, весь HTML 4 МБ. При загрузке можно отказаться от оптимизации отдельного изображения. Старые файлы не изменяются.</p>
+<p class="muted">PNG сохраняет разрешение и прозрачность. GIF и анимированный WebP сохраняются без перекодирования. Встроенные SVG проходят отдельную проверку. Лимиты: исходник 5 МБ, встроенное изображение 1 МБ и 3000 пикселей, весь HTML 4 МБ. При загрузке можно отказаться от оптимизации отдельного изображения. Целевой объём действует для обычных JPEG и WebP: разрешение уменьшается при необходимости до 320 пикселей, качество сохраняется. При исходном разрешении, анимации, прозрачности, профиле или EXIF в WebP и PNG без потерь предел может быть превышен. Ранее загруженные файлы автоматически не изменяются. Для существующих обложек, дополнительных изображений и блоков отметьте «Оптимизировать текущее изображение» в форме редактирования. Для выборочной офлайн-обработки используйте tools/optimize-existing-images.php (см. docs/IMAGE_OPTIMIZATION.md).</p>
 <button>Сохранить настройки изображений</button></form></section>
 <section class="panel" id="page-addresses"><h2>Адреса страниц</h2><p>Материалы получают адреса автоматически. Для остальных типов страниц можно назначить короткий адрес вручную. Здесь можно изменить адрес вручную, например на bart. Старые числовые адреса продолжают работать. Для коротких адресов требуется Apache mod_rewrite.</p>
 <form method="post" data-target-form><?= csrf_field() ?><input type="hidden" name="action" value="alias"><input type="hidden" name="alias_id" value="<?= e($edit['id']??0) ?>">
