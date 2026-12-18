@@ -285,7 +285,7 @@ remoteOK.addEventListener("click",async()=>{
     remoteDialog.close();
     const opts=await photoOptions(null,data.source);if(!opts)return;
     insertImageAtPosition(data.src,{...opts,source:data.source});
-    tell("Изображение скачано и вставлено: "+Math.ceil(data.bytes/1024)+" КБ. Сохраните материал. "+(data.notice||""));
+    tell("Изображение скачано и вставлено: "+Math.ceil(data.originalBytes/1024)+" → "+Math.ceil(data.bytes/1024)+" КБ. Сохраните материал. "+(data.notice||""));
   }catch(e){if(remoteDialog.open)remoteMessage(e.message||"Ошибка загрузки.");else tell(e.message||"Ошибка вставки.");}
   finally{
     if(!remoteDialog.open)releaseImagePosition();
@@ -527,7 +527,7 @@ galleryFiles.addEventListener("change",async()=>{
   if(!chosen.length||galleryLoading)return;
   if(galleryBaseCount()+galleryEntries.length+chosen.length>12){galleryMessage("Превышен общий лимит 12 изображений. Выберите меньше файлов.");return;}
   const original=galleryOriginal.checked;galleryMessage();gallerySetLoading(true);
-  const errors=[];
+  const errors=[],reports=[];
   try{
     for(let i=0;i<chosen.length;i++){
       const f=chosen[i];galleryProgress.textContent="Обработка "+(i+1)+" из "+chosen.length+"…";
@@ -536,12 +536,12 @@ galleryFiles.addEventListener("change",async()=>{
         if(/\.svg$/i.test(f.name)||f.type==="image/svg+xml"){
           if(f.size>512*1024)throw Error("SVG должен быть до 512 КБ.");
           src=await checkedSVG(new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer()),false);
-        }else{src=(await imageData(f,original)).src;}
+        }else{const result=await imageData(f,original);src=result.src;reports.push(f.name+": "+Math.ceil(result.originalBytes/1024)+" → "+Math.ceil(result.bytes/1024)+" КБ");}
         const figure=document.createElement("figure"),img=document.createElement("img");img.src=src;img.alt="";figure.append(img);
         galleryEntries.push({figure,alt:"",caption:""});
       }catch(e){errors.push(f.name+": "+(e.message||"Ошибка загрузки"));}
     }
-  }finally{gallerySetLoading(false);galleryMessage(errors.join(" • "));}
+  }finally{gallerySetLoading(false);galleryMessage(errors.join(" • "));galleryProgress.textContent+=(reports.length?" • "+reports.join(" • "):"");}
 });
 galleryURLAdd.addEventListener("click",async()=>{
   if(galleryLoading)return;
@@ -549,19 +549,19 @@ galleryURLAdd.addEventListener("click",async()=>{
   if(!urls.length){galleryMessage("Введите хотя бы одну прямую ссылку.");return;}
   if(galleryBaseCount()+galleryEntries.length+urls.length>12){galleryMessage("Превышен общий лимит 12 изображений.");return;}
   const original=galleryOriginal.checked;galleryMessage();gallerySetLoading(true);
-  const errors=[],failed=[];
+  const errors=[],failed=[],reports=[];
   try{
     for(let i=0;i<urls.length;i++){
       galleryProgress.textContent="Скачивание "+(i+1)+" из "+urls.length+"…";
       try{
-        const data=await remoteImageData(urls[i],original);
+        const data=await remoteImageData(urls[i],original);reports.push("Фото "+(i+1)+": "+Math.ceil(data.originalBytes/1024)+" → "+Math.ceil(data.bytes/1024)+" КБ");
         const figure=document.createElement("figure"),img=document.createElement("img");
         img.src=data.src;img.alt="";img.setAttribute("data-source-url",data.source);figure.append(img);
         galleryEntries.push({figure,alt:"",caption:""});
       }catch(e){failed.push(urls[i]);errors.push("Ссылка "+(i+1)+": "+(e.message||"Ошибка загрузки"));}
     }
     galleryURLs.value=failed.join("\n");
-  }finally{gallerySetLoading(false);galleryMessage(errors.join(" • "));}
+  }finally{gallerySetLoading(false);galleryMessage(errors.join(" • "));galleryProgress.textContent+=(reports.length?" • "+reports.join(" • "):"");}
 });
 galleryCancel.addEventListener("click",()=>{if(!galleryLoading)galleryDialog.close();});
 galleryDialog.addEventListener("cancel",e=>{if(galleryLoading)e.preventDefault();});

@@ -67,18 +67,23 @@ try {
                 catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }
             if (!$errors) {
-                $newImage = null; $newSidebar = null;
+                $newImage = null; $newSidebar = null; $mainReport=null; $sidebarReport=null;
                 try {
                     $file = $_FILES['image'] ?? [];
-                    $newImage = save_image(is_array($file) ? $file : [],post_string('image_original')==='1');
+                    $newImage = save_image(is_array($file) ? $file : [],post_string('image_original')==='1',$mainReport);
+                    $optMain=$oldImage&&$newImage===null&&post_string('optimize_image')==='1'&&post_string('remove_image')!=='1';
+                    if($optMain){$newImage=reoptimize_existing_image($oldImage,$mainReport);}
                     $image = $newImage ?? (post_string('remove_image') === '1' ? null : $oldImage);
                     $sidebarFile=$_FILES['sidebar_image']??[];
-                    $newSidebar=save_image(is_array($sidebarFile)?$sidebarFile:[],post_string('sidebar_image_original')==='1');
+                    $newSidebar=save_image(is_array($sidebarFile)?$sidebarFile:[],post_string('sidebar_image_original')==='1',$sidebarReport);
+                    $optSidebar=$oldSidebar&&$newSidebar===null&&post_string('optimize_sidebar_image')==='1'&&post_string('remove_sidebar_image')!=='1';
+                    if($optSidebar){$newSidebar=reoptimize_existing_image($oldSidebar,$sidebarReport);$data['keep_old_sidebar']=true;}
                     if($newSidebar!==null||post_string('remove_sidebar_image')==='1'){$data['sidebar_image']=$newSidebar;}
                     save_typed_material($id, $data, $image, (int) $user['id'], $typeId, $values, $selectedTerms);
-                    if ($oldImage !== $image) {
+                    if ($oldImage !== $image && !$optMain) {
                         remove_image($oldImage);
                     }
+                    image_report_flash(['Основное изображение'=>$mainReport,'Дополнительное изображение'=>$sidebarReport]);
                     redirect($returnToPage?material_display_path($id,$data['status']):'admin/materials.php?saved=1');
                 } catch (InvalidArgumentException $error) {
                     remove_image($newImage); remove_image($newSidebar);
@@ -108,13 +113,13 @@ page_start($id ? 'Редактирование материала' : 'Новый
 <?php render_rich_editor($data['body'],$richHtml); ?>
 <div class="fields"><div><label for="material_date">Дата публикации (задаётся редактором)</label><input id="material_date" name="material_date" type="date" required value="<?= e($data['material_date']) ?>"></div>
 <div><label for="status">Статус</label><select id="status" name="status"><?php foreach($statusOptions as $status=>$label): ?><option value="<?= e($status) ?>" <?= $data['status']===$status?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div></div>
-<label for="image">Основное изображение</label>
-<?php if ($oldImage): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id)) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_image" value="1"> Удалить текущее изображение</label><?php endif; ?>
+<label for="image">Основное изображение</label><?php if($oldImage&&is_file(image_path($oldImage)??'')): ?><small>Текущий файл: <?= e((string)ceil(filesize(image_path($oldImage))/1024)) ?> КБ</small><?php endif; ?>
+<?php if ($oldImage): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id)) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_image" value="1"> Удалить текущее изображение</label><label class="checkbox-label"><input type="checkbox" name="optimize_image" value="1"> Оптимизировать текущее изображение (прежний файл сохранить)</label><?php endif; ?>
 <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="image_original" value="1"> Загрузить обложку без оптимизации</label>
 <small>JPEG, PNG, WebP, GIF; до 5 МБ, с учётом настроек PHP. Новое изображение заменяет прежнее. Автоматическая оптимизация применяется при загрузке нового файла.</small>
 <h2 class="field-heading">Дополнительное изображение</h2>
-<?php if($oldSidebar): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id.'&slot=sidebar')) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_sidebar_image" value="1"> Удалить дополнительное изображение</label><?php endif; ?>
+<?php if($oldSidebar): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id.'&slot=sidebar')) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_sidebar_image" value="1"> Удалить дополнительное изображение</label><label class="checkbox-label"><input type="checkbox" name="optimize_sidebar_image" value="1"> Оптимизировать текущее изображение (прежний файл сохранить)</label><?php endif; ?>
 <label for="sidebar_image">Фото, портрет или обложка</label><input type="file" id="sidebar_image" name="sidebar_image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
 <small>Необязательное изображение; его место задаётся компоновкой. JPEG, PNG, WebP, GIF; до 5 МБ. Основное изображение не изменяется.</small>

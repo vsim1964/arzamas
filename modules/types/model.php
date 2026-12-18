@@ -185,7 +185,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         save_material_references($pdo,$saved,$definitions,$checked);
         save_material_terms($pdo,$saved,$typeId,$termIds);
         $pdo->commit();
-        if($changeSidebar){remove_image($oldSidebar);}
+        if($changeSidebar&&empty($data['keep_old_sidebar'])){remove_image($oldSidebar);}
         return $saved;
     } catch (Throwable $error) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }

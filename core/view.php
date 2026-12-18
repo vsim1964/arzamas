@@ -24,7 +24,7 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
         }
         $columns=region_columns($regions);
         $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>true,'context'=>$context,'layout_mode'=>$layout['mode'],'layout_level'=>$layout['level'],'layout_id'=>$layout['id'],'region_parts'=>$regionParts];
-        require CMS_ROOT.'/themes/base/templates/layout-start.php';return;
+        require CMS_ROOT.'/themes/base/templates/layout-start.php';image_report_render();return;
     }
     $regions=$themed?prepare_site_menus(prepare_public_regions($context)):[];
     $columns=region_columns($regions);
@@ -32,6 +32,7 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
     $navUser=null;
     if($admin&&installed()){try{$navUser=current_user();}catch(Throwable $error){error_log('CMS navigation: '.get_class($error));}}
     require theme_template('page-start');
+    image_report_render();
 }
 
 function page_end(?callable $afterContent=null,?callable $afterPage=null): void

@@ -4,10 +4,11 @@ declare(strict_types=1);
 function image_optimization_settings(array $settings): array
 {
     $quality=filter_var($settings['image_quality']??'85',FILTER_VALIDATE_INT,['options'=>['min_range'=>60,'max_range'=>100]]);
+    $target=filter_var($settings['image_target_kb']??'300',FILTER_VALIDATE_INT,['options'=>['min_range'=>50,'max_range'=>5000]]);
     $side=(string)($settings['image_max_side']??'2400');
     return ['enabled'=>($settings['image_optimize']??'1')==='1','quality'=>$quality===false?85:$quality,
         'max_side'=>in_array($side,['1600','2400','3200','original'],true)?$side:'2400',
-        'png'=>($settings['image_png_lossless']??'1')==='1'];
+        'png'=>($settings['image_png_lossless']??'1')==='1','target_kb'=>$target===false?300:$target];
 }
 
 function image_optimizer_available(): bool
@@ -57,7 +58,11 @@ function image_webp_flags(string $raw): array
         if($tag==='ANIM'||$tag==='ANMF'){$flags['animated']=true;}
         if($tag==='EXIF'){$flags['exif']=true;}
         if($tag==='ICCP'){$flags['profile']=true;}
-        if($tag==='ALPH'||$tag==='VP8L'){$flags['alpha']=true;}
+        if($tag==='ALPH'){$flags['alpha']=true;}
+        if($tag==='VP8L'){
+            if($n<5||ord($raw[$offset])!==0x2f){throw new InvalidArgumentException('Некорректный WebP lossless.');}
+            $flags['alpha']=$flags['alpha']||(ord($raw[$offset+4])&0x10)!==0;
+        }
         if($tag==='VP8X'&&$n===10){
             $bits=ord($raw[$offset]);$flags['animated']=$flags['animated']||($bits&2)!==0;
             $flags['alpha']=$flags['alpha']||($bits&16)!==0;
@@ -178,7 +183,8 @@ function image_optimized_raster(array $image,array $options,bool $inline=false):
     $raw=$image['raw'];$mime=$image['mime'];$w=$image['width'];$h=$image['height'];
     $limit=$inline?1048576:5*1024*1024;$dimensionLimit=$inline?3000:10000;
     $side=$options['max_side']==='original'?$dimensionLimit:min($dimensionLimit,(int)$options['max_side']);
-    $notice='';
+    $target=min($limit,($options['target_kb']??300)*1024);
+    $notice=$options['enabled']?'':'Сохранён оригинал без оптимизации.';
     if($options['enabled']){
         if($mime==='image/gif'){
             $notice='GIF сохранён без перекодирования, чтобы не потерять анимацию.';
@@ -202,7 +208,7 @@ function image_optimized_raster(array $image,array $options,bool $inline=false):
             if($webp&&($webp['animated']||$webp['exif']||$webp['profile']||$webp['alpha'])){
                 // Preserve animation, full alpha precision, profiles and orientation metadata.
                 $notice='WebP сохранён без перекодирования для сохранения анимации, прозрачности или метаданных.';
-            }elseif($mime==='image/webp'&&max($w,$h)<=$side&&strlen($raw)<=$limit){
+            }elseif($mime==='image/webp'&&max($w,$h)<=$side&&strlen($raw)<=$target){
                 $notice='WebP уже подходит для веба; повторное сжатие не требуется.';
             }else{
                 if(!image_optimizer_available()){throw new InvalidArgumentException('Включите PHP GD с поддержкой WebP для автоматической оптимизации или отключите её в настройках сайта.');}
@@ -219,10 +225,11 @@ function image_optimized_raster(array $image,array $options,bool $inline=false):
                 $targetW=imagesx($im);$targetH=imagesy($im);
                 $scaled=$im;
                 $candidate=image_gd_webp($scaled,$options['quality']);
-                // Keep the selected quality. For inline images reduce resolution only if needed.
-                while(strlen($candidate)>$limit&&$options['max_side']!=='original'&&max($targetW,$targetH)>800){
+                // Quality stays as selected; reduce resolution progressively to meet target.
+                // Original resolution is an explicit exception to the byte target.
+                while(strlen($candidate)>$target&&$options['max_side']!=='original'&&max($targetW,$targetH)>320){
                     unset($scaled);
-                    [$targetW,$targetH]=image_fit_dimensions(imagesx($im),imagesy($im),max(800,(int)floor(max($targetW,$targetH)*.8)));
+                    [$targetW,$targetH]=image_fit_dimensions(imagesx($im),imagesy($im),max(320,(int)floor(max($targetW,$targetH)*.8)));
                     $scaled=image_gd_resize($im,$targetW,$targetH);
                     $candidate=image_gd_webp($scaled,$options['quality']);
                 }
@@ -231,10 +238,11 @@ function image_optimized_raster(array $image,array $options,bool $inline=false):
                     $raw=$candidate;$mime='image/webp';$w=$targetW;$h=$targetH;
                 }
                 unset($scaled,$im,$candidate);
-                $notice='Фотография оптимизирована в WebP.';
+                $notice='Фотография обработана в WebP.';
             }
         }
     }
+    if($options['enabled']&&strlen($raw)>$target){$notice.=' Целевой объём не достигнут: сохранено выбранное качество, разрешение или особый формат.';}
     if(strlen($raw)>$limit||max($w,$h)>$dimensionLimit){
         throw new InvalidArgumentException($inline?'Изображение не укладывается в лимит встроенного изображения (1 МБ, 3000 пикселей). PNG без потерь и анимацию не уменьшаем принудительно. Используйте меньший исходник или обложку.':'Изображение превышает допустимые 5 МБ или 10000 пикселей.');
     }
