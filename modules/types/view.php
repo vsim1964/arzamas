@@ -98,7 +98,7 @@ function render_public_fields(array $fields,bool $paragraphs=false,bool $labels=
     $external=($field['machine_name']??'')==='external_links'&&in_array($field['field_type'],['text','textarea'],true);
     $asParagraphs=$paragraphs&&!$external&&$field['field_type']==='textarea'&&preg_match('/\R/u',$field['field_value'])===1;
     ?>
-    <dt<?= $labels?'':' hidden' ?>><?= e($field['label']) ?></dt><dd class="article-body<?= $external?' external-sources':($asParagraphs?' field-paragraphs':'') ?>">
+    <dt<?= $labels&&empty($field['hide_label'])?'':' hidden' ?>><?= e($field['label']) ?></dt><dd class="article-body<?= $external?' external-sources':($asParagraphs?' field-paragraphs':'') ?>">
     <?php if ($field['field_type']==='entity_reference'): ?><?php render_reference_links($field['links']); ?>
     <?php elseif ($external): ?><?php render_external_sources($field['field_value']); ?>
     <?php elseif ($asParagraphs): ?><?php render_field_paragraphs($field['field_value']); ?>

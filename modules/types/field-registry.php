@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/../blocks/options.php';
 
 // Standard fields have stable identifiers; custom fields belong to a single type.
 function standard_field_registry(): array
@@ -42,7 +43,10 @@ function field_block_match(array $field,array $block): ?string
     if((int)$field['id']>0){
         if($kind==='material_field'&&(string)$field['id']===(string)($block['body']??'')){return 'direct';}
         if(!$field['public_flag']){return null;}
-        if($kind==='material_fields'){return 'group';}
+        if($kind==='material_fields'){
+            $group=$block['options']['group']??block_options($block['body']??'')['group']??null;
+            return block_group_fields([$field],$group)?'group':null;
+        }
         if($kind==='material_subtitle'&&$field['machine_name']==='subtitle'&&in_array($field['field_type'],['text','textarea'],true)){return 'group';}
         if($kind==='material_outgoing'&&($field['field_type']==='entity_reference'||$field['machine_name']==='see_also')){return 'group';}
         return null;
@@ -66,7 +70,11 @@ function field_view_roles(array $config,array $keys): array
 function field_registry_context(): array
 {
     $layouts=[];$invalid=[];
-    foreach(site_settings() as $key=>$value){
+    $settings=site_settings();
+    $placements=blocks_list();
+    foreach($placements as &$p){$p['options']=block_options($settings['placement_options_'.$p['placement_id']]??'');}
+    unset($p);
+    foreach($settings as $key=>$value){
         if(!$target=layout_parse_key((string)$key)){continue;}
         if($value===''){continue;}
         try{$layouts[]=$target+['items'=>layout_decode($value)['items']];}catch(Throwable $e){$invalid[]=(string)$key;}
@@ -75,7 +83,7 @@ function field_registry_context(): array
     foreach(views_list() as $view){
         try{$views[]=$view+['config'=>view_decode($view)];}catch(Throwable $e){$invalid[]='Views №'.$view['id'];}
     }
-    return ['blocks'=>block_library_list(),'placements'=>blocks_list(),'layouts'=>$layouts,'views'=>$views,'invalid'=>$invalid];
+    return ['blocks'=>block_library_list(),'placements'=>$placements,'layouts'=>$layouts,'views'=>$views,'invalid'=>$invalid];
 }
 function field_registry_usage(array $field,array $context): array
 {
@@ -89,13 +97,22 @@ function field_registry_usage(array $field,array $context): array
         if(!$match&&$block['kind']==='view'&&isset($views[(int)$block['view_id']])){$match='view';}
         if($match){$blocks[(int)$block['id']]=$block+['match'=>$match];}
     }
+    // A local group can include fields excluded by the library, or vice versa.
+    $byId=array_column($context['blocks'],null,'id');
+    $libraryMatches=$blocks;
+    $matches=static function(int $id,array $p)use($field,$byId,$libraryMatches,&$blocks):bool{
+        if(!isset($p['options']['group'])||($byId[$id]['kind']??'')!=='material_fields'){return isset($libraryMatches[$id]);}
+        if(!field_block_match($field,['options'=>$p['options']]+$byId[$id])){return false;}
+        $blocks[$id]=$byId[$id]+['match'=>'group'];
+        return true;
+    };
     $placements=[];$layouts=[];
     foreach($context['placements'] as $p){
-        if(isset($blocks[(int)$p['id']])){$placements[]=$p;}
+        if($matches((int)$p['id'],$p)){$placements[]=$p;}
     }
     foreach($context['layouts'] as $layout){
         foreach($layout['items'] as $p){
-            if(isset($blocks[(int)$p['block_id']])){$layouts[]=$layout+['placement'=>$p];}
+            if($matches((int)$p['block_id'],$p)){$layouts[]=$layout+['placement'=>$p];}
         }
     }
     return ['blocks'=>$blocks,'views'=>$views,'placements'=>$placements,'layouts'=>$layouts];

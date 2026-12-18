@@ -320,3 +320,22 @@ html.taxonomy-modal-open{overflow:hidden}
 .material-editor-tools{margin-top:24px;margin-bottom:24px;border-top:1px solid #b7b7b7;padding-top:12px}
 .material-editor-heading{font-size:13px;font-weight:600;margin-bottom:8px}
 .material-editor-tools .material-page-actions{margin-bottom:0}
+
+/* A hidden field label must not leave the value in the narrow label column. */
+.site-block[data-block-kind="material_field"] .custom-values{display:block;margin:0;padding:0;border:0}
+.site-block .custom-values dt[hidden]{display:none}
+.site-block .custom-values dt[hidden]+dd{grid-column:1/-1;margin-inline:0;min-width:0;overflow-wrap:anywhere}
+.block-options{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#block-options-dialog{width:min(760px,94vw);max-height:90vh;overflow:auto;border:1px solid #adbac4;border-radius:10px;padding:20px;color:#223344}
+#block-options-dialog::backdrop{background:#10283c77}
+#block-options-dialog select,#block-options-dialog input:not([type=checkbox]){display:block;width:100%;min-width:0}
+#block-options-dialog input[type=number]{min-width:6em}
+.block-style-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin-bottom:16px}
+#block-options-dialog .form-actions{position:sticky;bottom:0;background:white;padding:10px 0}
+.site-block[data-style-props~="font-family"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){font-family:inherit!important}
+.site-block[data-style-props~="font-size"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){font-size:inherit!important}
+.site-block[data-style-props~="font-style"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){font-style:inherit!important}
+.site-block[data-style-props~="font-weight"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){font-weight:inherit!important}
+.site-block[data-style-props~="line-height"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){line-height:inherit!important}
+.site-block[data-style-props~="text-align"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){text-align:inherit!important}
+.site-block[data-style-props~="color"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){color:inherit!important}

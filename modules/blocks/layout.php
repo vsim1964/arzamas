@@ -94,6 +94,7 @@ function layout_decode(string $json): array
     $data=json_decode($json,true,16,JSON_THROW_ON_ERROR);
     if(!is_array($data)||!is_string($data['mode']??null)||!is_array($data['items']??null)||!array_is_list($data['items'])||count($data['items'])>100){throw new InvalidArgumentException('Некорректная компоновка.');}
     foreach($data['items'] as $item){
+        if(isset($item['options'])){block_options($item['options']);}
         if(!is_array($item)||!is_int($item['block_id']??null)||$item['block_id']<1||!is_string($item['region']??null)||!isset(layout_regions()[$item['region']])||!is_int($item['weight']??null)||abs($item['weight'])>10000||!is_bool($item['enabled']??null)||!is_bool($item['show_title']??null)){throw new InvalidArgumentException('Некорректное размещение компоновки.');}
     }
     return $data;
@@ -109,7 +110,8 @@ function layout_normalize(string $scope,string $mode,array $raw,array $library):
         $weight=filter_var($r['weight']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>-10000,'max_range'=>10000]]);
         if(!$id||!isset($byId[$id])||!is_string($region)||!isset(layout_regions()[$region])||$weight===false){throw new InvalidArgumentException('Проверьте блок, регион и порядок. Удалённые блоки исключите из компоновки.');}
         if(!block_context_scope_compatible($byId[$id]['kind'],$scope)){throw new InvalidArgumentException('Блок «'.$byId[$id]['label'].'» несовместим с типом страницы.');}
-        $items[]=['block_id'=>$id,'region'=>$region,'weight'=>$weight,'enabled'=>in_array($r['enabled']??null,['1',1,true],true),'show_title'=>in_array($r['show_title']??null,['1',1,true],true)];
+        $options=block_options($r['options']??[]);
+        $items[]=($options?['options'=>$options]:[])+['block_id'=>$id,'region'=>$region,'weight'=>$weight,'enabled'=>in_array($r['enabled']??null,['1',1,true],true),'show_title'=>in_array($r['show_title']??null,['1',1,true],true)];
     }
     return ['mode'=>$mode,'items'=>$items];
 }
@@ -156,7 +158,9 @@ function layout_render_complete(string $scope,array $rendered): bool
 }
 function layout_save(PDO $pdo,string $scope,string $stage,array $layout,string $level='scope',int $id=0): void
 {
-    theme_setting_set($pdo,layout_key($scope,$stage,$level,$id),json_encode($layout,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));
+    $json=json_encode($layout,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+    if(strlen($json)>65535){throw new InvalidArgumentException('Компоновка превышает 64 КБ. Уменьшите число индивидуальных настроек.');}
+    theme_setting_set($pdo,layout_key($scope,$stage,$level,$id),$json);
 }
 function layout_reference_counts(array $settings): array
 {

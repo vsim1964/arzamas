@@ -10,12 +10,14 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
     try{
         if(!materials_ready()){return $regions;}
         $blocks=$placements??blocks_list(true);
+        $settings=$placements===null?site_settings():[];
     }catch(Throwable $error){error_log('CMS blocks: '.get_class($error));return $regions;}
     $catalog=null;$types=null;
     foreach($blocks as $block){
         if(!block_matches($block,$context)){continue;}
         $level=ob_get_level();ob_start();
         try{
+            $block['options']=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
             if($block['kind']==='text'){
                 ?><div class="block-text"><?php foreach(preg_split('/\R[ \t]*\R/u',trim($block['body']))?:[] as $part): ?><p><?= e($part) ?></p><?php endforeach; ?></div><?php
             }elseif($block['kind']==='html'){

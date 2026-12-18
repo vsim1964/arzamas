@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
+define('CMS_ROOT',dirname(__DIR__));
+foreach(['core/http','modules/materials/model','modules/types/model','modules/types/view','modules/site/pages','modules/blocks/regions',
+    'modules/blocks/model','modules/blocks/context','modules/blocks/layout','modules/types/field-registry','modules/themes/model'] as $path){
+    require CMS_ROOT.'/'.$path.'.php';
+}
+function expect_option(bool $ok,string $msg): void {
+    if(!$ok){throw new RuntimeException($msg);}
+    echo "PASS: $msg\n";
+}
+$fields=[];
+foreach([1,2,3] as $id){
+    $fields[]=['id'=>$id,'weight'=>10*$id,'label'=>'Label'.$id,'field_value'=>'Value'.$id,'field_type'=>'text'];
+}
+$g=['mode'=>'exclude','fields'=>[1=>['checked'=>true,'label'=>true,'weight'=>null],3=>['checked'=>false,'label'=>false,'weight'=>1]]];
+$options=block_options(['group'=>$g,'class'=>'definition','style'=>['width'=>'100%','font-size'=>'20px','padding'=>'10px 0']]);
+expect_option(block_group_fields($fields,null)===$fields,'legacy order');
+expect_option(array_column(block_group_fields($fields,$g),'id')===[3,2],'exclude and reorder');
+expect_option(array_column(block_group_fields($fields,['mode'=>'include']+$g),'id')===[1],'include only');
+expect_option(count(block_group_fields($fields,['mode'=>'all']+$g))===3,'all');
+expect_option(block_group_fields($fields,['mode'=>'include','fields'=>[]])===[],'empty selection');
+$context=['scope'=>'material','key'=>'7','source'=>['kind'=>'material','row'=>['id'=>7,'status'=>'published'],'fields'=>$fields]];
+$block=['id'=>5,'kind'=>'material_fields','body'=>'','enabled'=>1,'label'=>'Group','show_title'=>false];
+$raw=['block_id'=>'5','region'=>'right','weight'=>'10','enabled'=>'1'];
+$d=layout_normalize('material','blocks',[['options'=>json_encode($options)]+$raw,$raw],[$block]);
+$rows=layout_candidate_rows(['layout'=>layout_decode(json_encode($d)),'level'=>'type','id'=>1],[$block])['rows'];
+expect_option($rows[0]['options']===$options&&!isset($rows[1]['options']),'same block, independent placements');
+ob_start();render_context_block($rows[0],$context);$html=ob_get_clean();
+expect_option(!str_contains($html,'Value1')&&str_contains($html,'<dt hidden>Label3')&&str_contains($html,'Value2'),'render hidden label and exclude value');
+ob_start();render_context_block(['kind'=>'material_field','body'=>'1'],$context);$single=ob_get_clean();
+expect_option(str_contains($single,'Value1')&&!str_contains($single,'Value2'),'individual field remains available');
+expect_option(str_contains(block_style_attributes($options),'width:100%'),'style output');
+$ctx=['blocks'=>[$block],'placements'=>[],'views'=>[],'layouts'=>[['items'=>$d['items']]]];
+$usage=field_registry_usage(['id'=>1,'view_keys'=>[],'public_flag'=>true],$ctx);
+expect_option(count($usage['layouts'])===1,'registry respects exclusions');
+foreach([['style'=>['color'=>'red;display:none']],['style'=>['width'=>'url(x)']],['class'=>'a" onclick="x'],['group'=>['mode'=>'wrong']]] as $bad){
+    try{block_options($bad);throw new RuntimeException('unsafe input accepted');}catch(InvalidArgumentException){}
+}

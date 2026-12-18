@@ -107,7 +107,9 @@ function bulk_one(string $section,array $c,int $scope,string $action,int $id,arr
             $pdo->prepare('INSERT INTO cms_user_state(user_id,blocked,auth_version) VALUES(?,?,?) ON DUPLICATE KEY UPDATE blocked=VALUES(blocked),auth_version=VALUES(auth_version)')->execute([$id,(int)($action==='block'),bin2hex(random_bytes(16))]);
         }else{
             $where=' WHERE id=?'.(isset($c[6])?' AND '.$c[6].'=?':'');$params=isset($c[6])?[$id,$scope]:[$id];
-            if($action==='delete'){if($section==='fields'){field_require_deletable($id);}$pdo->prepare('DELETE FROM '.$c[3].$where)->execute($params);}
+            if($action==='delete'){
+                if(in_array($section,['blocks','block_placements'],true)){placement_options_delete($pdo,$id,$section==='blocks');}
+                if($section==='fields'){field_require_deletable($id);}$pdo->prepare('DELETE FROM '.$c[3].$where)->execute($params);}
             else{
                 $column=in_array($action,['show','hide'],true)?'public_flag':'enabled';
                 $value=in_array($action,['show','enable'],true)?1:0;

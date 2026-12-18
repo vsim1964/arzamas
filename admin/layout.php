@@ -99,19 +99,24 @@ page_start('Конструктор компоновок',true);
 <section class="layout-editor-region layout-editor-<?= e($code) ?>"><h3><?= e($region['label']) ?></h3>
 <?php $found=false;$sorted=$draft['items'];uasort($sorted,static fn($a,$b)=>$a['weight']<=>$b['weight']);foreach($sorted as $i=>$r):if($r['region']!==$code){continue;}$found=true;$b=$byId[$r['block_id']]??null;$prefix='items['.$i.']'; ?>
 <div class="layout-editor-item"><strong><?= e($b['label']??('Удалённый блок №'.$r['block_id'])) ?></strong><?php if($b&&!$b['enabled']): ?><small>Блок отключён в библиотеке</small><?php endif; ?>
+<?php if($b): ?>
+<a href="<?= e(url('admin/block-edit.php?id='.$b['id'])) ?>" target="_blank" rel="noopener">Содержимое в библиотеке ↗</a>
+<?php $group=$b['kind']==='material_fields';
+block_options_editor($prefix.'[options]',$r['options']??[],$group,false,$group?block_options($b['body']):[]); endif; ?>
 <input type="hidden" name="<?= e($prefix.'[block_id]') ?>" value="<?= e($r['block_id']) ?>">
 <label>Регион<select name="<?= e($prefix.'[region]') ?>"><?php foreach($regions as $key=>$def): ?><option value="<?= e($key) ?>"<?= $key===$r['region']?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></select></label>
 <label>Порядок<input type="number" min="-10000" max="10000" required name="<?= e($prefix.'[weight]') ?>" value="<?= e($r['weight']) ?>"></label>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[enabled]') ?>" value="1"<?= $r['enabled']?' checked':'' ?>> Включён</label>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $r['show_title']?' checked':'' ?>> Показывать название блока</label>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[remove]') ?>" value="1"> Удалить размещение</label>
-<?php if($b): ?><a href="<?= e(url('admin/block-edit.php?id='.$b['id'])) ?>">Содержимое блока</a><?php endif; ?></div>
+</div>
 <?php endforeach; ?>
 <?php if(!$found): ?><p class="muted">Нет блоков.</p><?php endif; ?>
 <?php if($code==='content'): ?><div class="layout-native-marker">В режиме основного содержимого здесь после блоков выводится штатное содержимое страницы.</div><?php endif; ?>
 </section><?php endforeach; ?>
 </div></section>
-<section class="panel"><h2>Добавить блок из библиотеки</h2><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
+<section class="panel"><h2>Добавить блок из библиотеки</h2>
+<?php if($scope==='material'): ?><p><a href="<?= e(url('admin/fields.php')) ?>" target="_blank" rel="noopener">Создать блок из отдельного поля ↗</a>. Перед обновлением списка блоков сохраните черновик и перезагрузите страницу.</p><?php endif; ?><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
 <label for="add_region">Регион</label><select id="add_region" name="add_region"><?php foreach($regions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select><button name="action" value="add">Добавить в черновик</button></section>
 <input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить черновик</button><?php if($preview!==null): ?><a class="button secondary" href="<?= e($preview) ?>">Предпросмотр сохранённого черновика</a><?php endif; ?><button name="action" value="publish">Опубликовать собственную компоновку</button><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">К представлению</a></div></form>
-<?php page_end(); ?>
+<?php block_options_assets(); page_end(); ?>

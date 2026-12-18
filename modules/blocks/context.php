@@ -43,7 +43,9 @@ function render_context_block(array $block,array $context): void
         case 'material_sidebar_image':
             if(material_sidebar_image($id)!==null){echo '<img class="article-image" src="'.e(url('image.php?id='.$id.'&slot=sidebar')).'" alt="'.e($row['title']).'">';}break;
         case 'material_fields':
-            render_public_fields($source['fields']??[],theme_render_option('field_paragraphs'));break;
+            $group=$block['options']['group']??block_options($block['body']??'')['group']??null;
+            $fields=block_group_fields($source['fields']??[],$group);
+            render_public_fields($fields,theme_render_option('field_paragraphs'));break;
         case 'material_terms':
             render_material_terms($source['terms']??[]);break;
         case 'material_outgoing':

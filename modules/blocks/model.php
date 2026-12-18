@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/options.php';
 function block_regions(): array
 {
     return array_map(static fn(array $region): string=>$region['label'],region_registry());
@@ -175,6 +176,9 @@ function block_normalize(array $raw,array $views,array $vocabs,array $types): ar
         $q=database()->prepare('SELECT id FROM cms_content_fields WHERE id=? AND public_flag=1');$q->execute([$fieldId]);
         if(!$fieldId||!$q->fetchColumn()){throw new InvalidArgumentException('Выберите публичное дополнительное поле.');}
         $data['body']=(string)$fieldId;
+    }elseif($data['kind']==='material_fields'){
+        $options=block_options($data['body']);
+        $data['body']=isset($options['group'])?json_encode(['group'=>$options['group']],JSON_THROW_ON_ERROR):'';
     }elseif($data['kind']!=='text'){$data['body']='';}
     if(($data['kind']==='view'&&!$data['view_id'])||($data['kind']==='taxonomy'&&!$data['vocabulary_id'])){throw new InvalidArgumentException('Выберите источник содержимого блока.');}
     if(!region_scope_compatible($data['region'],$data['page_scope'])){throw new InvalidArgumentException('Этот регион доступен только на странице материала или на главной с материалом в качестве источника.');}
