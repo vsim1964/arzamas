@@ -162,7 +162,7 @@ if(class_exists('DOMDocument')){
     try{rich_source_images('{"cms-image:1":"https://example.org/image.png"}');check(false,'remote dictionary URL rejected');}catch(InvalidArgumentException $e){check(true,'remote dictionary URL rejected');}
 }
 $optimization=image_optimization_settings([]);
-check($optimization===['enabled'=>true,'quality'=>85,'max_side'=>'2400','png'=>true],'image optimization defaults');
+check($optimization===['enabled'=>true,'quality'=>85,'max_side'=>'2400','png'=>true,'target_kb'=>300],'image optimization defaults');
 check(image_fit_dimensions(4000,3000,2400)===[2400,1800]&&image_fit_dimensions(600,400,2400)===[600,400],'resize without enlargement');
 $pixelData="\x00\xff\x00\x00\x80";
 $rgbaPng="\x89PNG\r\n\x1a\n".image_png_chunk('IHDR',pack('NNCCCCC',1,1,8,6,0,0,0)).image_png_chunk('IDAT',gzcompress($pixelData,0)).image_png_chunk('IEND','');
