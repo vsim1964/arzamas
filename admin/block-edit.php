@@ -24,7 +24,8 @@ try{
         try{
             if(post_string('form_complete')!=='1'){throw new InvalidArgumentException('Форма передана не полностью.');}
             if($raw['kind']==='image_block'){
-                $file=$_FILES['block_image']??[];$newImage=save_image(is_array($file)?$file:[],true);
+                $file=$_FILES['block_image']??[];$report=null;$newImage=save_image(is_array($file)?$file:[],post_string('block_image_original')==='1',$report);
+                if($newImage===null&&($row['kind']??'')==='image_block'&&post_string('optimize_block_image')==='1'){$newImage=reoptimize_existing_image($row['body'],$report);}
                 $raw['body']=$newImage??(($row['kind']??'')==='image_block'?$row['body']:'');
             }
             $normalized=block_definition_normalize($raw,$views,$vocabs);
@@ -36,6 +37,7 @@ try{
                 }
             }
             $saved=block_save($id,$normalized);
+            image_report_flash(['Изображение блока'=>$report??null]);
             redirect(post_string('action')==='place'?'admin/block-placement.php?block='.$saved:'admin/block-library.php?saved=1');
         }catch(InvalidArgumentException $e){if($newImage){remove_image($newImage);}$errorMessage=$e->getMessage();}catch(Throwable $e){if($newImage){remove_image($newImage);}throw $e;}
     }
@@ -52,7 +54,7 @@ page_start($id?'Настройка блока':'Новый блок',true);
 <div data-block-kind="text"><label for="body">Текст</label><textarea id="body" name="body" rows="6"><?= e($data['kind']==='text'?$data['body']:'') ?></textarea><small>Обычный текст; HTML не исполняется.</small></div>
 <div data-block-kind="html"><label for="html_body">HTML</label><textarea id="html_body" name="html_body" rows="10"><?= e($data['kind']==='html'?$data['body']:'') ?></textarea><small>Разрешены безопасные элементы форматирования и ссылки. Скрипты и формы удаляются. До 60 000 байт.</small></div>
 <div data-block-kind="site_footer"><label for="footer_body">Содержимое подвала (необязательно)</label><textarea id="footer_body" name="footer_body" rows="7"><?= e($data['kind']==='site_footer'?$data['body']:'') ?></textarea><small>Без текста выводятся год и название сайта. Допустим безопасный HTML, {{year}} заменяется текущим годом.</small></div>
-<div data-block-kind="image_block"><label for="block_image">Изображение блока</label><?php if($id&&($row['kind']??'')==='image_block'): ?><img class="image-preview" src="<?= e(url('block-image.php?id='.$id)) ?>" alt="Текущее изображение"><?php endif; ?><input type="file" id="block_image" name="block_image" accept="image/png,image/jpeg,image/webp,image/gif"><small>Загруженное изображение доступно посетителям при включении блока. Старые файлы не удаляются автоматически.</small></div>
+<div data-block-kind="image_block"><label for="block_image">Изображение блока</label><?php if($id&&($row['kind']??'')==='image_block'): ?><img class="image-preview" src="<?= e(url('block-image.php?id='.$id)) ?>" alt="Текущее изображение"><label class="checkbox-label"><input type="checkbox" name="optimize_block_image" value="1"> Оптимизировать текущее изображение (прежний файл сохранить)</label><?php endif; ?><input type="file" id="block_image" name="block_image" accept="image/png,image/jpeg,image/webp,image/gif"><label class="checkbox-label"><input type="checkbox" name="block_image_original" value="1"> Загрузить без оптимизации</label><small>Загруженное изображение доступно посетителям при включении блока. Старые файлы не удаляются автоматически.</small></div>
 <div data-block-kind="view"><label for="view_id">Представление</label><select id="view_id" name="view_id"><option value="">— Выберите —</option><?php foreach($views as $view): ?><option value="<?= e($view['id']) ?>"<?= (int)$data['view_id']===(int)$view['id']?' selected':'' ?>><?= e($view['label']) ?></option><?php endforeach; ?></select><label for="item_limit">Число материалов (1–20)</label><input id="item_limit" name="item_limit" type="number" min="1" max="20" value="<?= e($data['item_limit']) ?>"></div>
 <div data-block-kind="taxonomy"><label for="vocabulary_id">Словарь</label><select id="vocabulary_id" name="vocabulary_id"><option value="">— Выберите —</option><?php foreach($vocabs as $v): ?><option value="<?= e($v['id']) ?>"<?= (int)$data['vocabulary_id']===(int)$v['id']?' selected':'' ?>><?= e($v['label']) ?></option><?php endforeach; ?></select></div>
 <div data-block-kind="material_fields">
