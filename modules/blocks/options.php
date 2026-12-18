@@ -67,12 +67,32 @@ function block_group_fields(array $fields,?array $group): array
     return $result;
 }
 
+// One nonce per HTTP response. Only validated declarations enter the stylesheet.
+function block_style_nonce(): string
+{
+    static $nonce;
+    return $nonce??=base64_encode(random_bytes(24));
+}
+
 function block_style_attributes(array $options): string
 {
-    $css='';
-    foreach(block_options($options)['style']??[] as $key=>$value){$css.=$key.':'.$value.';';}
-    $keys=implode(' ',array_keys($options['style']??[]));
-    return $css===''?'':' data-style-props="'.e($keys).'" style="'.e('box-sizing:border-box;'.$css).'"';
+    $style=block_options($options)['style']??[];
+    if(!$style){return '';}
+    $declarations='box-sizing:border-box;';
+    foreach($style as $key=>$value){$declarations.=$key.':'.$value.'!important;';}
+    $token=hash('sha256',$declarations);
+    $GLOBALS['cms_block_styles'][$token]=$declarations;
+    return ' data-block-style="'.$token.'" data-style-props="'.e(implode(' ',array_keys($style))).'"';
+}
+
+function render_block_styles(): void
+{
+    if(empty($GLOBALS['cms_block_styles'])){return;}
+    echo '<style nonce="'.e(block_style_nonce()).'">';
+    foreach($GLOBALS['cms_block_styles'] as $token=>$declarations){
+        echo '.site-block[data-block-style="'.$token.'"]{'.$declarations.'}';
+    }
+    echo '</style>';
 }
 
 function block_options_editor(string $name,array $options,bool $group,bool $library=false,array $defaults=[]): void

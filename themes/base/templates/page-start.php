@@ -14,6 +14,7 @@ declare(strict_types=1);
 <link rel="stylesheet" href="<?= e(url('assets/css/rich-editor.css?v='.CMS_VERSION)) ?>">
 <?php if($themed){render_extension_assets();} ?>
 <script src="<?= e(url('assets/js/taxonomy-map.js?v='.substr(hash_file('sha256',CMS_ROOT.'/assets/js/taxonomy-map.js'),0,16))) ?>" defer></script>
+<?php render_block_styles(); ?>
 </head>
 <body class="<?= $themed?'public-theme theme-'.e($state['key']):($admin?'admin-theme'.(($context['scope']??'')==='material_catalog'?' admin-material-catalog':''):'') ?>">
 <header class="topbar"><div class="wrap topbar-inner">

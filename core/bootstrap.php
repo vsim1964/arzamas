@@ -3,9 +3,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/update-lock.php';
 core_update_guard(dirname(__DIR__));
 
-const CMS_VERSION = '3.3.2';
+const CMS_VERSION = '3.3.3';
 const CMS_NAME = 'Арзамас';
-const CMS_DISPLAY_VERSION = '3.3.2';
+const CMS_DISPLAY_VERSION = '3.3.3';
 const CMS_SCHEMA_VERSION = 22;
 const CMS_ROOT = __DIR__ . '/..';
 const CMS_CONFIG = CMS_ROOT . '/site/config/local.php';
@@ -55,7 +55,7 @@ header('Content-Type: text/html; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: DENY');
 header('Referrer-Policy: same-origin');
-header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
+header("Content-Security-Policy: default-src 'self'; style-src 'self' 'nonce-".block_style_nonce()."'; style-src-attr 'none'; img-src 'self' data:; base-uri 'self'; frame-ancestors 'none'; form-action 'self'");
 
 function installed(): bool
 {

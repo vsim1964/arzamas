@@ -31,7 +31,15 @@ ob_start();render_context_block($rows[0],$context);$html=ob_get_clean();
 expect_option(!str_contains($html,'Value1')&&str_contains($html,'<dt hidden>Label3')&&str_contains($html,'Value2'),'render hidden label and exclude value');
 ob_start();render_context_block(['kind'=>'material_field','body'=>'1'],$context);$single=ob_get_clean();
 expect_option(str_contains($single,'Value1')&&!str_contains($single,'Value2'),'individual field remains available');
-expect_option(str_contains(block_style_attributes($options),'width:100%'),'style output');
+$attributes=block_style_attributes($options);
+expect_option(str_contains($attributes,'data-block-style=')&&!str_contains($attributes,' style='),'no inline style attribute');
+expect_option(block_style_attributes([])==='','unstyled placement stays unstyled');
+$second=block_style_attributes(['style'=>['background-color'=>'#d53333']]);
+expect_option($second!==$attributes,'distinct styles for separate placements');
+block_style_attributes($options);
+ob_start();render_block_styles();$css=ob_get_clean();
+expect_option(str_contains($css,'nonce="'.block_style_nonce().'"')&&substr_count($css,'width:100%')===1
+    &&str_contains($css,'background-color:#d53333!important'),'nonce, deduplication and background');
 $ctx=['blocks'=>[$block],'placements'=>[],'views'=>[],'layouts'=>[['items'=>$d['items']]]];
 $usage=field_registry_usage(['id'=>1,'view_keys'=>[],'public_flag'=>true],$ctx);
 expect_option(count($usage['layouts'])===1,'registry respects exclusions');
