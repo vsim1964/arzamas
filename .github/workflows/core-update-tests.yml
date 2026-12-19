@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'admin/core-update.php'
+      - 'modules/site/core-update-web.php'
+      - 'tests/core-update-web.php'
       - 'admin/module-install.php'
       - 'admin/modules.php'
       - 'core/update-lock.php'
@@ -51,6 +53,7 @@ jobs:
           find admin core modules tests tools -name "*.php" -print0 | xargs -0 -n1 php -l
           php tests/image-optimization.php
           php tests/unit.php
+          php tests/core-update-web.php
           php tests/update-package.php
           php tests/package-installers.php
           python3 tests/update-builder.py

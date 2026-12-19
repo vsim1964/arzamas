@@ -29,6 +29,25 @@ function core_update_location(string $root,string $path,bool $mkdir=false): stri
     return $dest;
 }
 
+// Detect common shared-hosting permission/mount problems before any live
+// file is replaced. Do not make the core world-writable to pass this check.
+function core_update_check_destination(string $dest,string $base,string $path): void
+{
+    $parent=dirname($dest);
+    while(!is_dir($parent)){
+        $next=dirname($parent);
+        if($next===$parent){throw new InvalidArgumentException('Недоступен каталог: '.$path);}
+        $parent=$next;
+    }
+    if(!is_writable($parent)||(is_file($dest)&&!is_writable($dest))){
+        throw new InvalidArgumentException('Нет необходимых прав записи: '.$path.'. Проверьте владельца и права в панели хостинга.');
+    }
+    $a=stat($parent);$b=stat($base);
+    if($a===false||$b===false||$a['dev']!==$b['dev']){
+        throw new InvalidArgumentException('Каталог журнала и файлы ядра должны находиться на одной файловой системе: '.$path);
+    }
+}
+
 function core_update_store(string $path,string $data): void
 {
     $h=fopen($path,'xb');
@@ -120,10 +139,11 @@ function core_update_install(string $root,string $file,string $hash,string $vers
     $base=core_update_journal_root($root);$marker=$base.'/.core-update-pending';
     if(file_exists($marker)||is_link($marker)){throw new RuntimeException('Сначала завершите восстановление прежнего обновления.');}
     $id='.core-update-'.bin2hex(random_bytes(16));$job=$base.'/'.$id;
-    if(!mkdir($job,0700)){throw new RuntimeException('Не удалось создать журнал обновления.');}
-    $records=[];$pending=false;$zip=new ZipArchive();
+    $records=[];$pending=false;$created=false;$zip=new ZipArchive();
     if($zip->open($file,ZipArchive::RDONLY)!==true){throw new RuntimeException('Не удалось повторно открыть ZIP.');}
     try{
+        if(!mkdir($job,0700)){throw new RuntimeException('Не удалось создать журнал обновления.');}
+        $created=true;
         // Verify the target bootstrap before modifying the installation.
         $bootstrap=$zip->getFromName('core/core/bootstrap.php');
         if(!is_string($bootstrap)||
@@ -146,6 +166,7 @@ function core_update_install(string $root,string $file,string $hash,string $vers
             }
             if($old===null&&isset($m['source_files'][$p])){throw new InvalidArgumentException('Отсутствует исходный файл: '.$p);}
             if($old===null&&$new===null){continue;}
+            core_update_check_destination($dest,$base,$p);
             $i=count($records);$mode=$exists?(int)fileperms($dest):0644;
             $r=['path'=>$p,'mode'=>$mode];
             if($old!==null){$r['old']='old-'.$i;$r['old_hash']=hash('sha256',$old);core_update_store($job.'/'.$r['old'],$old);}
@@ -180,6 +201,15 @@ function core_update_install(string $root,string $file,string $hash,string $vers
                 error_log('Core rollback: '.get_class($rollback));
                 throw new RuntimeException('Откат не завершён. Сайт заблокирован; используйте tools/recover-core-update.php.');
             }
+        }
+        // No live file was replaced, or rollback completed. Discard only the
+        // private staging directory created by this operation. Keep pending
+        // recovery journals intact if rollback failed.
+        if($created&&!file_exists($marker)&&!is_link($marker)){
+            foreach(scandir($job)?:[] as $name){
+                if($name!=='.'&&$name!=='..'&&is_file($job.'/'.$name)&&!is_link($job.'/'.$name)){@unlink($job.'/'.$name);}
+            }
+            @rmdir($job);
         }
         throw $e;
     }finally{$zip->close();}

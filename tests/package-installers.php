@@ -55,6 +55,7 @@ try{
     refuse(fn()=>core_update_install($root,$archive,$hash,'3.3.0',22),'modified local core');
     check(file_get_contents($root.'/admin/index.php')==='local customization','local changes untouched');
     check(!file_exists($root.'/site/config/.core-update-pending'),'no pending marker on preflight refusal');
+    check(glob($root.'/site/config/.core-update-*')===[],'preflight staging cleaned');
     put($root,'admin/index.php',$old['admin/index.php']);
     $bad=$manifest;$bad['to_schema']=23;$badPayload=$payload;$badPayload['manifest.json']=json_encode($bad);
     $badZip=$root.'/bad.zip';$badHash=makezip($badZip,$badPayload);
@@ -68,6 +69,7 @@ try{
     check($calls===2,'fault occurred after two writes');
     foreach($old as $path=>$data){check(file_get_contents($root.'/'.$path)===$data,'automatic rollback: '.$path);}
     check(!file_exists($root.'/admin/new.php')&&!file_exists($root.'/site/config/.core-update-pending'),'automatic rollback completed');
+    check(glob($root.'/site/config/.core-update-*')===[],'rolled-back staging cleaned');
     $result=core_update_install($root,$archive,$hash,'3.3.0',22);
     check($result['to']==='3.3.1'&&$result['changed']===4,'successful update');
     foreach($new as $path=>$data){check(file_get_contents($root.'/'.$path)===$data,'target bytes: '.$path);}
