@@ -12,8 +12,9 @@ try{
     if($typeFilter&&!$selectedType){not_found();}
     $page=max(1,min(100000,material_id($_GET['page']??'1')));
     $items=page_catalog_rows($letter,$typeFilter,$page,$settings,$types);
+    if($page>1&&!$items){not_found();}
     $sectionTitle=page_catalog_title($selectedType,$settings,$types);
-    $context=page_target_context($typeFilter?'section':'catalog',$typeFilter)+['catalog_listing'=>true,'catalog_type_id'=>$typeFilter,'catalog_letter'=>$letter];
+    $context=page_target_context($typeFilter?'section':'catalog',$typeFilter)+['catalog_listing'=>true,'catalog_type_id'=>$typeFilter,'catalog_letter'=>$letter,'seo_filtered'=>$letter!=='','seo_page'=>$page,'seo_description'=>$selectedType['description']??''];
 }catch(Throwable $error){unavailable($error);}
 $context['main_renderer']=page_main_renderer('catalog',compact('settings','types','letter','typeFilter','selectedType','page','items','sectionTitle'));
 page_start($sectionTitle,false,$context);

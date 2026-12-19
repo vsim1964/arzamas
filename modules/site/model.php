@@ -115,6 +115,7 @@ function alias_map(): array
 function public_path(string $path): string
 {
     if(!page_is_system_path($path)){return $path;}
+    if(function_exists('seo_settings')&&(seo_settings()['seo_url_mode']??'auto')==='system'){return $path;}
     [$key,$query]=page_path_parts($path);
     $slug=alias_map()[$key]??null;
     if($slug===null){return $path;}

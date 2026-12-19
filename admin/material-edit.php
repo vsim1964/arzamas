@@ -109,7 +109,7 @@ page_start($id ? 'Редактирование материала' : 'Новый
 <?= csrf_field() ?>
 <label for="title">Заголовок</label><input id="title" name="title" required maxlength="255" value="<?= e($data['title']) ?>">
 <?php if($alias!==null): ?><p class="muted">Адрес материала: <?= e(url($alias)) ?><?php if(is_superadmin($user)): ?> · <a href="<?= e(url('admin/site.php')) ?>">Изменить адрес</a><?php endif; ?></p><?php else: ?><small>Короткий адрес будет создан автоматически при сохранении.</small><?php endif; ?>
-<label for="summary">Анонс</label><textarea id="summary" name="summary" rows="4" maxlength="5000"><?= e($data['summary']??'') ?></textarea><small>Краткое описание для списков материалов. Если пусто, анонс строится из текста.</small>
+<label for="summary">Анонс</label><textarea id="summary" name="summary" rows="4" maxlength="5000"><?= e($data['summary']??'') ?></textarea><small>Краткое описание для списков материалов и поисковых систем. Если пусто, оно строится из текста.</small>
 <?php render_rich_editor($data['body'],$richHtml); ?>
 <div class="fields"><div><label for="material_date">Дата публикации (задаётся редактором)</label><input id="material_date" name="material_date" type="date" required value="<?= e($data['material_date']) ?>"></div>
 <div><label for="status">Статус</label><select id="status" name="status"><?php foreach($statusOptions as $status=>$label): ?><option value="<?= e($status) ?>" <?= $data['status']===$status?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div></div>

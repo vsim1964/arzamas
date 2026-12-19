@@ -50,7 +50,7 @@ def run():
         git("init", "-q")
         old = commit()
         boot = repo / "core/bootstrap.php"
-        boot.write_text(boot.read_text().replace("'3.3.7'", "'3.3.8'", 1).replace("CMS_SCHEMA_VERSION = 22", "CMS_SCHEMA_VERSION = 23"))
+        boot.write_text(boot.read_text().replace("'3.3.8'", "'3.3.9'", 1).replace("CMS_SCHEMA_VERSION = 22", "CMS_SCHEMA_VERSION = 23"))
         migration = repo / "database/upgrade/023.json"
         migration.parent.mkdir()
         migration.write_text('[{"op":"add_column","table":"cms_materials","column":"fixture_note","type":"TEXT"},{"op":"add_column","table":"cms_settings","column":"fixture_tag","type":"INT"}]')
@@ -76,11 +76,11 @@ def run():
             check(php(state) == original and not marker.exists(), "backup error leaves database and core intact")
             callback = "$callback=function($p){if(str_starts_with($p,'database/23/'))throw new RuntimeException('test rollback');};"
             php(setup + callback + """try{core_update_install(CMS_ROOT,$argv[1],$argv[2],CMS_VERSION,22,$callback,database(),fn()=>backup_create());exit(9);}catch(RuntimeException $e){if($e->getMessage()!=='test rollback')throw $e;}""", args=args)
-            check(php(state) == original and not marker.exists() and "'3.3.7'" in (site/"core/bootstrap.php").read_text(), "DDL and files reverted after exception")
+            check(php(state) == original and not marker.exists() and "'3.3.8'" in (site/"core/bootstrap.php").read_text(), "DDL and files reverted after exception")
             php(callback.replace("throw new RuntimeException('test rollback')", "exit(137)") + install, expected=137, args=args)
             check(marker.exists() and php(state).endswith(":22:1"), "abrupt process exit after first DDL leaves recovery marker")
             subprocess.run(["php", "tools/recover-core-update.php"], cwd=site, env=env, check=True)
-            check(php(state) == original and not marker.exists() and "'3.3.7'" in (site/"core/bootstrap.php").read_text(), "CLI restores interrupted DDL and files")
+            check(php(state) == original and not marker.exists() and "'3.3.8'" in (site/"core/bootstrap.php").read_text(), "CLI restores interrupted DDL and files")
             backups = sorted((site/"site/config").glob("cms-backup-before-*.json"))
             check(len(backups) == 2, "automatic backups retained after both failures")
             php("require 'core/database.php';connect_database("+settings+",false)->exec('CREATE DATABASE `'.getenv('ARZ_TEST_RESTORE_NAME').'` CHARACTER SET utf8mb4');")
@@ -130,10 +130,10 @@ def run():
                     return request("/admin/core-update.php",body,"multipart/form-data; boundary="+boundary)
                 check("План совместим" in upload("inspect")[1],"new web preflight accepts additive plan")
                 check(upload("install")[0]==303,"new web installer migrates over HTTP")
-                check("cms-backup-before-3.3.7" in request("/admin/core-update.php")[1],"web updater reports automatic backup")
+                check("cms-backup-before-3.3.8" in request("/admin/core-update.php")[1],"web updater reports automatic backup")
             finally:
                 server.terminate();server.wait(timeout=5)
-            check(php(state).endswith(":23:2") and not marker.exists() and "'3.3.8'" in (site/"core/bootstrap.php").read_text(), "successful additive schema upgrade")
+            check(php(state).endswith(":23:2") and not marker.exists() and "'3.3.9'" in (site/"core/bootstrap.php").read_text(), "successful additive schema upgrade")
         finally:
             php("require 'core/database.php';$p=connect_database("+settings+",false);foreach(['ARZ_TEST_DB_NAME','ARZ_TEST_RESTORE_NAME'] as $k)$p->exec('DROP DATABASE IF EXISTS `'.getenv($k).'`');")
 

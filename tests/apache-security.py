@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix="arz-apache-") as d:
         # for protected files to test the root fallback.
         web = tmp / "www"; web.mkdir(exist_ok=True)
         site = web / "cms"; site.mkdir(exist_ok=True)
-        for path in protected + ["assets/test.css", "index.html"]:
+        for path in protected + ["assets/test.css", "index.html", "index.php"]:
             p = site / path; p.parent.mkdir(parents=True, exist_ok=True); p.write_text("harmless probe")
         for path in ["", "site", "site/themes"]:
             shutil.copyfile(ROOT / path / ".htaccess", site / path / ".htaccess")
@@ -65,6 +65,22 @@ with tempfile.TemporaryDirectory(prefix="arz-apache-") as d:
                     assert get(path) in (403, 404), (rewrite, path, get(path))
                 assert get("index.html") == 200
                 assert get("assets/test.css") == 200
+                # No PHP handler is loaded here: a 200 for rewritten endpoints
+                # proves Apache reaches the harmless index.php fixture.
+                assert get("index.php?seo=sitemap")==200
+                assert get("robots.txt")== (200 if rewrite else 404)
+                assert get("sitemap.xml")== (200 if rewrite else 404)
+                for name in ("robots.txt","sitemap.xml"):
+                    (site/name).write_text("existing static file")
+                    conn=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+                    try:
+                        conn.request("GET","/cms/"+name)
+                        response=conn.getresponse()
+                        assert response.status==200 and response.read()==b"existing static file"
+                    finally:
+                        conn.close()
+                        (site/name).unlink()
+                print("PASS: SEO endpoints and existing files with rewrite="+str(rewrite))
                 print("PASS: Apache", "with rewrite" if rewrite else "without rewrite", len(protected), "blocked paths")
             except BaseException:
                 log.seek(0); print(log.read())

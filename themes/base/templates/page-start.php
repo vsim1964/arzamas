@@ -5,7 +5,7 @@ declare(strict_types=1);
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= e($title) ?> — <?= e($state['site_name']) ?></title>
+<?php seo_head($seo); ?>
 <?php if(installed()){render_site_favicon($themed?$state['logo']:theme_public_state()['logo']);} ?>
 <link rel="stylesheet" href="<?= e(url('assets/css/main.css?v='.CMS_VERSION)) ?>">
 <?php if($themed): ?><link rel="stylesheet" href="<?= e(url('themes/base/style.css?v='.CMS_VERSION)) ?>">

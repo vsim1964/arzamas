@@ -11,6 +11,11 @@ RedirectMatch 404 "(?i)(^|/)\.(?!well-known(?:/|$))[^/]+(?:/|$)"
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
+# These endpoints use the existing index.php, including ZIP upgrades from 3.3.7.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^robots\.txt$ index.php?seo=robots [END]
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^sitemap\.xml$ index.php?seo=sitemap [END]
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^([a-z0-9][a-z0-9_/-]*)$ route.php?path=$1 [END,QSA]

@@ -21,9 +21,10 @@ import tarfile
 import tempfile
 import time
 import urllib.parse
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = os.environ.get("ARZ_TEST_BASE", "efd9d4d6a5a04f6ac700ce22b0bd3730f23cfa82")
+BASE = os.environ.get("ARZ_TEST_BASE", "40ad578b8a5c38d48378ee2077fbc4e20735e241")
 PASSWORD = "Test-only-password-2026"
 
 
@@ -54,7 +55,7 @@ def run():
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         sessions = tmp / "sessions"
         sessions.mkdir()
-        check("3.3.6" in (site / "core/bootstrap.php").read_text(), "source 3.3.6 without manual changes")
+        check("3.3.7" in (site / "core/bootstrap.php").read_text(), "source 3.3.7 without manual changes")
         # All test data and secrets are isolated from the source repository.
         db = """
         ['host'=>'127.0.0.1','port'=>(int)getenv('ARZ_TEST_DB_PORT'),
@@ -70,11 +71,13 @@ def run():
             before = php("-r", snapshot, env=env, cwd=site)
             router = tmp / "test-router.php"
             # No user supplied HTTP header is used to set HTTPS or REMOTE_ADDR.
-            router.write_text("""<?php
+            router.write_text(r"""<?php
                 unset($_SERVER['HTTPS']); $_SERVER['REMOTE_ADDR']='203.0.113.9';
                 $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-                if(!preg_match('~^/admin/[a-z-]+\.php$~D',$path)&&$path!=='/index.php'){
-                    http_response_code(404);exit;
+                if($path==='/'){$path='/index.php';}
+                if(!preg_match('~^/admin/[a-z-]+\.php$~D',$path)&&!in_array($path,['/index.php','/material.php','/catalog.php','/search.php','/view.php','/route.php','/taxonomy.php','/term.php','/vocabulary.php','/views.php'],true)){
+                    if(preg_match('~^/[a-z0-9_-]+$~D',$path)){$path='/route.php';}
+                    else{http_response_code(404);exit;}
                 }
                 $_SERVER['SCRIPT_NAME']=$path; require getcwd().$path;
             """)
@@ -85,9 +88,10 @@ def run():
                 server = subprocess.Popen(["php", "-d", f"session.save_path={sessions}", "-S", f"127.0.0.1:{port}", str(router)], cwd=site, env=env, stdout=log, stderr=log)
                 try:
                     cookie = ""
-                    def request(path, body=None, content_type=None):
+                    def request(path, body=None, content_type=None, extra_headers=None):
                         nonlocal cookie
                         headers = {"Cookie": cookie} if cookie else {}
+                        headers.update(extra_headers or {})
                         if content_type:
                             headers["Content-Type"] = content_type
                         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
@@ -139,18 +143,57 @@ def run():
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_SH)
                         check(upload()[0] == 409, "active request blocks installation")
-                    check("3.3.6" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
+                    check("3.3.7" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
                     status, _, location = upload()
                     check(status == 303 and location.endswith("/admin/core-update.php"), "ZIP installed via remote admin POST")
                     status, page, _ = request("/admin/core-update.php")
-                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.7" in page, "3.3.7 success after redirect")
+                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.8" in page, "3.3.8 success after redirect")
                     check((site / "site/config/local.php").read_bytes() == config, "configuration untouched")
                     check((site / "site/uploads/fixture.png").read_bytes() == b"fixture", "uploads untouched")
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_EX)
                         check(request("/index.php")[0] == 503, "public requests blocked during exclusive update")
-                    check(request("/index.php")[0] == 200, "public page available after update")
+                    check(request("/")[0] == 200, "public page available after update")
+                    check(request("/index.php")[0] == 301, "legacy home URL redirects")
+                    check(list((site/"site/config").glob("cms-backup-before-3.3.7-*.json")), "automatic pre-update backup")
+                    status, seo_page, _ = request("/admin/seo.php")
+                    check(status == 200 and "Поисковая оптимизация" in seo_page, "SEO settings page")
+                    token = re.search(r'name="csrf" value="([a-f0-9]+)"', seo_page)[1]
+                    def save_seo(**overrides):
+                        form = dict(csrf=token, base="http://example.test/", description="Описание & сайта", url_mode="auto")
+                        form.update(overrides)
+                        return request("/admin/seo.php", urllib.parse.urlencode(form), "application/x-www-form-urlencoded")
+                    check(save_seo(csrf="bad")[0] == 403, "SEO settings CSRF")
+                    check("Укажите полный адрес" in save_seo(base="https://evil.test/?q=1")[1], "invalid origin rejected")
+                    check(save_seo()[0] == 303, "SEO settings saved")
+                    fixture = """require 'core/bootstrap.php';$p=database();$type=(int)$p->query('SELECT id FROM cms_content_types LIMIT 1')->fetchColumn();foreach(['published','draft','review'] as $status){$id=material_save(0,['title'=>'SEO '.$status,'body'=>'Текст материала','summary'=>'SEO & описание','material_date'=>'2026-12-19','status'=>$status],null,1);$p->prepare('INSERT INTO cms_material_type_map(material_id,type_id) VALUES(?,?)')->execute([$id,$type]);if($status==='published'){echo $id;}}"""
+                    published_id = php("-r", fixture, env=env, cwd=site)
+                    status, page, _ = request("/", extra_headers={"Host":"evil.test","X-Forwarded-Host":"evil.test","X-Forwarded-Proto":"https"})
+                    check(status == 200 and 'rel="canonical" href="http://example.test/"' in page and "evil.test" not in page, "canonical uses configured HTTP origin not request Host")
+                    check('name="description" content="Описание &amp; сайта"' in page and 'application/ld+json' in page, "home metadata and structured data")
+                    status, _, location = request("/material.php?id="+published_id)
+                    check(status == 301 and location == "/seo-published", "legacy numeric URL redirects to alias")
+                    status, page, _ = request("/seo-published?utm_source=test")
+                    check(status == 200 and 'href="http://example.test/seo-published"' in page and 'SEO &amp; описание' in page and 'og:type" content="article"' in page, "article canonical, escaped description and Open Graph")
+                    check(request("/seo-draft")[0] == 404 and request("/seo-review")[0] == 404, "unpublished pages not public")
+                    check('noindex' in request("/search.php?q=SEO")[1] and 'rel="canonical"' not in request("/search.php?q=SEO")[1], "search results noindex")
+                    check('noindex' in request("/catalog.php?letter=latin")[1], "filtered catalog noindex")
+                    check(request("/catalog.php?page=99999")[0] == 404, "empty pagination 404")
+                    status, xml, _ = request("/index.php?seo=sitemap")
+                    ns = {"s":"http://www.sitemaps.org/schemas/sitemap/0.9"}
+                    locs = [x.text for x in ET.fromstring(xml).findall("s:url/s:loc", ns)]
+                    check(status == 200 and "http://example.test/seo-published" in locs and "http://example.test/" in locs and len(locs)==len(set(locs)) and all("seo-draft" not in x and "seo-review" not in x and "search.php" not in x for x in locs), "sitemap contains only canonical public entries without duplicate homepage")
+                    check("Sitemap: http://example.test/index.php?seo=sitemap" in request("/index.php?seo=robots")[1], "robots sitemap reference")
+                    check(save_seo(noindex="1")[0] == 303 and "noindex" in request("/")[1], "site-wide noindex")
+                    check(not ET.fromstring(request("/index.php?seo=sitemap")[1]).findall("s:url",ns), "noindex site has empty sitemap")
+                    check(save_seo(url_mode="system")[0] == 303, "system URL mode")
+                    status, page, _ = request("/material.php?id="+published_id)
+                    check(status==200 and 'href="http://example.test/material.php?id='+published_id+'"' in page, "no-rewrite canonical system URL")
+                    check(save_seo()[0]==303, "return to pretty URLs")
+                    php("-r", "require 'core/bootstrap.php';theme_setting_set(database(),'maintenance','1');", env=env, cwd=site)
+                    check(request("/index.php?seo=sitemap")[0]==503 and request("/index.php?seo=robots")[0]==503, "maintenance returns temporary 503")
+                    php("-r", "require 'core/bootstrap.php';theme_setting_set(database(),'maintenance','0');", env=env, cwd=site)
                     status, page, _ = request("/admin/security.php")
                     check(status == 200 and "Диагностика безопасности" in page, "administrator security diagnostics")
                     check("HTTP: данные сеанса" in page, "diagnostics reports HTTP without blocking")
@@ -168,6 +211,7 @@ def run():
                     check(status == 303, "member login")
                     check(request("/admin/security.php")[0] == 403, "member cannot open diagnostics")
                     check(request("/admin/core-update.php")[0] == 403, "member cannot access updater")
+                    check(request("/admin/seo.php")[0] == 403, "member cannot access SEO settings")
                     for name in ("maintenance", "users", "user-edit", "roles", "role-edit", "modules", "module-install", "site", "layout", "menus", "materials-export", "materials-import", "types", "taxonomy", "views", "blocks", "themes", "materials"):
                         check(request("/admin/" + name + ".php")[0] == 403, "member without grants denied: " + name)
                     cookie = ""

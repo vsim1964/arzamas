@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/core/bootstrap.php';
 require_installation();
 try {
+    if(isset($_GET['seo'])){if(!is_string($_GET['seo'])){not_found();}seo_endpoint($_GET['seo']);}
     $settings = site_settings();
     $ready = materials_ready();
     $page = max(1, min(100000, material_id($_GET['page'] ?? '1')));
@@ -37,7 +38,8 @@ try {
     unavailable($error);
 }
 $title = $settings['site_name'] ?? 'Мой сайт';
-$context=$ready?page_target_context('home')+['home_listing'=>true]:[];
+if($ready&&$page>1&&!$rows){not_found();}
+$context=$ready?page_target_context('home')+['home_listing'=>true,'seo_page'=>$page]:[];
 if($ready){$context['main_renderer']=page_main_renderer('home',compact('title','ready','rows','page','settings'));}
 page_start($title,false,$context);
 if(!layout_replaces_content()){require theme_template('home');}
