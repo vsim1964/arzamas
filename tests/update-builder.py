@@ -39,6 +39,7 @@ class PackageBuilderTest(unittest.TestCase):
             put("core/bootstrap.php", "<?php\nconst CMS_VERSION = '3.3.1';\nconst CMS_SCHEMA_VERSION = 23;\n")
             (repo / "admin/obsolete.php").unlink()
             put("admin/new.php", "<?php\n")
+            put("database/upgrade/023.json", '[{"op":"add_column","table":"cms_materials","column":"example","type":"TEXT"}]')
             new = commit("new")
             out = Path(tmp) / "update.zip"
             checksum = builder.build(repo, old, new, out)

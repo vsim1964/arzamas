@@ -23,7 +23,15 @@ try{
             throw new RuntimeException('Неверная запись журнала.');
         }
     }
+    if(isset($j['db'])){
+        require_once $root.'/core/database.php';
+        $configPath=storage_config_path($root);
+        if(is_link($configPath)||!is_file($configPath)){throw new RuntimeException('Конфигурация недоступна.');}
+        $config=require $configPath;
+        $pdo=connect_database($config['database']);$dbLock=core_migration_lock($pdo);
+        core_migration_rollback($root,$pdo,$j['db']);
+    }
     core_update_rollback($root,$job,$j['records']);
     if(!unlink($marker)){throw new RuntimeException('Не удалось снять маркер.');}
-    echo "Восстановление файлов завершено. Проверьте сайт после запуска Apache.\n";
-}catch(Throwable $e){fwrite(STDERR,$e->getMessage()."\n");exit(1);}
+    echo "Восстановление завершено. Проверьте сайт после запуска Apache.\n";
+}catch(Throwable $e){fwrite(STDERR,($e instanceof PDOException?"Ошибка подключения или восстановления БД.":$e->getMessage())."\n");exit(1);}

@@ -63,9 +63,18 @@ function builder_snapshot(string $ref): array
 $output=$argv[3];$created=false;
 try{
     $old=builder_snapshot($argv[1]);$new=builder_snapshot($argv[2]);
-    if(!version_compare($new['version'],$old['version'],'>')||$old['schema']!==$new['schema']){
-        throw new RuntimeException('Expected newer version with identical schema.');
+    if(!version_compare($new['version'],$old['version'],'>')||$old['schema']>$new['schema']){
+        throw new RuntimeException('Expected newer version with compatible schema.');
     }
+    require_once __DIR__.'/../modules/site/core-migrations.php';
+    $ops=[];
+    if($new['schema']-$old['schema']>20){throw new RuntimeException('Too many migrations.');}
+    for($v=$old['schema']+1;$v<=$new['schema'];$v++){
+        $p=sprintf('database/upgrade/%03d.json',$v);
+        if(!isset($new['files'][$p])||strlen($new['files'][$p])>65536){throw new RuntimeException('Missing migration: '.$p);}
+        $ops=array_merge($ops,core_migration_plan(json_decode($new['files'][$p],true,16,JSON_THROW_ON_ERROR)));
+    }
+    if($ops){core_migration_plan($ops);}
     $delete=array_values(array_diff(array_keys($old['files']),array_keys($new['files'])));
     $folded=array_map('strtolower',array_keys($new['files']));
     foreach($delete as $p){if(in_array(strtolower($p),$folded,true)){throw new RuntimeException('Case-only rename: '.$p);}}

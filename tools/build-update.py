@@ -73,6 +73,24 @@ def build(repo, old_ref, new_ref, output):
     new_commit, new_v, new_s, new_files = snapshot(repo, new_ref)
     if tuple(map(int, new_v.split("."))) <= tuple(map(int, old_v.split("."))) or new_s < old_s:
         raise ValueError("Target must be a newer stable version with compatible schema")
+    if new_s - old_s > 20:
+        raise ValueError("Too many migrations")
+    seen = set()
+    for v in range(old_s + 1, new_s + 1):
+        raw = new_files.get(f"database/upgrade/{v:03}.json", b"")
+        if not raw or len(raw) > 65536:
+            raise ValueError("Missing migration plan")
+        plan = json.loads(raw)
+        if not isinstance(plan, list) or not plan or len(plan) + len(seen) > 100:
+            raise ValueError("Invalid migration plan")
+        for op in plan:
+            if (not isinstance(op, dict) or set(op) != {"op", "table", "column", "type"}
+                or op["op"] != "add_column" or not re.fullmatch(r"cms_[a-z0-9_]{1,60}", op["table"])
+                or op["table"] == "cms_schema_migrations" or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", op["column"])
+                or op["type"] not in ("TEXT", "INT", "BIGINT", "VARCHAR(255)", "DATETIME", "TINYINT")
+                or (op["table"], op["column"]) in seen):
+                raise ValueError("Invalid migration operation")
+            seen.add((op["table"], op["column"]))
     if any(p.lower() in {q.lower() for q in new_files} for p in old_files.keys() - new_files.keys()):
         raise ValueError("Case-only renames are not supported")
     manifest = {

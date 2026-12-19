@@ -1,7 +1,9 @@
 <?php
 declare(strict_types=1);
 
-// Same-schema updates only. The journal contains the previous bytes of every
+require_once __DIR__."/core-migrations.php";
+
+// Reversible updates. The journal contains the previous bytes of every
 // changed file, and is completed before any live file is changed.
 function core_update_location(string $root,string $path,bool $mkdir=false): string
 {
@@ -117,10 +119,27 @@ function core_update_rollback(string $root,string $job,array $records): void
         if(function_exists('opcache_invalidate')){@opcache_invalidate($dest,true);}
     }
 }
-function core_update_install(string $root,string $file,string $hash,string $version,int $schema,?callable $afterChange=null): array
+// Read-only preflight, repeated under the exclusive lock during installation.
+function core_update_preflight_files(string $root,array $m): void
+{
+    $base=core_update_journal_root($root);
+    if(!is_array($m['source_files']??null)||count($m['source_files'])>UPDATE_PACKAGE_MAX_ENTRIES){
+        throw new InvalidArgumentException('Нет контрольных сумм исходного ядра.');
+    }
+    foreach(array_merge(array_keys($m['files']),$m['delete']) as $p){
+        $dest=core_update_location($root,$p);$old=is_file($dest)?core_update_read($dest):null;
+        if($old!==null&&isset($m['files'][$p])&&core_update_matches($old,$m['files'][$p])){continue;}
+        if($old!==null&&(!is_string($m['source_files'][$p]??null)||!core_update_matches($old,$m['source_files'][$p]))){
+            throw new InvalidArgumentException('Изменённый или неизвестный файл: '.$p.'. Обновление не начато.');
+        }
+        if($old===null&&isset($m['source_files'][$p])){throw new InvalidArgumentException('Отсутствует исходный файл: '.$p);}
+        if($old!==null||isset($m['files'][$p])){core_update_check_destination($dest,$base,$p);}
+    }
+}
+function core_update_install(string $root,string $file,string $hash,string $version,int $schema,?callable $afterChange=null,?PDO $pdo=null,?callable $backup=null): array
 {
     $info=update_package_inspect($file,$hash,$version,$schema,true);$m=$info['manifest'];
-    if($m['to_schema']!==$schema){throw new InvalidArgumentException('Пока поддерживаются только обновления без изменения схемы БД.');}
+    if($m['to_schema']!==$schema&&(!$pdo||!$backup)){throw new InvalidArgumentException('Для миграции необходимы подключение к БД и резервная копия.');}
     if(!is_array($m['source_files']??null)||count($m['source_files'])>UPDATE_PACKAGE_MAX_ENTRIES){
         throw new InvalidArgumentException('Нет контрольных сумм исходного ядра. Пересоберите ZIP.');
     }
@@ -139,16 +158,25 @@ function core_update_install(string $root,string $file,string $hash,string $vers
     $base=core_update_journal_root($root);$marker=$base.'/.core-update-pending';
     if(file_exists($marker)||is_link($marker)){throw new RuntimeException('Сначала завершите восстановление прежнего обновления.');}
     $id='.core-update-'.bin2hex(random_bytes(16));$job=$base.'/'.$id;
-    $records=[];$pending=false;$created=false;$zip=new ZipArchive();
+    $records=[];$pending=false;$created=false;$db=null;$dbLock=null;$backupName=null;$zip=new ZipArchive();
     if($zip->open($file,ZipArchive::RDONLY)!==true){throw new RuntimeException('Не удалось повторно открыть ZIP.');}
     try{
+        $plans=core_migration_package($zip,$m);
+        if($pdo!==null){
+            $dbLock=core_migration_lock($pdo);
+            core_migration_preflight($pdo,$plans,$schema);
+        }
+        if($plans){
+            if(!isset($m['files']['modules/site/core-migrations.php'])){throw new InvalidArgumentException('Пакет не сохраняет механизм отката миграций.');}
+            $db=['identity'=>core_migration_identity($root,$pdo),'from'=>$schema,'to'=>$m['to_schema'],'plans'=>$plans];
+        }
         if(!mkdir($job,0700)){throw new RuntimeException('Не удалось создать журнал обновления.');}
         $created=true;
         // Verify the target bootstrap before modifying the installation.
         $bootstrap=$zip->getFromName('core/core/bootstrap.php');
         if(!is_string($bootstrap)||
            !preg_match("/^const CMS_VERSION = '([0-9]+\.[0-9]+\.[0-9]+)';/m",$bootstrap,$v)||$v[1]!==$m['to']||
-           !preg_match('/^const CMS_SCHEMA_VERSION = ([0-9]+);/m',$bootstrap,$s)||(int)$s[1]!==$schema||
+           !preg_match('/^const CMS_SCHEMA_VERSION = ([0-9]+);/m',$bootstrap,$s)||(int)$s[1]!==$m['to_schema']||
            !str_contains($bootstrap,'core_update_guard(')){
             throw new InvalidArgumentException('Версия или защита целевого ядра не соответствует пакету.');
         }
@@ -175,7 +203,16 @@ function core_update_install(string $root,string $file,string $hash,string $vers
             if($bytes>2*UPDATE_PACKAGE_MAX_TOTAL){throw new RuntimeException('Превышен лимит журнала.');}
             $records[]=$r;
         }
-        core_update_store($job.'/journal.json',json_encode(['records'=>$records,'from'=>$version,'to'=>$m['to']],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
+        if($backup!==null){
+            $data=$backup();
+            $backupName='cms-backup-before-'.$version.'-'.gmdate('Ymd-His').'-'.substr($id,-8).'.json';
+            core_update_store($job.'/snapshot.json',$data);
+            unset($data);
+            if(!function_exists('backup_read')){throw new RuntimeException('Проверка резервной копии недоступна.');}
+            backup_read($job.'/snapshot.json');
+            if(!rename($job.'/snapshot.json',$base.'/'.$backupName)){throw new RuntimeException('Не удалось сохранить резервную копию.');}
+        }
+        core_update_store($job.'/journal.json',json_encode(['records'=>$records,'from'=>$version,'to'=>$m['to'],'db'=>$db,'backup'=>$backupName],JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));
         // A durable marker keeps the web site closed after an interrupted update.
         core_update_store($job.'/pending',$id);
         if(!rename($job.'/pending',$marker)){throw new RuntimeException('Не удалось установить маркер обновления.');}
@@ -189,12 +226,17 @@ function core_update_install(string $root,string $file,string $hash,string $vers
             }elseif(!unlink($dest)){throw new RuntimeException('Не удалось удалить устаревший файл.');}
             if($afterChange!==null){$afterChange($r['path']);}
         }
+        if($plans){
+            core_migration_apply($pdo,$plans,$afterChange);
+            if(core_migration_version($pdo)!==$m['to_schema']){throw new RuntimeException('Миграция не завершена.');}
+        }
         if(!unlink($marker)){throw new RuntimeException('Не удалось снять маркер обновления.');}
         $pending=false;
-        return ['from'=>$version,'to'=>$m['to'],'journal'=>$id,'changed'=>count($records)];
+        return ['from'=>$version,'to'=>$m['to'],'journal'=>$id,'changed'=>count($records),'backup'=>$backupName];
     }catch(Throwable $e){
         if($pending){
             try{
+                if($db!==null){core_migration_rollback($root,$pdo,$db);}
                 core_update_rollback($root,$job,$records);
                 if(!unlink($marker)){throw new RuntimeException('Не удалось снять маркер восстановления.');}
             }catch(Throwable $rollback){
@@ -212,5 +254,5 @@ function core_update_install(string $root,string $file,string $hash,string $vers
             @rmdir($job);
         }
         throw $e;
-    }finally{$zip->close();}
+    }finally{$zip->close();if($dbLock!==null){try{core_migration_unlock($pdo,$dbLock);}catch(Throwable $e){error_log('Core update database lock release failed.');}}}
 }

@@ -8,16 +8,16 @@ function backup_tables(): array
 }
 function backup_limit(): int{return 32*1024*1024;}
 
-function backup_asset_names(array $tables): array
+function backup_asset_names(array $tables,?array $snapshotNames=null): array
 {
     $names=[];
     foreach($tables['cms_materials'] as $row){if(!empty($row['image_name'])){$names[]=$row['image_name'];}}
     foreach($tables['cms_material_sidebar']??[] as $row){if(!empty($row['image_name'])){$names[]=$row['image_name'];}}
     // Include legacy image references stored as canonical upload names in settings.
     // This works even if the originating user theme is no longer installed.
-    foreach($tables['cms_settings'] as $row){$value=$row['value']??'';if(is_string($value)&&$value!==''&&($row['name']==='site_logo'||image_path($value)!==null)){$names[]=$value;}}
+    foreach($tables['cms_settings'] as $row){$value=$row['value']??'';if(is_string($value)&&$value!==''&&($row['name']==='site_logo'||($snapshotNames===null?image_path($value)!==null:in_array($value,$snapshotNames,true)))){$names[]=$value;}}
     foreach($tables['cms_blocks']??[] as $row){if(($row['kind']??'')==='image_block'&&!empty($row['body'])){$names[]=$row['body'];}}
-    foreach($names as $name){if(!is_string($name)||!image_path($name)){throw new InvalidArgumentException('В данных найдено недопустимое имя изображения.');}}
+    foreach($names as $name){if(!is_string($name)||!storage_image_name($name)){throw new InvalidArgumentException('В данных найдено недопустимое имя изображения.');}}
     return array_values(array_unique($names));
 }
 
@@ -179,7 +179,7 @@ function backup_read(string $filename): array
     if(!in_array(CMS_SCHEMA_VERSION,array_map('intval',array_column($tables['cms_schema_migrations'],'version')),true)){throw new InvalidArgumentException('Отсутствует текущая миграция.');}
     $admins=array_filter($tables['cms_users'],fn($u)=>($u['role']??null)==='administrator');
     if(!$admins){throw new InvalidArgumentException('В копии отсутствует администратор.');}
-    $expected=backup_asset_names($tables);
+    $expected=backup_asset_names($tables,array_keys($data['files']));
     if(count($expected)!==count($data['files'])||array_diff($expected,array_keys($data['files']))){throw new InvalidArgumentException('Неполный или лишний набор изображений.');}
     foreach($data['files'] as $name=>$file){
         if(!is_array($file)||!is_string($file['data']??null)||!is_string($file['sha256']??null)){throw new InvalidArgumentException('Некорректное изображение.');}

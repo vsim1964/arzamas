@@ -23,7 +23,7 @@ import time
 import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = os.environ.get("ARZ_TEST_BASE", "6323ed8a18af0ee3b9aa83c747474ec9efb8250b")
+BASE = os.environ.get("ARZ_TEST_BASE", "efd9d4d6a5a04f6ac700ce22b0bd3730f23cfa82")
 PASSWORD = "Test-only-password-2026"
 
 
@@ -54,7 +54,7 @@ def run():
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         sessions = tmp / "sessions"
         sessions.mkdir()
-        check("3.3.5" in (site / "core/bootstrap.php").read_text(), "source 3.3.5 without manual changes")
+        check("3.3.6" in (site / "core/bootstrap.php").read_text(), "source 3.3.6 without manual changes")
         # All test data and secrets are isolated from the source repository.
         db = """
         ['host'=>'127.0.0.1','port'=>(int)getenv('ARZ_TEST_DB_PORT'),
@@ -139,11 +139,11 @@ def run():
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_SH)
                         check(upload()[0] == 409, "active request blocks installation")
-                    check("3.3.5" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
+                    check("3.3.6" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
                     status, _, location = upload()
                     check(status == 303 and location.endswith("/admin/core-update.php"), "ZIP installed via remote admin POST")
                     status, page, _ = request("/admin/core-update.php")
-                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.6" in page, "3.3.6 success after redirect")
+                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.7" in page, "3.3.7 success after redirect")
                     check((site / "site/config/local.php").read_bytes() == config, "configuration untouched")
                     check((site / "site/uploads/fixture.png").read_bytes() == b"fixture", "uploads untouched")
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")

@@ -5,9 +5,9 @@ if(PHP_SAPI!=='cli'){ini_set('display_errors','0');ini_set('display_startup_erro
 require_once __DIR__ . '/update-lock.php';
 core_update_guard(dirname(__DIR__));
 
-const CMS_VERSION = '3.3.6';
+const CMS_VERSION = '3.3.7';
 const CMS_NAME = 'Арзамас';
-const CMS_DISPLAY_VERSION = '3.3.6';
+const CMS_DISPLAY_VERSION = '3.3.7';
 const CMS_SCHEMA_VERSION = 22;
 const CMS_ROOT = __DIR__ . '/..';
 const CMS_CONFIG = CMS_ROOT . '/site/config/local.php';
