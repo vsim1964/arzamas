@@ -8,6 +8,7 @@ if($argc!==4||!class_exists('ZipArchive')){
 function builder_path(string $p): bool
 {
     if(strlen($p)>240||!preg_match('~\A[A-Za-z0-9._/-]+\z~D',$p)){return false;}
+    if(preg_match('~(?:^|/)(?:local\.php(?:\..*)?|cms-backup-.*\.json|[^/]+\.(?:pem|key|log|bak|zip|sha256))$~iD',$p)){return false;}
     $parts=explode('/',$p);
     foreach($parts as $part){
         if($part===''||$part==='.'||$part==='..'||str_ends_with($part,'.')||

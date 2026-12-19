@@ -28,3 +28,13 @@
 
 # Local update locks and recovery journals
 /site/config/.core-update*
+
+# Local backups, logs, private keys and temporary editor copies
+**/cms-backup-*.json
+*.log
+*.bak
+*.pem
+*.key
+*.zip.sha256
+**/.env
+**/.env.*

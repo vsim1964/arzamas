@@ -35,15 +35,17 @@ function start_session(): void
         return;
     }
     ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+    ini_set('session.use_trans_sid', '0');
     session_name('cms_' . substr(hash('sha256', base_path()), 0, 16));
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => base_path(),
-        'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'secure' => in_array(strtolower((string)($_SERVER['HTTPS'] ?? '')), ['on','1'], true),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
-    session_start();
+    if(!session_start()){http_response_code(503);exit('Не удалось открыть сеанс. Проверьте настройки PHP.');}
     header('Cache-Control: no-store');
 }
 

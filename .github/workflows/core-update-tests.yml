@@ -3,6 +3,11 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.htaccess'
+      - 'core/**'
+      - 'admin/**'
+      - 'modules/**'
+      - 'tests/**'
       - 'admin/core-update.php'
       - 'modules/site/core-update-web.php'
       - 'tests/core-update-web.php'
@@ -34,7 +39,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y php-cli php-zip php-gd php-xml php-mbstring
+          sudo apt-get install -y php-cli php-zip php-gd php-xml php-mbstring apache2-bin
           php -m | grep -x zip
       - run: |
           php -l admin/core-update.php
@@ -53,6 +58,11 @@ jobs:
           find admin core modules tests tools -name "*.php" -print0 | xargs -0 -n1 php -l
           php tests/image-optimization.php
           php tests/unit.php
+          php tests/security.php
+          php tests/storage.php
+          php tests/clean-distribution.php
+          python3 tests/security-distribution.py
+          python3 tests/apache-security.py
           php tests/core-update-web.php
           php tests/update-package.php
           php tests/package-installers.php

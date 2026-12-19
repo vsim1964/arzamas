@@ -120,7 +120,7 @@ function change_own_password(array $user,string $old,string $new): void
     $pdo=database();$pdo->beginTransaction();
     try{
         $q=$pdo->prepare('SELECT password_hash FROM cms_users WHERE id=? FOR UPDATE');$q->execute([$user['id']]);$hash=$q->fetchColumn();
-        if(!$hash||!password_verify($old,$hash)){throw new InvalidArgumentException('Неверный текущий пароль.');}
+        if(!$hash||strlen($old)>72||str_contains($old,"\0")||!password_verify($old,$hash)){throw new InvalidArgumentException('Неверный текущий пароль.');}
         $pdo->prepare('UPDATE cms_users SET password_hash=? WHERE id=?')->execute([password_hash($new,PASSWORD_DEFAULT),$user['id']]);
         $pdo->prepare('INSERT INTO cms_user_state(user_id,blocked,auth_version) VALUES(?,0,?) ON DUPLICATE KEY UPDATE auth_version=VALUES(auth_version)')->execute([$user['id'],bin2hex(random_bytes(16))]);
         $pdo->commit();

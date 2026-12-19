@@ -18,10 +18,12 @@ function storage_image_name(string $name): bool
 function storage_image_path(string $root,string $name): ?string
 {
     if(!storage_image_name($name)){return null;}
+    if(is_link($root.'/site')||is_link($root.'/site/uploads')||is_link($root.'/uploads')){return null;}
     $primary=storage_upload_directory($root).'/'.$name;
     $legacy=$root.'/uploads/'.$name;
-    if(is_file($primary)||is_link($primary)){return $primary;}
-    return is_file($legacy)||is_link($legacy)?$legacy:$primary;
+    if(is_link($primary)||is_link($legacy)){return null;}
+    if(is_file($primary)){return $primary;}
+    return is_file($legacy)?$legacy:$primary;
 }
 function storage_protected_directory(string $path): bool
 {

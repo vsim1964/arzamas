@@ -3,8 +3,7 @@
 
 Set ARZ_TEST_DB_PORT, ARZ_TEST_DB_USER and ARZ_TEST_DB_PASSWORD. The account
 must be allowed to create/drop a randomly named test database. Never use
-production credentials. The PHP test router simulates server-supplied HTTPS
-and a remote address; it is not deployed to any CMS or used as a TLS proxy.
+production credentials. The PHP test router simulates a remote address over plain HTTP; it is not deployed to any CMS or used as a TLS proxy.
 """
 import contextlib
 import fcntl
@@ -15,7 +14,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import shutil
 import socket
 import subprocess
 import sys
@@ -25,8 +23,7 @@ import time
 import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "6573d616dea0c1e04c9e20dfc0e5941f99cf56f8"
-BRIDGE = ("admin/core-update.php", "modules/site/core-update-web.php", "modules/site/core-installer.php")
+BASE = os.environ.get("ARZ_TEST_BASE", "6323ed8a18af0ee3b9aa83c747474ec9efb8250b")
 PASSWORD = "Test-only-password-2026"
 
 
@@ -57,9 +54,7 @@ def run():
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         sessions = tmp / "sessions"
         sessions.mkdir()
-        for p in BRIDGE:
-            shutil.copyfile(ROOT / p, site / p)
-        check("3.3.4" in (site / "core/bootstrap.php").read_text(), "bridge leaves 3.3.4 version")
+        check("3.3.5" in (site / "core/bootstrap.php").read_text(), "source 3.3.5 without manual changes")
         # All test data and secrets are isolated from the source repository.
         db = """
         ['host'=>'127.0.0.1','port'=>(int)getenv('ARZ_TEST_DB_PORT'),
@@ -76,9 +71,9 @@ def run():
             router = tmp / "test-router.php"
             # No user supplied HTTP header is used to set HTTPS or REMOTE_ADDR.
             router.write_text("""<?php
-                $_SERVER['HTTPS']='on'; $_SERVER['REMOTE_ADDR']='203.0.113.9';
+                unset($_SERVER['HTTPS']); $_SERVER['REMOTE_ADDR']='203.0.113.9';
                 $path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
-                if(!in_array($path,['/admin/login.php','/admin/core-update.php','/index.php'],true)){
+                if(!preg_match('~^/admin/[a-z-]+\.php$~D',$path)&&$path!=='/index.php'){
                     http_response_code(404);exit;
                 }
                 $_SERVER['SCRIPT_NAME']=$path; require getcwd().$path;
@@ -119,7 +114,7 @@ def run():
                     status, _, _ = request("/admin/login.php", urllib.parse.urlencode({"csrf": csrf, "username": "testadmin", "password": PASSWORD}), "application/x-www-form-urlencoded")
                     check(status == 303, "administrator login")
                     status, page, _ = request("/admin/core-update.php")
-                    check(status == 200 and 'name="current_password"' in page, "remote HTTPS update form")
+                    check(status == 200 and 'name="current_password"' in page, "remote HTTP update form")
                     csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', page)[1]
 
                     def upload(**overrides):
@@ -144,11 +139,11 @@ def run():
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_SH)
                         check(upload()[0] == 409, "active request blocks installation")
-                    check("3.3.4" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
+                    check("3.3.5" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
                     status, _, location = upload()
                     check(status == 303 and location.endswith("/admin/core-update.php"), "ZIP installed via remote admin POST")
                     status, page, _ = request("/admin/core-update.php")
-                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.5" in page, "3.3.5 success after redirect")
+                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.6" in page, "3.3.6 success after redirect")
                     check((site / "site/config/local.php").read_bytes() == config, "configuration untouched")
                     check((site / "site/uploads/fixture.png").read_bytes() == b"fixture", "uploads untouched")
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")
@@ -156,6 +151,40 @@ def run():
                         fcntl.flock(lock, fcntl.LOCK_EX)
                         check(request("/index.php")[0] == 503, "public requests blocked during exclusive update")
                     check(request("/index.php")[0] == 200, "public page available after update")
+                    status, page, _ = request("/admin/security.php")
+                    check(status == 200 and "Диагностика безопасности" in page, "administrator security diagnostics")
+                    check("HTTP: данные сеанса" in page, "diagnostics reports HTTP without blocking")
+                    admin_cookie = cookie
+                    cookie = ""
+                    status, page, _ = request("/admin/login.php")
+                    token = re.search(r'name="csrf" value="([a-f0-9]+)"', page)[1]
+                    status, page, _ = request("/admin/login.php", urllib.parse.urlencode({"csrf": token, "username": "testadmin' OR '1'='1", "password": PASSWORD}), "application/x-www-form-urlencoded")
+                    check("Неверное имя пользователя или пароль" in page, "SQL injection rejected at login")
+                    check(request("/admin/security.php")[0] == 303, "unauthenticated diagnostics rejected")
+                    php("-r", "require 'core/bootstrap.php';user_save(0,'testmember',getenv('ARZ_TEST_ADMIN_PASSWORD'),false,[]);", env=env, cwd=site)
+                    status, page, _ = request("/admin/login.php")
+                    token = re.search(r'name="csrf" value="([a-f0-9]+)"', page)[1]
+                    status, _, _ = request("/admin/login.php", urllib.parse.urlencode({"csrf": token, "username": "testmember", "password": PASSWORD}), "application/x-www-form-urlencoded")
+                    check(status == 303, "member login")
+                    check(request("/admin/security.php")[0] == 403, "member cannot open diagnostics")
+                    check(request("/admin/core-update.php")[0] == 403, "member cannot access updater")
+                    for name in ("maintenance", "users", "user-edit", "roles", "role-edit", "modules", "module-install", "site", "layout", "menus", "materials-export", "materials-import", "types", "taxonomy", "views", "blocks", "themes", "materials"):
+                        check(request("/admin/" + name + ".php")[0] == 403, "member without grants denied: " + name)
+                    cookie = ""
+                    status, page, _ = request("/admin/login.php")
+                    token = re.search(r'name="csrf" value="([a-f0-9]+)"', page)[1]
+                    status, _, _ = request("/admin/login.php", urllib.parse.urlencode({"csrf": token, "username": "testadmin", "password": PASSWORD}), "application/x-www-form-urlencoded")
+                    check(status == 303, "second administrator session")
+                    other_cookie = cookie
+                    cookie = admin_cookie
+                    status, page, _ = request("/admin/profile.php")
+                    token = re.search(r'name="csrf" value="([a-f0-9]+)"', page)[1]
+                    new_password = PASSWORD + "-new"
+                    status, _, _ = request("/admin/profile.php", urllib.parse.urlencode({"csrf": token, "old_password": PASSWORD, "password": new_password, "confirm_password": new_password}), "application/x-www-form-urlencoded")
+                    check(status == 303, "password change")
+                    cookie = other_cookie
+                    check(request("/admin/security.php")[0] == 303, "other session revoked after password change")
+
                 except BaseException:
                     log.seek(0)
                     print(log.read(), file=sys.stderr)

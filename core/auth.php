@@ -20,6 +20,7 @@ function current_user(): ?array
 
 function login(string $username,string $password): bool
 {
+    if(strlen($password)>72||str_contains($password,"\0")){return false;}
     start_session();
     $ready=schema_version(database())>=9;
     $q=database()->prepare($ready?'SELECT u.id,u.password_hash,u.role,s.blocked,s.auth_version FROM cms_users u LEFT JOIN cms_user_state s ON s.user_id=u.id WHERE u.username=?':"SELECT id,password_hash,role FROM cms_users WHERE username=? AND role='administrator'");

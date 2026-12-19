@@ -23,6 +23,8 @@ MAX_ENTRIES = 4000
 def allowed(path):
     if len(path) > 240 or not re.fullmatch(r"[A-Za-z0-9._/-]+", path):
         return False
+    if re.search(r"(?:^|/)(?:local\.php(?:\..*)?|cms-backup-.*\.json|[^/]+\.(?:pem|key|log|bak|zip|sha256))$", path, re.I):
+        return False
     parts = path.split("/")
     for part in parts:
         if (part in ("", ".", "..") or part.endswith(".")
