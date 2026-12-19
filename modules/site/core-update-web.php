@@ -1,19 +1,18 @@
 <?php
 declare(strict_types=1);
 
-// HTTPS is required by default. The only HTTP exception is explicitly enabled
-// in the private site configuration for a directly accessed local test site.
-// Never take transport or client identity from X-Forwarded-* request headers.
+// HTTP and HTTPS are supported by default. Explicit restrictive modes remain available.
 function core_update_web_allowed(array $server,array $settings): bool
 {
-    $mode=$settings['core_updates']??'https';
+    $mode=$settings['core_updates']??'http';
+    if($mode==='http'){return true;}
     if(!in_array($mode,['https','local'],true)){return false;}
     if(in_array(strtolower((string)($server['HTTPS']??'')),['on','1'],true)){return true;}
     if($mode!=='local'){return false;}
     $loopback=['127.0.0.1','::1'];
     return in_array($server['REMOTE_ADDR']??null,$loopback,true)
         &&in_array($server['SERVER_ADDR']??null,$loopback,true)
-        &&preg_match('/\A(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?\z/iD',(string)($server['HTTP_HOST']??''))===1;
+        &&preg_match('/\\A(?:localhost|127\\.0\\.0\\.1|\\[::1\\])(?::[0-9]{1,5})?\\z/iD',(string)($server['HTTP_HOST']??''))===1;
 }
 
 // Confirm the CURRENT administrator's password, without creating a new
