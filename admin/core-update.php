@@ -10,7 +10,7 @@ $allowed=core_update_web_allowed($_SERVER,config());
 if(!$allowed){http_response_code(403);}
 $error='';$info=null;$hash='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
-    if(!$allowed){exit('Обновление ядра недоступно. Используйте HTTPS и проверьте настройки site/config/local.php.');}
+    if(!$allowed){exit('Обновление ядра недоступно. Проверьте настройки site/config/local.php.');}
     verify_csrf();
     $hash=post_string('sha256');
     try{
@@ -44,9 +44,9 @@ page_start('Обновление ядра',true);
 <p><a href="<?= e(url('admin/maintenance.php')) ?>">Обслуживание</a></p>
 <section class="panel">
 <p>Установленная версия: <?= e(CMS_VERSION) ?>; схема БД: <?= e(schema_version(database())) ?>.</p>
-<p class="notice">Установка доступна по HTTPS, без изменения схемы БД. Для локального HTTP требуется отдельная настройка. Закройте другие вкладки сайта и остановите фоновые задания. До установки сохраните независимую копию базы и всей папки сайта вне веб-каталога. Используйте только доверенный ZIP и отдельно опубликованный SHA-256.</p>
+<p class="notice">Установка доступна по HTTP и HTTPS, без изменения схемы БД. HTTPS рекомендуется: по HTTP пароль передаётся без шифрования. Закройте другие вкладки сайта и остановите фоновые задания. До установки сохраните независимую копию базы и всей папки сайта вне веб-каталога. Используйте только доверенный ZIP и отдельно опубликованный SHA-256.</p>
 <?php if(is_string($success)&&$success===CMS_VERSION): ?><p class="notice">Ядро успешно обновлено до версии <?= e($success) ?>. Проверьте сайт и административную панель.</p><?php endif; ?>
-<?php if(!$allowed): ?><p class="notice error">Обновление недоступно: откройте панель по HTTPS. Проверьте раздел «Доступ» в docs/CORE_UPDATES.md.</p><?php else: ?>
+<?php if(!$allowed): ?><p class="notice error">Обновление недоступно: проверьте настройки доступа. См. раздел «Доступ» в docs/CORE_UPDATES.md.</p><?php else: ?>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <form method="post" enctype="multipart/form-data">
 <?= csrf_field() ?>
