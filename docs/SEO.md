@@ -63,7 +63,7 @@ $seo и вызов seo_head($seo) вместо самостоятельного 
 ## Испытания
 
 php tests/seo.php — нормализация адреса, экранирование, пагинация, noindex.
-python tests/hosted-update.py — обновление 3.3.7 → 3.3.8 на отдельной MariaDB,
+python tests/hosted-update.py — обновление 3.3.8 → 3.3.9 и регрессионная проверка SEO на отдельной MariaDB,
 CSRF и права, HTML-метаданные, sitemap, robots, редиректы, режим без ЧПУ.
 python tests/apache-security.py — закрытые пути Apache с mod_rewrite и без него.
 На конкретном хостинге проверьте доступность /robots.txt, /sitemap.xml, canonical и

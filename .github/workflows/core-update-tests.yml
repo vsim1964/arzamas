@@ -87,7 +87,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sudo apt-get update -qq && sudo apt-get install -y php-cli php-mysql php-xml php-mbstring
+          fetch-depth: 0
+      - run: sudo apt-get update -qq && sudo apt-get install -y php-cli php-mysql php-xml php-mbstring php-zip php-gd
+      - run: python3 tests/hosted-update.py
+        env:
+          ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          ARZ_TEST_DB_USER: root
+          ARZ_TEST_DB_PASSWORD: test-only-password
       - run: php tests/material-import-batch.php
         env:
           ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}

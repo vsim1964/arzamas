@@ -10,6 +10,7 @@ import fcntl
 import hashlib
 import http.client
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -24,7 +25,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = os.environ.get("ARZ_TEST_BASE", "40ad578b8a5c38d48378ee2077fbc4e20735e241")
+BASE = os.environ.get("ARZ_TEST_BASE", "7d9aef6d1cf30fa4b7c1795270f025536a641301")
 PASSWORD = "Test-only-password-2026"
 
 
@@ -51,11 +52,11 @@ def run():
         with tarfile.open(fileobj=io.BytesIO(archive)) as tf:
             tf.extractall(site, filter="data")
         package = tmp / "update.zip"
-        subprocess.run([sys.executable, str(ROOT / "tools/build-update.py"), BASE, "HEAD", str(package)], check=True, cwd=ROOT)
+        subprocess.run(["php", str(ROOT / "tools/build-update.php"), BASE, subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), str(package)], check=True, cwd=ROOT)
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         sessions = tmp / "sessions"
         sessions.mkdir()
-        check("3.3.7" in (site / "core/bootstrap.php").read_text(), "source 3.3.7 without manual changes")
+        check("3.3.8" in (site / "core/bootstrap.php").read_text(), "source 3.3.8 without manual changes")
         # All test data and secrets are isolated from the source repository.
         db = """
         ['host'=>'127.0.0.1','port'=>(int)getenv('ARZ_TEST_DB_PORT'),
@@ -143,11 +144,11 @@ def run():
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_SH)
                         check(upload()[0] == 409, "active request blocks installation")
-                    check("3.3.7" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
+                    check("3.3.8" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
                     status, _, location = upload()
                     check(status == 303 and location.endswith("/admin/core-update.php"), "ZIP installed via remote admin POST")
                     status, page, _ = request("/admin/core-update.php")
-                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.8" in page, "3.3.8 success after redirect")
+                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.9" in page, "3.3.9 success after redirect")
                     check((site / "site/config/local.php").read_bytes() == config, "configuration untouched")
                     check((site / "site/uploads/fixture.png").read_bytes() == b"fixture", "uploads untouched")
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")
@@ -156,7 +157,31 @@ def run():
                         check(request("/index.php")[0] == 503, "public requests blocked during exclusive update")
                     check(request("/")[0] == 200, "public page available after update")
                     check(request("/index.php")[0] == 301, "legacy home URL redirects")
-                    check(list((site/"site/config").glob("cms-backup-before-3.3.7-*.json")), "automatic pre-update backup")
+                    check(list((site/"site/config").glob("cms-backup-before-3.3.8-*.json")), "automatic pre-update backup")
+                    status, import_page, _ = request("/admin/materials-import.php")
+                    check(status == 200 and 'name="materials_json[]" accept=".json,application/json" multiple' in import_page, "batch importer available on updated site")
+                    import_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', import_page)[1]
+                    def material_upload(count=2, broken=False):
+                        boundary = "arz-" + secrets.token_hex(12)
+                        form = dict(csrf=import_csrf, action="preview", file_count=str(count))
+                        chunks = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k,v in form.items()]
+                        for i in (1, 2):
+                            raw = json.dumps(dict(format="arzamas-materials", version=1, materials=[dict(key=f"batch_http_{i}", type="page", title=f"Batch HTTP {i}", body="Test", body_format="text")])).encode()
+                            if broken and i == 2: raw = b"{"
+                            chunks.extend([f'--{boundary}\r\nContent-Disposition: form-data; name="materials_json[]"; filename="batch-{i}.json"\r\nContent-Type: application/json\r\n\r\n'.encode(), raw, b"\r\n"])
+                        chunks.append(f'--{boundary}--\r\n'.encode())
+                        return request("/admin/materials-import.php", b"".join(chunks), "multipart/form-data; boundary="+boundary)
+                    before_preview = php("-r", snapshot, env=env, cwd=site)
+                    check("Получены не все выбранные файлы" in material_upload(count=3)[1], "incomplete multipart batch rejected")
+                    broken_page = material_upload(broken=True)[1]
+                    check("batch-2.json" in broken_page and 'name="token"' not in broken_page, "invalid second file blocks entire preview")
+                    status, preview, _ = material_upload()
+                    check(status == 200 and "batch-1.json" in preview and "batch-2.json" in preview and "Новые материалы: 2" in preview, "two-file HTTP preview")
+                    check(php("-r", snapshot, env=env, cwd=site) == before_preview, "preview writes no database records")
+                    confirm = re.search(r'name="token" value="([a-f0-9]+)"', preview)[1]
+                    status, result, _ = request("/admin/materials-import.php", urllib.parse.urlencode(dict(csrf=import_csrf, action="apply", token=confirm)), "application/x-www-form-urlencoded")
+                    check(status == 200 and "Импорт завершён" in result and "Итог по файлам" in result, "confirmed HTTP batch with per-file report")
+                    check(php("-r", """require 'core/bootstrap.php';echo database()->query("SELECT COUNT(*) FROM cms_materials WHERE title IN ('Batch HTTP 1','Batch HTTP 2') AND status='draft'")->fetchColumn();""", env=env, cwd=site) == "2", "both HTTP materials saved as drafts")
                     status, seo_page, _ = request("/admin/seo.php")
                     check(status == 200 and "Поисковая оптимизация" in seo_page, "SEO settings page")
                     token = re.search(r'name="csrf" value="([a-f0-9]+)"', seo_page)[1]
