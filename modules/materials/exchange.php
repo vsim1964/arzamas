@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 const MATERIAL_JSON_BYTES=4194304;
 const MATERIAL_JSON_COUNT=100;
+const MATERIAL_JSON_BATCH_FILES=10;
+const MATERIAL_JSON_BATCH_BYTES=8388608;
+const MATERIAL_JSON_BATCH_COUNT=500;
 
 function material_json_key(mixed $v): string
 {
@@ -61,6 +64,77 @@ function material_json_decode(string $raw,string $today): array
     return $out;
 }
 
+// Keep the version-1 format and limits of each container. Only the decoded rows
+// are merged, before any database lookup, so references are independent of file order.
+function material_json_batch(array $files,string $today): array
+{
+    if(!$files||count($files)>MATERIAL_JSON_BATCH_FILES){
+        throw new InvalidArgumentException('Выберите от 1 до 10 JSON-файлов.');
+    }
+    $input=[];$sources=[];$reports=[];$totalBytes=0;
+    foreach(array_values($files) as $i=>$file){
+        $label='Файл №'.($i+1).' «'.$file['name'].'»';
+        $totalBytes+=strlen($file['raw']);
+        if($totalBytes>MATERIAL_JSON_BATCH_BYTES){throw new InvalidArgumentException('Общий размер пакета превышает 8 МиБ.');}
+        try{$rows=material_json_decode($file['raw'],$today);}
+        catch(InvalidArgumentException $e){throw new InvalidArgumentException($label.': '.$e->getMessage(),0,$e);}
+        if(count($input)+count($rows)>MATERIAL_JSON_BATCH_COUNT){throw new InvalidArgumentException('В пакете не может быть более 500 материалов.');}
+        foreach($rows as $key=>$row){
+            if(isset($input[$key])){
+                throw new InvalidArgumentException('Повтор ключа '.$key.': '.$sources[$key].' и '.$label.'.');
+            }
+            $input[$key]=$row;$sources[$key]=$label;
+        }
+        $reports[]=['label'=>$label,'keys'=>array_keys($rows)];
+    }
+    return ['input'=>$input,'sources'=>$sources,'files'=>$reports];
+}
+
+// PHP may silently discard uploads above max_file_uploads. Compare the received
+// list with the count sent by the picker; never plan a truncated batch.
+function material_json_upload_list(mixed $upload,int $expected): array
+{
+    if(!is_array($upload)||$expected<1||$expected>MATERIAL_JSON_BATCH_FILES){
+        throw new InvalidArgumentException('Выберите от 1 до 10 JSON-файлов.');
+    }
+    $columns=[];
+    foreach(['name','error','tmp_name','size'] as $field){
+        $value=$upload[$field]??null;
+        $columns[$field]=is_array($value)?$value:[$value];
+        if(!array_is_list($columns[$field])||count($columns[$field])!==$expected){
+            throw new InvalidArgumentException('Получены не все выбранные файлы. Проверьте лимиты PHP и повторите загрузку.');
+        }
+    }
+    $files=[];$total=0;
+    for($i=0;$i<$expected;$i++){
+        $name=$columns['name'][$i];$error=$columns['error'][$i];$tmp=$columns['tmp_name'][$i];$size=$columns['size'][$i];
+        if(!is_string($name)||!is_int($error)||$error!==UPLOAD_ERR_OK||!is_string($tmp)||
+            !is_int($size)||$size<1||$size>MATERIAL_JSON_BYTES){
+            throw new InvalidArgumentException('Файл №'.($i+1).': ошибка загрузки или превышен лимит 4 МиБ. Проверьте лимиты PHP.');
+        }
+        $total+=$size;
+        if($total>MATERIAL_JSON_BATCH_BYTES){throw new InvalidArgumentException('Общий размер пакета превышает 8 МиБ.');}
+        $files[]=['name'=>$name,'tmp_name'=>$tmp,'size'=>$size];
+    }
+    return $files;
+}
+
+function material_json_batch_report(array $files,array $plan): array
+{
+    $report=[];
+    foreach($files as $file){
+        $new=0;$skipped=0;$fields=0;$terms=0;$references=0;
+        foreach($file['keys'] as $key){
+            $p=$plan['rows'][$key];
+            if($p['existing']!==null){$skipped++;continue;}
+            $new++;$fields+=count($p['values'])+count($p['refs']);
+            $terms+=count($p['terms']);$references+=array_sum(array_map('count',$p['refs']));
+        }
+        $report[]=['label'=>$file['label'],'new'=>$new,'skipped'=>$skipped,'fields'=>$fields,'terms'=>$terms,'references'=>$references];
+    }
+    return $report;
+}
+
 function material_json_scalar(array $f,mixed $value): string
 {
     if($value===null){$value='';}
@@ -103,7 +177,7 @@ function material_json_term_names(array $terms,int $id): array
     return $path;
 }
 
-function material_json_plan(PDO $pdo,array $input,bool $lock=false): array
+function material_json_plan(PDO $pdo,array $input,bool $lock=false,array $sources=[]): array
 {
     $suffix=$lock?' FOR UPDATE':'';
     // Lock type rows first, consistently with ordinary material editing.
@@ -113,7 +187,9 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false): array
     $keys=[];foreach($keyRows as $r){$keys[$r['machine_name']]=$r;}
     $plan=[];$new=0;$skipped=0;$references=0;$termsCount=0;$fieldCount=0;$titles=[];
     $titleQuery=$pdo->prepare('SELECT m.id FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id WHERE mm.type_id=? AND m.title=?'.$suffix);
+    $titleWeight=$pdo->prepare('SELECT HEX(WEIGHT_STRING(CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci))');
     foreach($input as $key=>$r){
+        try{
         $t=$byName[$r['type']]??null;
         if(!$t){throw new InvalidArgumentException('Тип не найден: '.$r['type']);}
         $typeId=(int)$t['id'];$existing=$keys[$key]??null;
@@ -124,8 +200,14 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false): array
         $title=$r['data']['title'];
         $titleQuery->execute([$typeId,$title]);$same=$titleQuery->fetchColumn();$titleQuery->closeCursor();
         if($same){throw new InvalidArgumentException('Уже есть материал с таким заголовком и типом: '.$title.'. Назначьте ему ключ '.$key.' в административной панели.');}
-        if(isset($titles[$typeId][$title])){throw new InvalidArgumentException('Повтор заголовка в пакете: '.$title);}
-        $titles[$typeId][$title]=true;
+        // Match the title column's case/accent-insensitive collation even for
+        // two new materials that are not yet present in the database.
+        $titleWeight->execute([$title]);$weight=$titleWeight->fetchColumn();$titleWeight->closeCursor();
+        if(isset($titles[$typeId][$weight])){
+            $first=$titles[$typeId][$weight];
+            throw new InvalidArgumentException('Повтор заголовка в пакете: '.$title.' ('.$first.(isset($sources[$first])?', '.$sources[$first]:'').').');
+        }
+        $titles[$typeId][$weight]=$key;
         $defs=content_fields($typeId);$groups=taxonomy_groups($typeId);
         $fieldNames=array_column($defs,null,'machine_name');$groupNames=array_column($groups,null,'machine_name');
         if($unknown=array_diff(array_keys($r['fields']),array_keys($fieldNames))){throw new InvalidArgumentException($key.': неизвестные поля '.implode(', ',$unknown));}
@@ -155,22 +237,26 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false): array
         $new++;$termsCount+=count($termIds);$fieldCount+=count($values)+count($refs);
         $plan[$key]=['existing'=>null,'type_id'=>$typeId,'values'=>$values,'refs'=>$refs,'terms'=>array_values($termIds),
             'definitions'=>$defs,'groups'=>$groups];
+        }catch(InvalidArgumentException $e){
+            if(!isset($sources[$key])){throw $e;}
+            throw new InvalidArgumentException($sources[$key].', материал '.$key.': '.$e->getMessage(),0,$e);
+        }
     }
     $hash=hash('sha256',serialize([$input,$plan,$keys]));
     return ['rows'=>$plan,'keys'=>$keys,'hash'=>$hash,'new'=>$new,'skipped'=>$skipped,'references'=>$references,'terms'=>$termsCount,'fields'=>$fieldCount];
 }
 
-function material_json_preview(PDO $pdo,array $input): array
+function material_json_preview(PDO $pdo,array $input,array $sources=[]): array
 {
     $pdo->beginTransaction();
-    try{$plan=material_json_plan($pdo,$input);$pdo->commit();return $plan;}
+    try{$plan=material_json_plan($pdo,$input,false,$sources);$pdo->commit();return $plan;}
     catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }
-function material_json_apply(PDO $pdo,array $input,string $expected,int $author): array
+function material_json_apply(PDO $pdo,array $input,string $expected,int $author,array $sources=[]): array
 {
     $pdo->beginTransaction();
     try{
-        $plan=material_json_plan($pdo,$input,true);
+        $plan=material_json_plan($pdo,$input,true,$sources);
         if(!hash_equals($expected,$plan['hash'])){throw new InvalidArgumentException('Данные изменились после предпросмотра. Загрузите файл снова.');}
         $actor=current_user();
         if(!$actor||!is_superadmin($actor)||(int)$actor['id']!==$author){throw new InvalidArgumentException('Нет разрешения на импорт.');}
@@ -190,7 +276,7 @@ function material_json_apply(PDO $pdo,array $input,string $expected,int $author)
             $id=$ids[$key];$values=$p['values'];
             foreach($p['refs'] as $fid=>$targets){$values[$fid]=array_map(static fn($k)=>$ids[$k],$targets);}
             [$checked,$errors]=submitted_fields(content_fields($p['type_id']),$values,$id);
-            if($errors){throw new InvalidArgumentException($key.': '.implode(' ',$errors));}
+            if($errors){throw new InvalidArgumentException((isset($sources[$key])?$sources[$key].': ':'').$key.': '.implode(' ',$errors));}
             foreach($checked as $fid=>$value){if(is_string($value)&&$value!==''){$insert->execute([$id,$fid,$value]);}}
             save_material_references($pdo,$id,content_fields($p['type_id']),$checked);
             save_material_terms($pdo,$id,$p['type_id'],$p['terms']);

@@ -58,6 +58,7 @@ jobs:
           find admin core modules tests tools -name "*.php" -print0 | xargs -0 -n1 php -l
           php tests/image-optimization.php
           php tests/unit.php
+          php tests/material-exchange.php
           php tests/security.php
           php tests/storage.php
           php tests/clean-distribution.php
@@ -67,3 +68,28 @@ jobs:
           php tests/update-package.php
           php tests/package-installers.php
           python3 tests/update-builder.py
+
+  material-import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: test-only-password
+          MARIADB_ROOT_HOST: "%"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y php-cli php-mysql php-xml php-mbstring
+      - run: php tests/material-import-batch.php
+        env:
+          ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          ARZ_TEST_DB_USER: root
+          ARZ_TEST_DB_PASSWORD: test-only-password
