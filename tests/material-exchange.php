@@ -25,3 +25,28 @@ if(isset($argv[1])){
     if(!class_exists('DOMDocument')){fwrite(STDERR,"SKIP: PHP DOM is required for HTML package.\n");exit(2);}
     $p=material_json_decode(file_get_contents($argv[1]),date('Y-m-d'));check(count($p)>0,'package decoded');
 }
+function rejects(callable $fn,string $message,string $label): void {
+    try{$fn();check(false,$label);}catch(InvalidArgumentException $e){check(str_contains($e->getMessage(),$message),$label);}
+}
+$first=['name'=>'first.json','raw'=>$raw];
+$second=['name'=>'second.json','raw'=>str_replace(['"example"','"Example"'],['"other"','"Other"'],$raw)];
+$batch=material_json_batch([$first,$second],'2026-12-16');
+check(array_keys($batch['input'])===['example','other']&&str_contains($batch['sources']['other'],'second.json'),'two files merged with source labels');
+check(material_json_batch([$first],'2026-12-16')['input']===$parsed,'single file compatibility');
+rejects(fn()=>material_json_batch([$first,$first],'2026-12-16'),'Повтор ключа example','cross-file duplicate key');
+rejects(fn()=>material_json_batch([$first,['name'=>'broken.json','raw'=>'{']],'2026-12-16'),'broken.json','malformed second file identified');
+rejects(fn()=>material_json_batch(array_fill(0,11,$first),'2026-12-16'),'10 JSON','file count limit');
+rejects(fn()=>material_json_batch([$first,['name'=>'large.json','raw'=>str_repeat(' ',MATERIAL_JSON_BYTES+1)]],'2026-12-16'),'4 МиБ','per-file size limit');
+$upload=['name'=>['first.json','second.json'],'error'=>[UPLOAD_ERR_OK,UPLOAD_ERR_OK],'tmp_name'=>['/tmp/a','/tmp/b'],'size'=>[100,200]];
+check(count(material_json_upload_list($upload,2))===2,'upload list accepted');
+check(count(material_json_upload_list(['name'=>'first.json','error'=>UPLOAD_ERR_OK,'tmp_name'=>'/tmp/a','size'=>100],1))===1,'legacy scalar upload accepted');
+rejects(fn()=>material_json_upload_list($upload,3),'не все','truncated upload rejected');
+$failed=$upload;$failed['error'][1]=UPLOAD_ERR_PARTIAL;
+rejects(fn()=>material_json_upload_list($failed,2),'Файл №2','partial upload rejected');
+$oversize=['name'=>['1','2','3'],'error'=>[0,0,0],'tmp_name'=>['a','b','c'],'size'=>[MATERIAL_JSON_BYTES,MATERIAL_JSON_BYTES,1]];
+rejects(fn()=>material_json_upload_list($oversize,3),'8 МиБ','aggregate size limit');
+$reports=material_json_batch_report($batch['files'],['rows'=>[
+    'example'=>['existing'=>null,'values'=>[1=>'v'],'refs'=>[2=>['other']],'terms'=>[3]],
+    'other'=>['existing'=>5,'values'=>[],'refs'=>[],'terms'=>[]]
+]]);
+check($reports[0]['new']===1&&$reports[0]['fields']===2&&$reports[0]['terms']===1&&$reports[0]['references']===1&&$reports[1]['skipped']===1,'per-file report totals');
