@@ -1,11 +1,13 @@
 <?php
 declare(strict_types=1);
 
-const MATERIAL_JSON_BYTES=4194304;
-const MATERIAL_JSON_COUNT=100;
+require_once __DIR__.'/exchange-media.php';
+
+const MATERIAL_JSON_BYTES=16777216;
+const MATERIAL_JSON_COUNT=5000;
 const MATERIAL_JSON_BATCH_FILES=10;
-const MATERIAL_JSON_BATCH_BYTES=8388608;
-const MATERIAL_JSON_BATCH_COUNT=500;
+const MATERIAL_JSON_BATCH_BYTES=33554432;
+const MATERIAL_JSON_BATCH_COUNT=5000;
 
 function material_json_key(mixed $v): string
 {
@@ -24,7 +26,7 @@ function material_json_list(mixed $v,int $limit,string $label): array
 }
 function material_json_decode(string $raw,string $today): array
 {
-    if(strlen($raw)>MATERIAL_JSON_BYTES){throw new InvalidArgumentException('Размер файла превышает 4 МиБ.');}
+    if(strlen($raw)>MATERIAL_JSON_BYTES){throw new InvalidArgumentException('Размер файла превышает 16 МиБ.');}
     if(str_starts_with($raw,"\xEF\xBB\xBF")){$raw=substr($raw,3);}
     try{$doc=json_decode($raw,false,64,JSON_THROW_ON_ERROR);}catch(JsonException $e){throw new InvalidArgumentException('Некорректный JSON: '.$e->getMessage());}
     if(!($doc instanceof stdClass)||($doc->format??null)!=='arzamas-materials'||($doc->version??null)!==1){throw new InvalidArgumentException('Ожидается формат arzamas-materials версии 1.');}
@@ -75,10 +77,10 @@ function material_json_batch(array $files,string $today): array
     foreach(array_values($files) as $i=>$file){
         $label='Файл №'.($i+1).' «'.$file['name'].'»';
         $totalBytes+=strlen($file['raw']);
-        if($totalBytes>MATERIAL_JSON_BATCH_BYTES){throw new InvalidArgumentException('Общий размер пакета превышает 8 МиБ.');}
+        if($totalBytes>MATERIAL_JSON_BATCH_BYTES){throw new InvalidArgumentException('Общий размер пакета превышает 32 МиБ.');}
         try{$rows=material_json_decode($file['raw'],$today);}
         catch(InvalidArgumentException $e){throw new InvalidArgumentException($label.': '.$e->getMessage(),0,$e);}
-        if(count($input)+count($rows)>MATERIAL_JSON_BATCH_COUNT){throw new InvalidArgumentException('В пакете не может быть более 500 материалов.');}
+        if(count($input)+count($rows)>MATERIAL_JSON_BATCH_COUNT){throw new InvalidArgumentException('В пакете не может быть более 5000 материалов.');}
         foreach($rows as $key=>$row){
             if(isset($input[$key])){
                 throw new InvalidArgumentException('Повтор ключа '.$key.': '.$sources[$key].' и '.$label.'.');
@@ -110,10 +112,10 @@ function material_json_upload_list(mixed $upload,int $expected): array
         $name=$columns['name'][$i];$error=$columns['error'][$i];$tmp=$columns['tmp_name'][$i];$size=$columns['size'][$i];
         if(!is_string($name)||!is_int($error)||$error!==UPLOAD_ERR_OK||!is_string($tmp)||
             !is_int($size)||$size<1||$size>MATERIAL_JSON_BYTES){
-            throw new InvalidArgumentException('Файл №'.($i+1).': ошибка загрузки или превышен лимит 4 МиБ. Проверьте лимиты PHP.');
+            throw new InvalidArgumentException('Файл №'.($i+1).': ошибка загрузки или превышен лимит 16 МиБ. Проверьте лимиты PHP.');
         }
         $total+=$size;
-        if($total>MATERIAL_JSON_BATCH_BYTES){throw new InvalidArgumentException('Общий размер пакета превышает 8 МиБ.');}
+        if($total>MATERIAL_JSON_BATCH_BYTES){throw new InvalidArgumentException('Общий размер пакета превышает 32 МиБ.');}
         $files[]=['name'=>$name,'tmp_name'=>$tmp,'size'=>$size];
     }
     return $files;
@@ -254,6 +256,7 @@ function material_json_preview(PDO $pdo,array $input,array $sources=[]): array
 }
 function material_json_apply(PDO $pdo,array $input,string $expected,int $author,array $sources=[]): array
 {
+    $createdImages=[];
     $pdo->beginTransaction();
     try{
         $plan=material_json_plan($pdo,$input,true,$sources);
@@ -266,7 +269,10 @@ function material_json_apply(PDO $pdo,array $input,string $expected,int $author,
         // All rows and keys are created before inserting any cross-references.
         foreach($input as $key=>$r){
             $p=$plan['rows'][$key];if($p['existing']!==null){continue;}
-            $id=material_save(0,$r['data'],null,$author);$ids[$key]=$id;
+            $media=[];
+            foreach($r['media']??[] as $slot=>$image){$media[$slot]=image_store_raster($image);$createdImages[]=$media[$slot];}
+            $id=material_save(0,$r['data'],$media['main']??null,$author);$ids[$key]=$id;
+            if(isset($media['sidebar'])){material_sidebar_save($pdo,$id,$media['sidebar']);}
             $map->execute([$id,$p['type_id']]);$keyInsert->execute([$id,$key]);
             if($r['html']!==null){rich_save($pdo,$id,$r['html']);}
         }
@@ -282,7 +288,7 @@ function material_json_apply(PDO $pdo,array $input,string $expected,int $author,
             save_material_terms($pdo,$id,$p['type_id'],$p['terms']);
         }
         $pdo->commit();return $plan;
-    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();foreach($createdImages as $name){remove_image($name);}}throw $e;}
 }
 
 function material_exchange_key(int $id): ?string
@@ -303,22 +309,47 @@ function material_assign_key(int $id,string $key): void
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }
-function material_json_export(PDO $pdo,?int $only=null): string
+// Select by IDs, type, or the complete catalog. Missing keys are persisted
+// once, inside the same transaction, including referenced materials.
+function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $base=''): array
 {
-    $pdo->beginTransaction();
+    if(!in_array($mode,['none','links','zip'],true)){throw new InvalidArgumentException('Неизвестный формат экспорта.');}
+    if($mode==='links'&&$base===''){throw new InvalidArgumentException('Укажите публичный адрес исходного сайта для ссылок на изображения.');}
+    $pdo->beginTransaction();$tmp=null;$zip=null;
     try{
-        $keys=$pdo->query('SELECT material_id,machine_name FROM cms_material_keys')->fetchAll(PDO::FETCH_KEY_PAIR);
-        $rows=$pdo->query('SELECT m.*,t.machine_name AS type_name,t.id AS type_id FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types t ON t.id=mm.type_id ORDER BY m.id')->fetchAll();
-        $out=[];
+        $pdo->query('SELECT id FROM cms_content_types ORDER BY id FOR UPDATE')->fetchAll();
+        $keys=$pdo->query('SELECT material_id,machine_name FROM cms_material_keys FOR UPDATE')->fetchAll(PDO::FETCH_KEY_PAIR);
+        $known=array_fill_keys(array_values($keys),true);
+        $insert=$pdo->prepare('INSERT INTO cms_material_keys(material_id,machine_name) VALUES(?,?)');
+        $ensure=function(int $id)use(&$keys,&$known,$insert):string{
+            if(!isset($keys[$id])){
+                do{$key='material_'.bin2hex(random_bytes(16));}while(isset($known[$key]));
+                $insert->execute([$id,$key]);$keys[$id]=$key;$known[$key]=true;
+            }
+            return $keys[$id];
+        };
+        $where='';$params=[];
+        if($ids!==null){
+            if(!$ids||count($ids)>MATERIAL_JSON_COUNT){throw new InvalidArgumentException('Выберите от 1 до 5000 материалов.');}
+            $where=' WHERE m.id IN ('.implode(',',array_fill(0,count($ids),'?')).')';$params=$ids;
+        }elseif($type!==null){$where=' WHERE t.id=?';$params=[$type];}
+        $q=$pdo->prepare('SELECT m.*,t.machine_name AS type_name,t.id AS type_id FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types t ON t.id=mm.type_id'.$where.' ORDER BY m.id LIMIT '.(MATERIAL_JSON_COUNT+1).' FOR UPDATE');
+        $q->execute($params);$rows=$q->fetchAll();
+        if(!$rows||count($rows)>MATERIAL_JSON_COUNT||($ids!==null&&count($rows)!==count($ids))){throw new InvalidArgumentException('Выборка пуста, изменилась или превышает 5000 материалов.');}
+        if($mode==='zip'){
+            if(!class_exists('ZipArchive')){throw new InvalidArgumentException('Включите расширение PHP ZIP.');}
+            $tmp=tempnam(sys_get_temp_dir(),'arz-media-');
+            if($tmp===false){throw new RuntimeException('Не удалось создать временный файл.');}
+            $zip=new ZipArchive();
+            if($zip->open($tmp,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true){$zip=null;throw new RuntimeException('Не удалось создать ZIP.');}
+        }
+        $out=[];$mediaBytes=0;
         foreach($rows as $r){
-            $id=(int)$r['id'];if($only!==null&&$id!==$only){continue;}
-            if(!isset($keys[$id])){throw new InvalidArgumentException('Назначьте системное имя материалу: '.$r['title']);}
-            if(($r['image_name']!==null&&$r['image_name']!=='')||material_sidebar_image($id)!==null){throw new InvalidArgumentException('Экспорт изображений пока не поддерживается: '.$r['title']);}
-            $values=field_values($id);$fields=[];
+            $id=(int)$r['id'];$key=$ensure($id);$values=field_values($id);$fields=[];
             foreach(content_fields((int)$r['type_id']) as $f){
                 $fid=(int)$f['id'];if(!array_key_exists($fid,$values)){continue;}
                 if($f['field_type']==='entity_reference'){
-                    $ref=[];foreach($values[$fid] as $target){if(!isset($keys[$target])){throw new InvalidArgumentException('Назначьте системное имя связанному материалу №'.$target);}$ref[]=$keys[$target];}
+                    $ref=[];foreach($values[$fid] as $target){$ref[]=$ensure((int)$target);}
                     $fields[$f['machine_name']]=$ref;
                 }else{$fields[$f['machine_name']]=$values[$fid];}
             }
@@ -328,14 +359,39 @@ function material_json_export(PDO $pdo,?int $only=null): string
             }
             if($selected){throw new InvalidArgumentException('Не удалось экспортировать часть терминов: '.$r['title']);}
             $html=rich_load($id);
-            // Numeric internal links are local to a site, not portable.
-            if($html!==null&&preg_match('/(?:cms-material:|material\.php\?id=)/i',$html)){throw new InvalidArgumentException('В тексте есть локальная гиперссылка: '.$r['title'].'. Экспорт таких ссылок пока не поддерживается.');}
-            $out[]=['key'=>$keys[$id],'type'=>$r['type_name'],'title'=>$r['title'],'status'=>$r['status'],'material_date'=>$r['material_date'],
+            if($html!==null){$html=material_exchange_html($html,$mode,$base,$id);}
+            if($mode!=='none'){
+                foreach(['main'=>$r['image_name'],'sidebar'=>material_sidebar_image($id)] as $slot=>$name){
+                    if(!$name){continue;}
+                    if($mode==='links'){
+                        $html=($html??plain_to_rich($r['body'])).'<p><a href="'.e($base.'image.php?id='.$id.'&slot='.$slot).'">'.($slot==='main'?'Обложка материала':'Боковое изображение').'</a></p>';
+                    }else{
+                        $path=image_path($name);$size=$path&&is_file($path)?filesize($path):false;
+                        if(!$size||$size>MATERIAL_MEDIA_FILE||($mediaBytes+=$size)>MATERIAL_MEDIA_BYTES){throw new InvalidArgumentException('Изображение отсутствует или превышен лимит ZIP: '.$r['title']);}
+                        $raw=file_get_contents($path,false,null,0,MATERIAL_MEDIA_FILE+1);
+                        if($raw===false||strlen($raw)!==$size){throw new InvalidArgumentException('Не удалось прочитать изображение: '.$r['title']);}
+                        $ext=pathinfo($name,PATHINFO_EXTENSION);material_exchange_raster($raw,$ext);
+                        if(!$zip->addFromString('images/'.$key.'-'.$slot.'.'.$ext,$raw)){throw new RuntimeException('Не удалось записать ZIP.');}
+                    }
+                }
+            }
+            $out[]=['key'=>$key,'type'=>$r['type_name'],'title'=>$r['title'],'status'=>$r['status'],'material_date'=>$r['material_date'],
                 'summary'=>$r['summary']??'','body'=>$html??$r['body'],'body_format'=>$html===null?'text':'html','fields'=>(object)$fields,'taxonomy'=>(object)$taxonomy];
         }
-        if(!$out){throw new InvalidArgumentException('Нет материалов для экспорта.');}
         $json=json_encode(['format'=>'arzamas-materials','version'=>1,'materials'=>$out],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
         material_json_decode($json,date('Y-m-d'));
-        $pdo->commit();return $json;
-    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+        if($zip!==null){
+            if(!$zip->addFromString('materials.json',$json)||!$zip->close()){throw new RuntimeException('Не удалось завершить ZIP.');}
+            $zip=null;
+        }
+        $pdo->commit();return ['json'=>$json,'zip'=>$tmp,'count'=>count($out)];
+    }catch(Throwable $e){
+        if($zip!==null){try{$zip->close();}catch(Throwable $ignored){}}
+        if(is_string($tmp)){@unlink($tmp);}
+        if($pdo->inTransaction()){$pdo->rollBack();}throw $e;
+    }
+}
+function material_json_export(PDO $pdo,?int $only=null): string
+{
+    return material_export($pdo,$only===null?null:[$only],null,'none')['json'];
 }

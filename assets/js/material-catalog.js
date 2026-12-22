@@ -18,3 +18,17 @@ document.querySelectorAll('[data-term-filter]').forEach(input=>{
     container.addEventListener('change',refresh);
     refresh();
 });
+
+document.querySelectorAll('[data-selected-export]').forEach(form=>{
+    const rows=Array.from(document.querySelectorAll('[data-bulk-row]')).filter(row=>row.dataset.bulkRow===form.dataset.selectedExport&&!row.disabled);
+    function refresh(){
+        const ids=rows.filter(row=>row.checked).map(row=>row.value);
+        form.elements.ids.value=JSON.stringify(ids);
+        form.querySelector('[data-export-count]').textContent='Выбрано: '+ids.length;
+        form.querySelector('button[type=submit]').disabled=!ids.length||ids.length>5000;
+    }
+    rows.forEach(row=>row.addEventListener('change',refresh));
+    document.querySelectorAll('[data-bulk-all]').forEach(row=>row.addEventListener('change',refresh));
+    form.addEventListener('submit',refresh);
+    refresh();
+});

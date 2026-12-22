@@ -47,6 +47,14 @@ page_start('Управление материалами',true,['scope'=>'materia
 <p class="muted catalog-count">Найдено: <?= e($catalog['total']) ?><?php if($rows): ?> · Показано <?= e($catalog['offset']+1) ?>–<?= e($catalog['offset']+count($rows)) ?><?php endif; ?></p>
 <?php if(!$rows): ?><p>Материалов нет.</p><?php else: ?>
 <?php $bulkForm=bulk_toolbar('materials',0); ?>
+<?php if(is_superadmin($user)): $mode='none';$base=seo_configured_base(site_settings()); ?>
+<details class="panel"><summary>Экспорт выделенных материалов</summary>
+<form method="post" action="<?= e(url('admin/materials-export.php')) ?>" data-selected-export="<?= e($bulkForm) ?>">
+<?= csrf_field() ?><input type="hidden" name="scope" value="selected"><input type="hidden" name="ids" value="[]">
+<?php require __DIR__.'/../modules/materials/export-options.php'; ?>
+<p data-export-count aria-live="polite">Выбрано: 0</p><button type="submit" disabled>Скачать выделенные</button>
+</form></details>
+<?php endif; ?>
 <div class="table-wrap"><table class="managed-catalog-table"><thead><tr><?php bulk_header($bulkForm); ?><th>№</th><th>Заголовок материала</th><th>Тип материала</th><th>Термины материала</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
 <?php foreach($rows as $index=>$row): $id=(int)$row['id'];$canRead=material_can_read($user,$row,(int)$row['type_id']); ?>
 <tr id="material-<?= e($id) ?>"><?php bulk_checkbox($bulkForm,$id,$row['title'],material_permission($user,'delete',$row,(int)$row['type_id'])||material_has_status_action($user,$row,(int)$row['type_id'])); ?>
@@ -56,7 +64,7 @@ page_start('Управление материалами',true,['scope'=>'materia
 <td class="catalog-terms"><?php $groups=[];foreach($catalog['terms'][$id]??[] as $term){$vid=(int)$term['vocabulary_id'];$groups[$vid]['label']=$term['vocabulary_label'];$groups[$vid]['terms'][]=$term;}
 if(!$groups): ?><span class="muted">—</span><?php else: foreach($groups as $group): ?><div><strong><?= e($group['label']) ?>:</strong> <?php foreach($group['terms'] as $j=>$term): ?><?= $j?', ':'' ?><a href="<?= e(url('admin/materials.php?'.http_build_query(array_replace($params,['term'=>[(int)$term['id']]])))) ?>"><?= e($term['label']) ?></a><?php endforeach; ?></div><?php endforeach; endif; ?></td>
 <td><span class="status <?= e($row['status']) ?>"><?= e(material_statuses()[$row['status']]??$row['status']) ?></span></td>
-<td class="actions"><?php render_material_actions($user,$row,(int)$row['type_id'],false,$returnQuery); ?><?php if(is_superadmin($user)): ?><a href="<?= e(url('admin/material-key.php?id='.$id)) ?>">Системное имя</a><?php endif; ?><?php if(material_permission($user,'delete',$row,(int)$row['type_id'])): ?><a class="danger-link" href="<?= e(url('admin/material-delete.php?id='.$id)) ?>">Удалить</a><?php endif; ?></td></tr>
+<td class="actions"><?php render_material_actions($user,$row,(int)$row['type_id'],false,$returnQuery); ?><?php if(is_superadmin($user)): ?><a href="<?= e(url('admin/material-key.php?id='.$id)) ?>">Системное имя</a> <a href="<?= e(url('admin/materials-export.php?id='.$id)) ?>">Экспорт</a><?php endif; ?><?php if(material_permission($user,'delete',$row,(int)$row['type_id'])): ?><a class="danger-link" href="<?= e(url('admin/material-delete.php?id='.$id)) ?>">Удалить</a><?php endif; ?></td></tr>
 <?php endforeach; ?></tbody></table></div>
 <?php if(count($rows)>5000): ?><p class="muted">За одну массовую операцию можно обработать до 5000 материалов. Уточните фильтры или выберите часть строк.</p><?php endif; ?>
 <?php endif; ?>

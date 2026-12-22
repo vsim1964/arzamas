@@ -71,6 +71,38 @@ try{
     $singlePlan=material_json_preview($pdo,$single['input'],$single['sources']);
     material_json_apply($pdo,$single['input'],$singlePlan['hash'],$author,$single['sources']);
     expect((int)$pdo->query('SELECT COUNT(*) FROM cms_material_references')->fetchColumn()===3,'single file links to existing material');
+    // Round-trip actual exported media, including rollback of the new files.
+    $one=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='one'")->fetchColumn();
+    $two=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='two'")->fetchColumn();
+    $png=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jv6kAAAAASUVORK5CYII=',true);
+    $image=image_store_raster(material_exchange_raster($png,'png'));
+    $sidebar=image_store_raster(material_exchange_raster($png,'png'));
+    $pdo->prepare('UPDATE cms_materials SET image_name=? WHERE id=?')->execute([$image,$one]);
+    material_sidebar_save($pdo,$one,$sidebar);
+    rich_save($pdo,$one,'<p>One</p><img src="data:image/png;base64,'.base64_encode($png).'" alt="Illustration">');
+    $none=material_export($pdo,[$one],null,'none');
+    expect($none['count']===1&&!str_contains($none['json'],'data:image'),'single export with images omitted');
+    $linked=material_export($pdo,[$one,$two],null,'links','https://example.org/');
+    expect($linked['count']===2&&str_contains($linked['json'],'slot=main')&&str_contains($linked['json'],'slot=sidebar'),'selected export with image links');
+    expect(material_export($pdo,null,$type,'none')['count']>=3,'type export');
+    expect(material_export($pdo,null,null,'none')['count']===(int)$pdo->query('SELECT COUNT(*) FROM cms_materials')->fetchColumn(),'all material export with missing keys assigned');
+    $zip=material_export($pdo,[$one],null,'zip');
+    try{
+        $archive=material_archive_read($zip['zip'],'2026-12-22');
+        $copy=$archive['input']['one'];$copy['key']='media_copy';$copy['data']['title']='Media copy';
+        $input=['media_copy'=>$copy];$plan=material_json_preview($pdo,$input);
+        $filesBefore=glob(storage_upload_directory(CMS_ROOT).'/*');
+        $pdo->exec("CREATE TRIGGER media_failure BEFORE INSERT ON cms_material_references FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test media rollback'");
+        try{material_json_apply($pdo,$input,$plan['hash'],$author);throw new RuntimeException('Expected failure');}
+        catch(PDOException $e){expect(glob(storage_upload_directory(CMS_ROOT).'/*')===$filesBefore,'failed import removes both images');}
+        $pdo->exec('DROP TRIGGER media_failure');
+        material_json_apply($pdo,$input,$plan['hash'],$author);
+        $copyId=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='media_copy'")->fetchColumn();
+        $mainName=material_find($copyId)['image_name'];$sideName=material_sidebar_image($copyId);
+        expect($mainName!==$image&&$sideName!==$sidebar&&file_get_contents(image_path($mainName))===$png&&file_get_contents(image_path($sideName))===$png,'round-trip ZIP with fresh protected image names');
+        expect(str_contains(rich_load($copyId),'data:image/png;base64,'),'round-trip inline image');
+        foreach([$mainName,$sideName,$image,$sidebar] as $name){remove_image($name);}
+    }finally{@unlink($zip['zip']);}
     $stale=batch(row('four','Four'),row('five','Five'));
     $stalePlan=material_json_preview($pdo,$stale['input'],$stale['sources']);
     $pdo->exec("UPDATE cms_material_keys SET machine_name='renamed' WHERE machine_name='three'");
