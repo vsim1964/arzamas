@@ -103,7 +103,14 @@ page_start($id ? 'Редактирование материала' : 'Новый
 <p><a href="<?= e(url('admin/materials.php')) ?>">Материалы</a> / <?= $id ? 'Редактирование' : 'Создание' ?></p>
 <section class="panel">
 <h1><?= $id ? 'Редактирование материала' : 'Новый материал' ?></h1><?php if($id&&is_superadmin($user)): ?><p><a href="<?= e(url(page_presentation_url('material','page',$id))) ?>">Индивидуальная компоновка</a></p><?php endif; ?><p class="muted">Тип: <?= e($type['label']) ?><?php if(!$id): ?> · <a href="<?= e(url('admin/material-create.php')) ?>">Выбрать другой</a><?php elseif(is_superadmin($user)): ?> · <a class="button secondary" href="<?= e(url('admin/material-type-change.php?id='.$id.($returnToPage?'&return=material':''))) ?>">Изменить тип материала</a><?php endif; ?></p>
-<?php if(($_GET['type_changed']??'')==='1'): ?><p class="notice">Тип материала изменён. Прежние значения сохранены в архиве.</p><?php endif; ?>
+<?php if(($_GET['type_changed']??'')==='1'): ?>
+<p class="notice">Тип материала изменён. Прежние значения сохранены в архиве.</p>
+<?php $conversionReport=$_SESSION['type_conversion_report']??null;
+if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===$id):
+    unset($_SESSION['type_conversion_report']);$report=$conversionReport['report']; ?>
+<p>Входящих связей сохранено: <?= count($report['kept']) ?>. Удалено: <?= count($report['removed']) ?>.</p>
+<?php render_type_conversion_incoming(array_merge($report['kept'],$report['removed']),true); endif; ?>
+<?php endif; ?>
 <?php foreach ($errors as $error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endforeach; ?>
 <form method="post" enctype="multipart/form-data">
 <?= csrf_field() ?>

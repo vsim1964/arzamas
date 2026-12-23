@@ -112,7 +112,7 @@ function valid_field_value(array $field, string $value): bool
     };
 }
 
-function submitted_fields(array $fields, mixed $raw, int $sourceId=0): array
+function submitted_fields(array $fields, mixed $raw, int $sourceId=0,array $futureTypes=[]): array
 {
     $raw = is_array($raw) ? $raw : [];
     $values = [];
@@ -121,7 +121,7 @@ function submitted_fields(array $fields, mixed $raw, int $sourceId=0): array
         $id = (int) $field['id'];
         if($field['field_type']==='entity_reference'){
             $values[$id]=[];
-            try{$values[$id]=validate_reference_field($field,$raw[$id]??[],$sourceId);}
+            try{$values[$id]=validate_reference_field($field,$raw[$id]??[],$sourceId,$futureTypes);}
             catch(InvalidArgumentException $error){$errors[]=$field['label'].': '.$error->getMessage();}
             continue;
         }

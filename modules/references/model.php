@@ -32,16 +32,17 @@ function reference_ids(mixed $raw,bool $multiple,bool $required,int $sourceId=0)
     return array_values($ids);
 }
 
-function validate_reference_field(array $field,mixed $raw,int $sourceId=0): array
+function validate_reference_field(array $field,mixed $raw,int $sourceId=0,array $futureTypes=[]): array
 {
     $settings=reference_settings((int)$field['id']);
     if(!$settings){throw new InvalidArgumentException('Настройки поля связи отсутствуют.');}
     $ids=reference_ids($raw,(bool)$settings['multiple_flag'],(bool)$field['required_flag'],$sourceId);
     if(!$ids){return [];}
     $marks=implode(',',array_fill(0,count($ids),'?'));
-    $stmt=database()->prepare('SELECT m.id,m.status,m.author_id FROM cms_material_type_map mm JOIN cms_materials m ON m.id=mm.material_id WHERE mm.type_id=? AND mm.material_id IN ('.$marks.')');
-    $stmt->execute(array_merge([(int)$settings['target_type_id']],$ids));
+    $stmt=database()->prepare('SELECT m.id,m.status,m.author_id,mm.type_id FROM cms_material_type_map mm JOIN cms_materials m ON m.id=mm.material_id WHERE mm.material_id IN ('.$marks.')');
+    $stmt->execute($ids);
     $found=$stmt->fetchAll();
+    $found=array_values(array_filter($found,fn($row)=>(int)($futureTypes[(int)$row['id']]??$row['type_id'])===(int)$settings['target_type_id']));
     if(count($found)!==count($ids)){throw new InvalidArgumentException('Связанный материал удалён или имеет другой тип.');}
     $existing=$sourceId?(material_reference_values($sourceId)[(int)$field['id']]??[]):[];
     $actor=current_user();
