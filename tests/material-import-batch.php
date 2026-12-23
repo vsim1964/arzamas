@@ -109,6 +109,8 @@ try{
     $changed=snapshot($pdo);
     try{material_json_apply($pdo,$stale['input'],$stalePlan['hash'],$author,$stale['sources']);throw new RuntimeException('Expected stale preview rejection');}
     catch(InvalidArgumentException $e){expect(snapshot($pdo)===$changed&&str_contains($e->getMessage(),'изменились'),'stale preview rejected without writes');}
+    require __DIR__.'/type-conversion.php';
+    test_type_conversion($pdo,$author);
 }finally{
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }

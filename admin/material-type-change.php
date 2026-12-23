@@ -29,7 +29,8 @@ try{
             elseif(!hash_equals($plan['token'],post_string('plan_token'))){$errors[]='Данные изменились после предварительного просмотра. Проверьте обновлённые значения.';}
             else{
                 try{
-                    change_material_type($id,$sourceId,$targetId,post_string('plan_token'),$_POST['custom']??[],$_POST['terms']??[]);
+                    $report=change_material_type($id,$sourceId,$targetId,post_string('plan_token'),$_POST['custom']??[],$_POST['terms']??[],post_string('confirm_remove')==='1');
+                    start_session();$_SESSION['type_conversion_report']=['id'=>$id,'report'=>$report];
                     redirect($editPath.'&type_changed=1');
                 }catch(InvalidArgumentException $error){
                     $errors[]=$error->getMessage();
@@ -62,7 +63,8 @@ page_start('Изменение типа материала',true);
 <?php if($target&&$plan): ?>
 <h2 class="field-heading">Поля нового типа: <?= e($target['label']) ?></h2>
 <p>Совместимые значения уже подставлены. Заполните недостающие поля и проверьте классификацию. Значения прежнего типа будут сохранены в архиве.</p>
-<?php if($plan['blocked']): ?><p class="notice error">Преобразование пока недоступно: <?= (int)$plan['blocked'] ?> входящих типизированных связей требуют прежнего типа. Сначала измените эти связи.</p><?php endif; ?>
+<h3>Входящие типизированные связи</h3>
+<?php render_type_conversion_incoming($plan['incoming']); ?>
 <details><summary>Значения текущего типа (для ручного переноса)</summary><?php render_type_conversion_snapshot($plan['snapshot']); ?></details>
 <form method="post" action="<?= e(url('admin/material-type-change.php?id='.$id.'&type='.$targetId.$return)) ?>">
 <?= csrf_field() ?>
@@ -71,8 +73,9 @@ page_start('Изменение типа материала',true);
 <?php if(!$plan['definitions']): ?><p>У нового типа нет дополнительных полей.</p><?php endif; ?>
 <?php foreach($plan['definitions'] as $field){render_custom_field($field,$values[(int)$field['id']]??'',$id);} ?>
 <?php render_taxonomy_fields($plan['groups'],$terms); ?>
+<?php render_type_conversion_confirm($plan['incoming']); ?>
 <input type="hidden" name="form_complete" value="1">
-<div class="form-actions"><button type="submit" <?= $plan['blocked']?'disabled':'' ?>>Изменить тип и сохранить</button><a href="<?= e(url($editPath)) ?>">Отмена</a></div>
+<div class="form-actions"><button type="submit">Изменить тип и сохранить</button><a href="<?= e(url($editPath)) ?>">Отмена</a></div>
 </form>
 <?php endif; ?>
 <h2 class="field-heading">Архив значений прежних типов</h2>

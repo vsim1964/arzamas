@@ -25,7 +25,7 @@ document.querySelectorAll('[data-selected-export]').forEach(form=>{
         const ids=rows.filter(row=>row.checked).map(row=>row.value);
         form.elements.ids.value=JSON.stringify(ids);
         form.querySelector('[data-export-count]').textContent='Выбрано: '+ids.length;
-        form.querySelector('button[type=submit]').disabled=!ids.length||ids.length>5000;
+        form.querySelector('button[type=submit]').disabled=!ids.length||ids.length>Number(form.dataset.selectionLimit||5000);
     }
     rows.forEach(row=>row.addEventListener('change',refresh));
     document.querySelectorAll('[data-bulk-all]').forEach(row=>row.addEventListener('change',refresh));
