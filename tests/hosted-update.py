@@ -25,7 +25,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = os.environ.get("ARZ_TEST_BASE", "7d9aef6d1cf30fa4b7c1795270f025536a641301")
+BASE = os.environ.get("ARZ_TEST_BASE", "bc1b765a2dd0b0db739437b34eb1a27ead8a521d")
 PASSWORD = "Test-only-password-2026"
 
 
@@ -56,7 +56,9 @@ def run():
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         sessions = tmp / "sessions"
         sessions.mkdir()
-        check("3.3.8" in (site / "core/bootstrap.php").read_text(), "source 3.3.8 without manual changes")
+        source_version = re.search(r"const CMS_VERSION = '([^']+)';", (site / "core/bootstrap.php").read_text())[1]
+        target_version = re.search(r"const CMS_VERSION = '([^']+)';", (ROOT / "core/bootstrap.php").read_text())[1]
+        check(source_version != target_version, "source " + source_version + " without manual changes")
         # All test data and secrets are isolated from the source repository.
         db = """
         ['host'=>'127.0.0.1','port'=>(int)getenv('ARZ_TEST_DB_PORT'),
@@ -144,11 +146,11 @@ def run():
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_SH)
                         check(upload()[0] == 409, "active request blocks installation")
-                    check("3.3.8" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
+                    check("const CMS_VERSION = '" + source_version + "';" in (site / "core/bootstrap.php").read_text(), "all refusals preserve core")
                     status, _, location = upload()
                     check(status == 303 and location.endswith("/admin/core-update.php"), "ZIP installed via remote admin POST")
                     status, page, _ = request("/admin/core-update.php")
-                    check(status == 200 and "Ядро успешно обновлено до версии 3.3.9" in page, "3.3.9 success after redirect")
+                    check(status == 200 and ("Ядро успешно обновлено до версии " + target_version) in page, target_version + " success after redirect")
                     check((site / "site/config/local.php").read_bytes() == config, "configuration untouched")
                     check((site / "site/uploads/fixture.png").read_bytes() == b"fixture", "uploads untouched")
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")
@@ -157,9 +159,9 @@ def run():
                         check(request("/index.php")[0] == 503, "public requests blocked during exclusive update")
                     check(request("/")[0] == 200, "public page available after update")
                     check(request("/index.php")[0] == 301, "legacy home URL redirects")
-                    check(list((site/"site/config").glob("cms-backup-before-3.3.8-*.json")), "automatic pre-update backup")
+                    check(list((site/"site/config").glob("cms-backup-before-" + source_version + "-*.json")), "automatic pre-update backup")
                     status, import_page, _ = request("/admin/materials-import.php")
-                    check(status == 200 and 'name="materials_json[]" accept=".json,application/json" multiple' in import_page, "batch importer available on updated site")
+                    check(status == 200 and 'name="materials_json[]" accept=".json,.zip,application/json,application/zip" multiple' in import_page, "batch importer available on updated site")
                     import_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', import_page)[1]
                     def material_upload(count=2, broken=False):
                         boundary = "arz-" + secrets.token_hex(12)
