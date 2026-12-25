@@ -19,16 +19,20 @@ try {
     check_install(install_access_mode($remote+['HTTP_X_FORWARDED_PROTO'=>'https'])==='denied', 'forged HTTPS header ignored');
     check_install(install_access_mode($local+['HTTP_X_FORWARDED_FOR'=>'203.0.113.9'])==='denied', 'proxied loopback rejected');
     check_install(install_access_mode(array_replace($local,['HTTP_HOST'=>'example.org']))==='denied', 'public host loopback rejected');
-    check_install(install_access_mode($remote+['HTTPS'=>'on'])==='key' && install_read_key()===null, 'HTTPS key missing');
+    check_install(install_access_mode($remote+['HTTPS'=>'on'])==='hosted' && install_read_key()===null, 'HTTPS without key opens ordinary installer');
+    file_put_contents(install_key_path(), '');
+    check_install(install_access_mode($remote+['HTTPS'=>'on'])==='key' && install_read_key()===null, 'invalid provisioned key fails closed');
     $key=bin2hex(random_bytes(32));
     file_put_contents(install_key_path(), $key."\n");
     check_install(install_access_mode($local)==='denied', 'local does not bypass provisioned key');
+    check_install(install_access_mode($remote+['HTTPS'=>'on'])==='key', 'HTTPS with provisioned key requires it');
     check_install(install_key_matches($key) && !install_key_matches(str_repeat('0',64)), 'correct and incorrect key');
     unlink($root.'/site/config/.htaccess');
     check_install(!install_key_matches($key), 'unprotected key rejected');
     file_put_contents($root.'/site/config/.htaccess',"Require all denied\n");
     unlink(install_key_path());
     check_install(!install_key_matches($key), 'consumed key no longer accepted');
+    check_install(install_access_mode($remote+['HTTPS'=>'on'])==='hosted', 'no key permits ordinary HTTPS form');
     file_put_contents($root.'/site/config/local.php','<?php return [];');
     check_install(storage_config_path($root)===$root.'/site/config/local.php', 'new config recognized');
 } finally {

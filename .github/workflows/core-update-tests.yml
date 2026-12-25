@@ -95,12 +95,18 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y php-cli php-mysql php-xml php-mbstring php-zip php-gd
       - run: python3 tests/hosted-update.py
         env:
-          ARZ_TEST_BASE: 11be11c0013d2e2d31376611cf09389f3047af69
+          ARZ_TEST_BASE: d26a638ae2a2e8edfc86a97a301570af88cbdff6
           ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
           ARZ_TEST_DB_USER: root
           ARZ_TEST_DB_PASSWORD: test-only-password
       - run: python3 tests/hosting-install.py
         env:
+          ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          ARZ_TEST_DB_USER: root
+          ARZ_TEST_DB_PASSWORD: test-only-password
+      - run: python3 tests/hosting-install.py
+        env:
+          ARZ_TEST_INSTALL_KEY: "1"
           ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
           ARZ_TEST_DB_USER: root
           ARZ_TEST_DB_PASSWORD: test-only-password

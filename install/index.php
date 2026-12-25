@@ -15,7 +15,7 @@ if ($mode === 'denied') {
 }
 if ($mode === 'key' && install_read_key() === null) {
     http_response_code(403);
-    exit('Установка закрыта. Создайте через файловый менеджер site/config/install.key с секретным ключом из 64 шестнадцатеричных символов. См. инструкцию установки.');
+    exit('Включена дополнительная защита установки, но файл site/config/install.key некорректен. Исправьте его или удалите через файловый менеджер для обычной установки.');
 }
 start_session();
 $requirements = [
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!ctype_digit($values['port'])) {
                 throw new InvalidArgumentException('Укажите корректный номер порта.');
             }
-            if ($mode === 'key' && (strcasecmp($values['user'], 'root') === 0 || post_string('db_password') === '')) {
+            if ($mode !== 'local' && (strcasecmp($values['user'], 'root') === 0 || post_string('db_password') === '')) {
                 throw new InvalidArgumentException('Для хостинга нужен отдельный пользователь базы с паролем.');
             }
             install_cms([
@@ -78,6 +78,9 @@ page_start('Установка');
     <div class="eyebrow">Первоначальная настройка</div>
     <h1>Установка <?= e(CMS_NAME . ' ' . CMS_DISPLAY_VERSION) ?></h1>
     <p>Создайте независимый сайт и учётную запись администратора.</p>
+    <?php if ($mode === 'hosted'): ?>
+    <p class="muted">Завершите установку сразу после загрузки файлов. До завершения установщик доступен посетителям сайта.</p>
+    <?php endif; ?>
     <ul>
         <?php foreach ($requirements as $name => $ok): ?>
             <li><?= e($name) ?> — <?= $ok ? 'готово' : 'не выполнено' ?></li>

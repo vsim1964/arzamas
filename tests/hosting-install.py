@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 env = os.environ.copy()
 if not env.get('ARZ_TEST_DB_PORT') or not env.get('ARZ_TEST_DB_USER'):
     raise SystemExit('Set disposable ARZ_TEST_DB_PORT, ARZ_TEST_DB_USER and ARZ_TEST_DB_PASSWORD')
+use_key = env.get('ARZ_TEST_INSTALL_KEY') == '1'
 suffix = secrets.token_hex(6)
 env.update(TEST_NAME='arz_install_'+suffix, TEST_USER='arz_'+suffix, TEST_PASS=secrets.token_hex(24))
 def sql(code):
@@ -73,18 +74,27 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                     except OSError: time.sleep(.1)
                 else: raise AssertionError('PHP did not start')
                 check(status==303 and location=='/install/','clean homepage opens installer')
-                check(request('/install/')[0]==403,'no key blocks remote installation')
-                keypath.write_text(key+'\n')
                 status,body,_=request('/install/')
-                check(status==200 and 'name="install_key"' in body and key not in body,'key form available without disclosing secret')
+                check(status==200 and 'name="install_key"' not in body,'ordinary HTTPS installer opens without key')
+                if use_key:
+                    keypath.write_text('')
+                    check(request('/install/')[0]==403,'malformed optional key blocks installation')
+                    keypath.write_text(key+'\n')
+                    status,body,_=request('/install/')
+                    check(status==200 and 'name="install_key"' in body and key not in body,'key form available without disclosing secret')
                 csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',body)[1]
-                form=dict(csrf=csrf,install_key=key,host='127.0.0.1',port=env['ARZ_TEST_DB_PORT'],name=env['TEST_NAME'],user=env['TEST_USER'],db_password=env['TEST_PASS'],site='Install test',admin='testadmin',admin_password='Test-only-password-2026',confirm_password='Test-only-password-2026')
+                form=dict(csrf=csrf,host='127.0.0.1',port=env['ARZ_TEST_DB_PORT'],name=env['TEST_NAME'],user=env['TEST_USER'],db_password=env['TEST_PASS'],site='Install test',admin='testadmin',admin_password='Test-only-password-2026',confirm_password='Test-only-password-2026')
                 check(request('/install/',dict(form,csrf='invalid'))[0]==403,'CSRF rejected')
-                check(request('/install/',dict(form,install_key='0'*64))[0]==403 and not config.exists(),'wrong key rejected')
+                if use_key:
+                    check(request('/install/',form)[0]==403 and not config.exists(),'missing key rejected')
+                    check(request('/install/',dict(form,install_key='0'*64))[0]==403 and not config.exists(),'wrong key rejected')
+                    form['install_key']=key
+                check(request('/install/',dict(form,user='root'))[0]==200 and not config.exists(),'hosting rejects root database user')
+                check(request('/install/',dict(form,db_password=''))[0]==200 and not config.exists(),'hosting rejects blank database password')
                 status,body,_=request('/install/',dict(form,db_password='incorrect'))
-                check(status==200 and not config.exists() and keypath.exists(),'failed connection preserves key and config absent')
+                check(status==200 and not config.exists() and keypath.exists()==use_key,'failed connection preserves key state and config absent')
                 status,body,location=request('/install/',form)
-                check(status==303 and location=='/admin/login.php' and config.is_file() and not keypath.exists(),'remote install and consume key')
+                check(status==303 and location=='/admin/login.php' and config.is_file() and not keypath.exists(),'remote install and consume key if configured')
                 check(request('/')[0]==200,'installed homepage')
                 digest=hashlib.sha256(config.read_bytes()).hexdigest()
                 check(request('/install/',form)[0]==303 and hashlib.sha256(config.read_bytes()).hexdigest()==digest,'repeat installation blocked')

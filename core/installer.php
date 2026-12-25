@@ -81,11 +81,10 @@ function install_cms(array $db, string $site, string $username, string $password
         }
 
         // Recheck the secret while holding the installation lock.
-        if ($installKey !== null) {
-            require_once CMS_ROOT . '/core/install-access.php';
-            if (!install_key_matches($installKey)) {
-                throw new RuntimeException('Установочный ключ недействителен.');
-            }
+        require_once CMS_ROOT . '/core/install-access.php';
+        if (($installKey !== null || install_key_provisioned())
+            && ($installKey === null || !install_key_matches($installKey))) {
+            throw new RuntimeException('Установочный ключ недействителен. Обновите страницу установки.');
         }
 
         try {

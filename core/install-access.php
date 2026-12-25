@@ -23,6 +23,11 @@ function install_key_path(): string
     return CMS_ROOT . '/site/config/install.key';
 }
 
+function install_key_provisioned(): bool
+{
+    return file_exists(install_key_path()) || is_link(install_key_path());
+}
+
 function install_read_key(): ?string
 {
     $path = install_key_path();
@@ -41,14 +46,15 @@ function install_key_matches(string $provided): bool
     return $key !== null && strlen($provided) === 64 && hash_equals($key, $provided);
 }
 
-// Public installation requires TLS and a secret provisioned through the
-// hosting file manager. A local installation with a key also requires it.
+// Public installation requires TLS. A provisioned key is optional, but
+// if present it is mandatory and invalid key files fail closed.
 function install_access_mode(array $server): string
 {
-    if (install_is_local($server) && !file_exists(install_key_path()) && !is_link(install_key_path())
+    if (install_is_local($server) && !install_key_provisioned()
         && !isset($server['HTTP_FORWARDED']) && !isset($server['HTTP_X_FORWARDED_FOR'])
         && !isset($server['HTTP_X_FORWARDED_HOST']) && !isset($server['HTTP_X_FORWARDED_PROTO'])) {
         return 'local';
     }
-    return install_is_https($server) ? 'key' : 'denied';
+    if (!install_is_https($server)) { return 'denied'; }
+    return install_key_provisioned() ? 'key' : 'hosted';
 }
