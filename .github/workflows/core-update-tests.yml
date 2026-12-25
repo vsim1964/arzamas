@@ -1,5 +1,7 @@
 name: Core ZIP update checks
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
     paths:
