@@ -47,7 +47,7 @@ function seed_starter_site(PDO $pdo): void
     foreach(['material_author','material_updated','material_status'] as $kind){$get($kind);}
 }
 
-function install_cms(array $db, string $site, string $username, string $password): void
+function install_cms(array $db, string $site, string $username, string $password, ?string $installKey = null, bool $allowCreateDatabase = true): void
 {
     if (strlen($site) < 1 || strlen($site) > 255) {
         throw new InvalidArgumentException('Введите название сайта (до 255 байт).');
@@ -80,10 +80,18 @@ function install_cms(array $db, string $site, string $username, string $password
             throw new RuntimeException('CMS уже установлена.');
         }
 
+        // Recheck the secret while holding the installation lock.
+        if ($installKey !== null) {
+            require_once CMS_ROOT . '/core/install-access.php';
+            if (!install_key_matches($installKey)) {
+                throw new RuntimeException('Установочный ключ недействителен.');
+            }
+        }
+
         try {
             $pdo = connect_database($db);
         } catch (PDOException $error) {
-            if ((int) ($error->errorInfo[1] ?? 0) !== 1049) {
+            if (!$allowCreateDatabase || (int) ($error->errorInfo[1] ?? 0) !== 1049) {
                 throw $error;
             }
             $server = connect_database($db, false);
@@ -166,6 +174,9 @@ function install_cms(array $db, string $site, string $username, string $password
             throw new RuntimeException('Не удалось сохранить локальную конфигурацию.');
         }
         $temporary = null;
+        if ($installKey !== null && !@unlink(install_key_path())) {
+            error_log('CMS install: remove unused install.key via file manager');
+        }
     } catch (Throwable $error) {
         if ($pdo) {
             if ($pdo->inTransaction()) {

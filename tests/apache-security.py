@@ -15,7 +15,7 @@ MODULES = Path(os.environ.get("ARZ_APACHE_MODULES", "/usr/lib/apache2/modules"))
 if not APACHE:
     raise SystemExit("Set ARZ_APACHE to apache2 executable")
 protected = [
-    "site/config/local.php", "site/config/.core-update-pending", "site/config/.core-update-test/old-1",
+    "site/config/install.key", "site/config/local.php", "site/config/.core-update-pending", "site/config/.core-update-test/old-1",
     "site/backups/security-probe.txt", "site/logs/security-probe.txt",
     "site/uploads/probe.php", "site/uploads/probe.jpg.php", "site/uploads/probe.png",
     "uploads/probe.phtml", "core/probe.php", "database/probe.sql", "tools/probe.php",

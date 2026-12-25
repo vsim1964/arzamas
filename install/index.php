@@ -5,27 +5,38 @@ require CMS_ROOT . '/core/installer.php';
 if (installed()) {
     redirect('');
 }
-// Version 0.1 is intended for local XAMPP installation only.
-if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1', '::ffff:127.0.0.1'], true)) {
+require CMS_ROOT . '/core/install-access.php';
+header('Cache-Control: no-store');
+header('X-Robots-Tag: noindex, nofollow');
+$mode = install_access_mode($_SERVER);
+if ($mode === 'denied') {
     http_response_code(403);
-    exit('В этой версии установка разрешена только с локального компьютера.');
+    exit('Удалённая установка разрешена только по HTTPS. Откройте защищённый адрес сайта.');
+}
+if ($mode === 'key' && install_read_key() === null) {
+    http_response_code(403);
+    exit('Установка закрыта. Создайте через файловый менеджер site/config/install.key с секретным ключом из 64 шестнадцатеричных символов. См. инструкцию установки.');
 }
 start_session();
 $requirements = [
     'PHP 8.2 или новее' => PHP_VERSION_ID >= 80200,
     'Расширение pdo_mysql' => extension_loaded('pdo_mysql'),
+    'Расширение mbstring' => extension_loaded('mbstring'),
     'Защищённая папка site/config доступна для записи' => storage_protected_directory(CMS_ROOT.'/site/config')&&is_writable(CMS_ROOT.'/site/config'),
     'Защищённая папка site/uploads доступна для записи' => storage_protected_directory(storage_upload_directory(CMS_ROOT))&&is_writable(storage_upload_directory(CMS_ROOT)),
 ];
 $ready = !in_array(false, $requirements, true);
-$values = ['host' => '127.0.0.1', 'port' => '3306', 'name' => 'cms', 'user' => 'root', 'site' => 'Мой сайт', 'admin' => 'admin'];
+$values = ['host' => $mode === 'local' ? '127.0.0.1' : 'localhost', 'port' => '3306', 'name' => $mode === 'local' ? 'cms' : '', 'user' => $mode === 'local' ? 'root' : '', 'site' => 'Мой сайт', 'admin' => 'admin'];
 $errorMessage = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
     foreach ($values as $key => $value) {
         $values[$key] = trim(post_string($key, $value));
     }
-    if (!$ready) {
+    if ($mode === 'key' && !install_key_matches(post_string('install_key'))) {
+        http_response_code(403);
+        $errorMessage = 'Неверный установочный ключ.';
+    } elseif (!$ready) {
         $errorMessage = 'Сначала выполните требования установки.';
     } else {
         try {
@@ -36,17 +47,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!ctype_digit($values['port'])) {
                 throw new InvalidArgumentException('Укажите корректный номер порта.');
             }
+            if ($mode === 'key' && (strcasecmp($values['user'], 'root') === 0 || post_string('db_password') === '')) {
+                throw new InvalidArgumentException('Для хостинга нужен отдельный пользователь базы с паролем.');
+            }
             install_cms([
                 'host' => $values['host'], 'port' => (int) $values['port'], 'name' => $values['name'],
                 'user' => $values['user'], 'password' => post_string('db_password'),
-            ], $values['site'], $values['admin'], $password);
+            ], $values['site'], $values['admin'], $password, $mode === 'key' ? post_string('install_key') : null, $mode === 'local');
             unset($_SESSION['csrf']);
             redirect('admin/login.php');
         } catch (PDOException $error) {
             $code = (int) ($error->errorInfo[1] ?? 0);
             $errorMessage = match ($code) {
                 1044, 1045, 1142 => 'Доступ к базе данных запрещён. Проверьте имя пользователя, пароль и права.',
-                2002, 2003 => 'Нет соединения с MySQL/MariaDB. Запустите MySQL в XAMPP и проверьте адрес и порт.',
+                2002, 2003 => 'Нет соединения с MySQL/MariaDB. Проверьте адрес, порт и доступность сервера базы данных.',
+                1049 => 'База данных не существует. Создайте её в панели хостинга.',
                 default => 'Не удалось установить CMS. Код ошибки базы данных: ' . $code . '.',
             };
         } catch (InvalidArgumentException | RuntimeException $error) {
@@ -72,16 +87,20 @@ page_start('Установка');
     <?php if ($ready): ?>
     <form method="post">
         <?= csrf_field() ?>
+        <?php if ($mode === 'key'): ?>
+        <label for="install_key">Одноразовый установочный ключ</label>
+        <input id="install_key" name="install_key" type="password" required minlength="64" maxlength="64" autocomplete="off">
+        <?php endif; ?>
         <h2>База данных</h2>
         <div class="fields">
             <div><label for="host">Сервер</label><input id="host" name="host" required value="<?= e($values['host']) ?>"></div>
             <div><label for="port">Порт</label><input id="port" name="port" type="number" min="1" max="65535" required value="<?= e($values['port']) ?>"></div>
         </div>
         <label for="name">Имя базы данных</label><input id="name" name="name" required maxlength="64" value="<?= e($values['name']) ?>">
-        <small>Если базы ещё нет, установщик попробует её создать.</small>
+        <small><?= $mode === 'local' ? 'Если базы ещё нет, установщик попробует её создать.' : 'Сначала создайте отдельную пустую базу в панели хостинга.' ?></small>
         <label for="user">Пользователь MySQL</label><input id="user" name="user" required value="<?= e($values['user']) ?>">
         <label for="db_password">Пароль MySQL</label><input id="db_password" name="db_password" type="password" autocomplete="off">
-        <p class="muted"><small>При стандартной локальной установке XAMPP пользователь root обычно не имеет пароля. Для публичного сайта такая конфигурация недопустима.</small></p>
+        <?php if ($mode === 'local'): ?><p class="muted"><small>При стандартной локальной установке XAMPP пользователь root обычно не имеет пароля. Для публичного сайта такая конфигурация недопустима.</small></p><?php endif; ?>
         <h2>Сайт и администратор</h2>
         <label for="site">Название сайта</label><input id="site" name="site" required value="<?= e($values['site']) ?>">
         <label for="admin">Имя администратора</label><input id="admin" name="admin" required autocomplete="username" value="<?= e($values['admin']) ?>">
