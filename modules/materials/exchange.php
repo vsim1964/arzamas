@@ -244,6 +244,8 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false,array $source
         foreach($r['taxonomy'] as $name=>$paths){
             foreach($paths as $path){$id=material_json_term_path($groupNames[$name]['terms'],$path);$termIds[$id]=$id;}
         }
+        $imageBytes=0;foreach($defs as $definition){if($definition['field_type']==='image'){$imageBytes+=strlen($values[(int)$definition['id']]??'');}}
+        if($imageBytes>4200000){throw new InvalidArgumentException('Общий объём дополнительных изображений превышает 3 МБ.');}
         $new++;$termsCount+=count($termIds);$fieldCount+=count($values)+count($refs);
         $plan[$key]=['existing'=>null,'type_id'=>$typeId,'values'=>$values,'refs'=>$refs,'terms'=>array_values($termIds),
             'definitions'=>$defs,'groups'=>$groups];
@@ -353,7 +355,7 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
         }
         $out=[];$mediaBytes=0;
         foreach($rows as $r){
-            $id=(int)$r['id'];$key=$ensure($id);$values=field_values($id);$fields=[];
+            $id=(int)$r['id'];$key=$ensure($id);$values=field_values($id);$fields=[];$fieldImageLinks=[];
             foreach(content_fields((int)$r['type_id']) as $f){
                 $fid=(int)$f['id'];if(!array_key_exists($fid,$values)){continue;}
                 if($f['field_type']==='entity_reference'){
@@ -362,6 +364,10 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
                 }elseif($f['field_type']==='term_reference'){
                     $v=field_term_vocabulary($f);if(!$v){throw new InvalidArgumentException('Словарь не найден.');}
                     $fields[$f['machine_name']]=material_json_term_names(vocabulary_terms((int)$v['id']),(int)$values[$fid]);
+                }elseif($f['field_type']==='image'){
+                    if($mode==='zip'){$fields[$f['machine_name']]=$values[$fid];}
+                    elseif($f['required_flag']){throw new InvalidArgumentException('Обязательное поле изображения «'.$f['label'].'»: выберите полный ZIP для переноса материала.');}
+                    elseif($mode==='links'&&$f['public_flag']&&$r['status']==='published'){$fieldImageLinks[]='<p><a href="'.e($base.'image.php?id='.$id.'&slot=field&field='.$fid).'">'.e($f['label']).'</a></p>';}
                 }else{$fields[$f['machine_name']]=$values[$fid];}
             }
             $taxonomy=[];$selected=array_fill_keys(material_term_ids($id),true);
@@ -371,6 +377,7 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
             if($selected){throw new InvalidArgumentException('Не удалось экспортировать часть терминов: '.$r['title']);}
             $html=rich_load($id);
             if($html!==null){$html=material_exchange_html($html,$mode,$base,$id);}
+            if($fieldImageLinks){$html=($html??plain_to_rich($r['body'])).implode('',$fieldImageLinks);}
             if($mode!=='none'){
                 foreach(['main'=>$r['image_name'],'sidebar'=>material_sidebar_image($id)] as $slot=>$name){
                     if(!$name){continue;}

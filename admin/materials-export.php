@@ -40,6 +40,7 @@ page_start('Экспорт материалов',true);
 <p><a href="<?= e(url('admin/materials.php')) ?>">Материалы</a></p>
 <section class="panel"><h1>Экспорт материалов</h1>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
+<p class="muted">Дополнительные поля-изображения переносятся целиком в полном ZIP. В JSON без изображений они пропускаются; в JSON со ссылками для публичных необязательных полей добавляются ссылки. Для обязательного изображения нужен полный ZIP.</p>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= e($id) ?>"><input type="hidden" name="ids" value="<?= e($selected) ?>">
 <label for="scope">Какие материалы экспортировать</label>
 <select id="scope" name="scope">

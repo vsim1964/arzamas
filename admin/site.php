@@ -56,7 +56,7 @@ page_start('Настройки сайта',true);
 <div class="admin-header"><h1>Настройки сайта</h1><div class="actions"><a href="<?= e(url('admin/seo.php')) ?>">SEO</a> <a href="<?= e(url('admin/pages.php')) ?>">Страницы</a> <a class="button" href="<?= e(url('admin/menus.php')) ?>">Меню</a></div></div>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Настройки сохранены.</p><?php endif; ?><?php if($error): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <section class="panel"><h2>Главная страница</h2><form method="post" data-target-form><?= csrf_field() ?><input type="hidden" name="action" value="home">
-<label>Источник<select name="kind" data-target-kind><?php foreach(['default'=>'Каталог по профилю сайта','material'=>'Материал','view'=>'Представление'] as $k=>$label): ?><option value="<?= e($k) ?>" <?= ($settings['home_kind']??'default')===$k?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
+<label>Источник<select name="kind" data-target-kind><?php foreach(['default'=>'Каталог по профилю сайта','material'=>'Материал','view'=>'Массив данных'] as $k=>$label): ?><option value="<?= e($k) ?>" <?= ($settings['home_kind']??'default')===$k?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
 <?php render_target_select($options,(int)($settings['home_id']??0),$settings['home_kind']??'default'); ?><button>Сохранить главную страницу</button></form><small>Если выбранный источник удалён или отключён, отображается главная страница по профилю сайта.</small></section>
 <?php $imageOptions=image_optimization_settings($settings); ?>
 <section class="panel" id="image-optimization"><h2>Оптимизация изображений</h2>

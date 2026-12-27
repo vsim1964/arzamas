@@ -246,6 +246,35 @@ try{
     bulk_field_apply($ids,$boolField,'empty',$boolPlan['value'],$boolPlan['token'],$author);
     expect(field_values($newId)[$boolField]==='0','bulk treats zero as a nonempty boolean value');
 
+
+    // Custom raster field (3.4.4): portable storage, public visibility, ZIP and arrays.
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'cover_344','Cover','image','[]','')")->execute([$positionType]);
+    $coverId=(int)$pdo->lastInsertId();
+    $cover=json_encode(['src'=>'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+1sAAAAASUVORK5CYII=','alt'=>'Book cover'],JSON_THROW_ON_ERROR);
+    $pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)')->execute([$positionId,$coverId,$cover]);
+    expect(field_values($positionId)[$coverId]===$cover,'portable image field value');
+    $none=material_export($pdo,[$positionId],null,'none');
+    expect(!str_contains($none['json'],'cover_344'),'no-images export drops optional custom image');
+    $full=material_export($pdo,[$positionId],null,'zip');
+    expect(str_contains($full['json'],'cover_344')&&str_contains($full['json'],'data:image/png;base64,'),'ZIP includes custom image');
+    try{
+        $archive=material_archive_read($full['zip'],'2026-12-27');
+        $copy=reset($archive['input']);$copy['key']='cover_copy_344';$copy['data']['title']='Cover copy 344';
+        $input=['cover_copy_344'=>$copy];$plan=material_json_preview($pdo,$input);
+        material_json_apply($pdo,$input,$plan['hash'],$author);
+        $coverCopy=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='cover_copy_344'")->fetchColumn();
+        expect(field_values($coverCopy)[$coverId]===$cover,'round-trip custom image through full ZIP');
+    }finally{@unlink($full['zip']);}
+    $fields=public_field_values($positionId);expect(in_array($coverId,array_map('intval',array_column($fields,'id')),true),'public image available to blocks');
+    $pdo->prepare('UPDATE cms_content_fields SET public_flag=0 WHERE id=?')->execute([$coverId]);
+    expect(!in_array($coverId,array_map('intval',array_column(public_field_values($positionId),'id')),true),'hidden image excluded from public fields');
+    $pdo->prepare('UPDATE cms_content_fields SET public_flag=1 WHERE id=?')->execute([$coverId]);
+    $cat=view_catalog();
+    expect(isset($cat['f_'.$coverId])&&$cat['f_'.$coverId]['kind']==='image','array catalog exposes image');
+    $config=view_default_config();$config['columns']=['title','f_'.$coverId];$config['types']=[$positionType];$config['page_size']=100;
+    [$rows]=view_results($config,$cat,[],1);
+    $byId=array_column($rows,null,'id');
+    expect(isset($byId[$positionId])&&($byId[$positionId]['values']['f_'.$coverId]??null)==='Book cover','array reads alt not base64');
 }finally{
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }

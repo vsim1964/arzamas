@@ -46,7 +46,7 @@ page_start('Настройки полей',true);
 <form method="post" action="<?= e(url('admin/field-structure.php')) ?>"><?= csrf_field() ?>
 <input type="hidden" name="field_settings_stage" value="preview"><input type="hidden" name="scope" value="<?= e($scope) ?>"><input type="hidden" name="ids" value="<?= e(json_encode($ids,JSON_THROW_ON_ERROR)) ?>"><input type="hidden" name="operation" value="<?= e($action) ?>">
 <label for="position">Место автоматического отображения</label><select id="position" name="position" required><option value="">— Выберите —</option><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>"><?= e($label) ?></option><?php endforeach; ?></select>
-<p>Выбрано полей: <?= count($ids) ?>. Блоки, их размещения и Views не меняются.</p><div class="form-actions"><button>Предварительная проверка</button><a href="<?= e(url($back)) ?>">Отмена</a></div></form>
+<p>Выбрано полей: <?= count($ids) ?>. Блоки, их размещения и массивы данных не меняются.</p><div class="form-actions"><button>Предварительная проверка</button><a href="<?= e(url($back)) ?>">Отмена</a></div></form>
 <?php elseif($plan!==null): ?>
 <h2><?= e(bulk_actions()[$action]) ?></h2>
 <p>Настройки изменятся только у выбранных полей этого типа. Значения, места размещения блоков и представления данных сохраняются.</p>

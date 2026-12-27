@@ -81,7 +81,7 @@ function field_registry_context(): array
     }
     $views=[];
     foreach(views_list() as $view){
-        try{$views[]=$view+['config'=>view_decode($view)];}catch(Throwable $e){$invalid[]='Views №'.$view['id'];}
+        try{$views[]=$view+['config'=>view_decode($view)];}catch(Throwable $e){$invalid[]='Массив №'.$view['id'];}
     }
     return ['blocks'=>block_library_list(),'placements'=>$placements,'layouts'=>$layouts,'views'=>$views,'invalid'=>$invalid];
 }
@@ -124,8 +124,8 @@ function field_delete_dependencies(int $id): array
     $q=database()->prepare("SELECT label FROM cms_blocks WHERE kind='material_field' AND body=?");$q->execute([(string)$id]);
     foreach($q->fetchAll(PDO::FETCH_COLUMN) as $label){$out[]='Блок: '.$label;}
     foreach(views_list() as $view){
-        try{$config=view_decode($view);}catch(Throwable $e){$out[]='Повреждённые настройки Views: '.$view['label'];continue;}
-        if(field_view_roles($config,['f_'.$id])){$out[]='Views: '.$view['label'];}
+        try{$config=view_decode($view);}catch(Throwable $e){$out[]='Повреждённые настройки Arrays: '.$view['label'];continue;}
+        if(field_view_roles($config,['f_'.$id])){$out[]='Массив: '.$view['label'];}
     }
     return $out;
 }
@@ -138,9 +138,21 @@ function field_require_deletable(int $id): void
 function field_registry_usage_summary(array $usage): string
 {
     $parts=[];
-    foreach(['blocks'=>'Блоки','placements'=>'Размещения','layouts'=>'Компоновки','views'=>'Views'] as $key=>$label){
-        $count=count($usage[$key]);
+    foreach(['blocks'=>'Блоки','placements'=>'Размещения','layouts'=>'Компоновки','views'=>'Массивы'] as $key=>$label){
+        $count=$key==='layouts'?count(field_layout_usage_groups($usage[$key])):count($usage[$key]);
         if($count){$parts[]=$label.': '.$count;}
     }
     return $parts?implode('; ',$parts):'Нет зарегистрированных зависимостей';
+}
+
+// Pair identical placements without conflating genuinely different positions/settings.
+function field_layout_usage_groups(array $rows): array
+{
+    $groups=[];
+    foreach($rows as $r){
+        $key=json_encode([$r['scope'],$r['level'],$r['id'],$r['placement']],JSON_THROW_ON_ERROR);
+        if(!isset($groups[$key])){$groups[$key]=$r+['active_count'=>0,'draft_count'=>0];}
+        $groups[$key][$r['stage']==='active'?'active_count':'draft_count']++;
+    }
+    return array_values($groups);
 }

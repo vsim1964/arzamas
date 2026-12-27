@@ -24,7 +24,7 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start('Профиль компоновок сайта',true);
 ?>
-<p><a href="<?= e(url('admin/page-presentations.php')) ?>">Представления страниц</a></p>
+<p><a href="<?= e(url('admin/page-presentations.php')) ?>">Настройки страниц</a></p>
 <h1>Профиль компоновок сайта</h1>
 <section class="panel"><h2>Проверка независимости компоновок</h2>
 <p>Проверка только читает базу. Для штатного вывода всех типов страниц нужны опубликованные компоновки в режиме блоков.</p>
@@ -38,18 +38,18 @@ page_start('Профиль компоновок сайта',true);
 </section>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <?php if($report!==null): ?><section class="panel"><h2>Результат</h2>
-<?php foreach(['menus'=>'Новых меню','views'=>'Новых включённых Views','blocks'=>'Новых блоков','drafts'=>'Сохранённых черновиков','published'=>'Опубликованных компоновок','skipped'=>'Пропущено','active'=>'Обновлено опубликованных компоновок','draft'=>'Обновлено черновиков','unchanged'=>'Уже обновлены'] as $key=>$label):if(isset($report[$key])): ?><p><?= e($label) ?>: <?= e((int)$report[$key]) ?></p><?php endif;endforeach; ?>
+<?php foreach(['menus'=>'Новых меню','views'=>'Новых включённых Arrays','blocks'=>'Новых блоков','drafts'=>'Сохранённых черновиков','published'=>'Опубликованных компоновок','skipped'=>'Пропущено','active'=>'Обновлено опубликованных компоновок','draft'=>'Обновлено черновиков','unchanged'=>'Уже обновлены'] as $key=>$label):if(isset($report[$key])): ?><p><?= e($label) ?>: <?= e((int)$report[$key]) ?></p><?php endif;endforeach; ?>
 <?php foreach($report['warnings'] as $warning): ?><p class="notice"><?= e($warning) ?></p><?php endforeach; ?></section><?php endif; ?>
 <?php if($regionPatch!==null): ?><section class="panel"><h2><?= e($regionPatch['label']) ?></h2><p>Заменяет только прежний неизменённый набор блоков указанного региона в опубликованных компоновках и черновиках. Остальные регионы, материалы и пользовательские изменения не затрагиваются.</p><form method="post"><?= csrf_field() ?><label class="checkbox-label"><input type="checkbox" name="confirm" value="1" required> Подтверждаю обновление региона после резервного копирования базы.</label><button name="action" value="region_update">Применить обновление региона</button></form></section><?php endif; ?>
 <?php if($profile!==null): ?>
 <section class="panel"><h2><?= e($profile['label']) ?></h2><p>Источник: <code>site/config/presentations.json</code>. Данные записываются в штатные таблицы CMS; готовые объекты можно редактировать в административной панели. Материалы и адреса не изменяются.</p>
-<p>Профиль: <?= count($profile['layouts']) ?> компоновок, <?= count($profile['views']) ?> Views, <?= count($profile['menus']) ?> меню. Перед применением сделайте резервную копию базы данных. Не редактируйте настройки сайта параллельно с этой операцией.</p>
+<p>Профиль: <?= count($profile['layouts']) ?> компоновок, <?= count($profile['views']) ?> Arrays, <?= count($profile['menus']) ?> меню. Перед применением сделайте резервную копию базы данных. Не редактируйте настройки сайта параллельно с этой операцией.</p>
 <form method="post"><?= csrf_field() ?><label class="checkbox-label"><input type="checkbox" name="replace_drafts" value="1"> Заменить существующие неопубликованные черновики перечисленных компоновок</label>
-<label class="checkbox-label"><input type="checkbox" name="confirm" value="1" required> Подтверждаю создание объектов и включение новых Views. Существующие опубликованные компоновки не изменяются.</label>
+<label class="checkbox-label"><input type="checkbox" name="confirm" value="1" required> Подтверждаю создание объектов и включение новых Arrays. Существующие опубликованные компоновки не изменяются.</label>
 <button name="action" value="prepare">Подготовить штатные компоновки</button></form></section>
 <section class="panel"><h2>Предпросмотр и публикация</h2><p>Проверьте черновики. Пакетная публикация применяется только к подготовленным неизменённым черновикам без собственной опубликованной версии. Изменённые черновики можно опубликовать отдельно в конструкторе.</p>
 <?php if(!$prepared): ?><p>Сначала подготовьте компоновки.</p><?php else: ?>
-<div class="table-wrap"><table><thead><tr><th>Представление</th><th>Состояние</th><th>Проверка</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Массив данных</th><th>Состояние</th><th>Проверка</th></tr></thead><tbody>
 <?php foreach($prepared as $key=>$hash):$target=layout_parse_key((string)$key);if(!$target||$target['stage']!=='draft'){continue;}['scope'=>$scope,'level'=>$level,'id'=>$id]=$target;$name=layout_target_label($scope,$level,$id);if($name===null){continue;}$active=!empty($settings[layout_key($scope,'active',$level,$id)]);$same=is_string($hash)&&hash_equals($hash,hash('sha256',$settings[$key]??''));$sample=page_presentation_sample($scope,$level,$id);$preview=page_presentation_preview_url($scope,$level,$id,$sample); ?>
 <tr><td><?= e(page_type_labels()[$scope].' — '.$name) ?></td><td><?= $active?'Опубликована':($same?'Подготовлена':'Изменена') ?></td><td><a href="<?= e(url(layout_target_url($scope,$level,$id))) ?>">Конструктор</a><?php if($preview!==null): ?> · <a href="<?= e($preview) ?>" target="_blank" rel="noopener">Предпросмотр</a><?php endif; ?></td></tr>
 <?php endforeach; ?></tbody></table></div>

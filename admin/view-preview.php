@@ -10,8 +10,8 @@ try{
  $page=max(1,min(100000,material_id($_GET['page']??'1')));
  [$rows,$more]=view_results($config,$catalog,$active,$page);
 }catch(InvalidArgumentException $error){
- http_response_code(400);page_start('Представление требует настройки',true);
- echo '<section class="panel"><h1>Проверьте настройки или фильтры</h1><p>'.e($error->getMessage()).'</p><a href="'.e(url('admin/views.php')).'">Представления</a></section>';page_end();exit;
+ http_response_code(400);page_start('Массив требует настройки',true);
+ echo '<section class="panel"><h1>Проверьте настройки или фильтры</h1><p>'.e($error->getMessage()).'</p><a href="'.e(url('admin/views.php')).'">Массивы данных</a></section>';page_end();exit;
 }catch(Throwable $error){unavailable($error);}
 page_start($row['label'].' — предпросмотр',true);
 render_view_page($row,$config,$catalog,$active,$rows,$more,$page,true);

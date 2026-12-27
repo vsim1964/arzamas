@@ -48,15 +48,15 @@ try{
         $metadata[$key]=['kind'=>$field['kind'],'operators'=>$ops,'options'=>$field['kind']==='boolean'?[['value'=>'0','label'=>'Нет'],['value'=>'1','label'=>'Да']]:($field['options']??[])];
     }
 }catch(Throwable $error){unavailable($error);}
-page_start($id?'Редактирование представления':'Новое представление',true);
+page_start($id?'Редактирование массива':'Новый массив',true);
 ?>
-<p><a href="<?= e(url('admin/views.php')) ?>">Представления</a></p><h1><?= $id?'Редактирование представления':'Новое представление' ?></h1>
+<p><a href="<?= e(url('admin/views.php')) ?>">Массивы данных</a></p><h1><?= $id?'Редактирование массива':'Новый массив' ?></h1>
 <?php if($warning): ?><p class="notice"><?= e($warning) ?></p><?php endif; ?>
 <?php if($errorMessage): ?><p class="notice error" role="alert"><?= e($errorMessage) ?></p><?php endif; ?>
 <form method="post" id="view-builder" data-catalog="<?= e(json_encode($metadata,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)) ?>">
 <?= csrf_field() ?>
 <section class="panel"><h2>1. Основные настройки</h2>
-<label for="label">Название страницы</label><input id="label" name="label" required maxlength="160" value="<?= e($data['label']) ?>">
+<p>Массив отбирает опубликованные материалы по условиям. Его можно открыть как страницу или вывести через блок; название используется и для страницы.</p><label for="label">Название массива (страницы)</label><input id="label" name="label" required maxlength="160" value="<?= e($data['label']) ?>">
 <label for="machine_name">Системное имя (адрес)</label><input id="machine_name" name="machine_name" required maxlength="64" pattern="[a-z][a-z0-9_]{0,63}" value="<?= e($data['machine_name']) ?>" <?= $id?'readonly':'' ?>><small>Например, books → view.php?name=books. После создания не меняется.</small>
 <label for="description">Описание</label><textarea id="description" name="description" rows="3"><?= e($data['description']) ?></textarea>
 <label class="checkbox-label"><input type="checkbox" name="enabled" value="1" <?= $data['enabled']?'checked':'' ?>> Доступно посетителям</label></section>
@@ -83,5 +83,5 @@ page_start($id?'Редактирование представления':'Нов
 <label>Материалов на странице <input type="number" name="config[page_size]" min="1" max="100" required value="<?= e(is_scalar($config['page_size']??null)?(string)$config['page_size']:'20') ?>"></label>
 </div></section>
 <input type="hidden" name="form_complete" value="1">
-<div class="form-actions"><button>Сохранить представление</button><?php if($id): ?><a href="<?= e(url('admin/view-preview.php?id='.$id)) ?>">Предпросмотр сохранённых настроек</a><?php endif; ?><a href="<?= e(url('admin/views.php')) ?>">Отмена</a></div>
+<div class="form-actions"><button>Сохранить массив</button><?php if($id): ?><a href="<?= e(url('admin/view-preview.php?id='.$id)) ?>">Предпросмотр сохранённых настроек</a><?php endif; ?><a href="<?= e(url('admin/views.php')) ?>">Отмена</a></div>
 </form><script src="<?= e(url('assets/js/views.js')) ?>" defer></script><script src="<?= e(url('assets/js/bulk.js?v='.CMS_VERSION)) ?>" defer></script><?php page_end(); ?>

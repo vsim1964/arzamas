@@ -73,7 +73,7 @@ function layout_parent_chain(string $scope,string $level,int $id): array
 }
 function layout_level_label(string $level): string
 {
-    return match($level){'page'=>'Индивидуальная компоновка','type'=>'Компоновка типа материала',default=>'Компоновка типа страницы'};
+    return match($level){'page'=>'Для одной страницы','type'=>'Для материалов одного типа',default=>'Для страниц этого вида'};
 }
 function layout_configured_targets(array $settings): array
 {
@@ -232,4 +232,14 @@ function layout_resolve(array $context): ?array{return layout_resolve_candidates
 function layout_replaces_content(): bool
 {
     return ($GLOBALS['cms_page_layout']['layout_mode']??'')==='blocks';
+}
+
+// Human-readable target without duplicating the page kind.
+function layout_target_usage_label(string $scope,string $level,int $id): string
+{
+    if($level==='scope'){
+        return $scope==='material'?'Все материалы (если нет особой компоновки)':(page_type_labels()[$scope]??$scope);
+    }
+    $name=layout_target_label($scope,$level,$id)??('№'.$id);
+    return $level==='type'?'Материалы типа «'.$name.'»':$name;
 }

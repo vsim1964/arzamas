@@ -85,7 +85,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
                 $config['page_size']=(int)$block['item_limit'];
                 [$rows,$more]=view_results($config,$catalog,[],1);
                 render_view_results($config,$catalog,$rows);
-                ?><p class="block-more"><a href="<?= e(url('view.php?name='.$view['machine_name'])) ?>">Открыть представление</a></p><?php
+                ?><p class="block-more"><a href="<?= e(url('view.php?name='.$view['machine_name'])) ?>">Открыть массив</a></p><?php
             }elseif(isset(page_main_block_types()[$block['kind']])){
                 ($context['main_renderer'])($context);
             }elseif(isset(block_registry()[$block['kind']]['extension'])){
@@ -130,7 +130,7 @@ function render_library_block(array $block,array $context): void
         case 'site_map':
             echo '<a href="'.e(url('taxonomy.php')).'">Каталог словарей</a>';break;
         case 'views_link':
-            echo '<a href="'.e(url('views.php')).'">Представления</a>';break;
+            echo '<a href="'.e(url('views.php')).'">Массивы данных</a>';break;
         case 'site_footer':
             if(trim($block['body'])!==''){echo '<div class="block-html rich-content">'.rich_clean(str_replace('{{year}}',date('Y'),$block['body']),true).'</div>';break;}
             $state=theme_public_state();echo '<span>&copy; '.e(date('Y')).' '.e($state['site_name']).'</span>';break;

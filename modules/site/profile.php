@@ -90,7 +90,7 @@ function site_profile_prepare(array $profile,bool $replaceDrafts): array
             if(!valid_machine_name($name)||!valid_label($label)){throw new InvalidArgumentException('Некорректное представление профиля.');}
             if(isset($views[$name])){
                 $old=$views[$name];
-                if(!$old['enabled']){throw new InvalidArgumentException('Представление «'.$label.'» уже существует и отключено. Включите его или измените системное имя в профиле.');}
+                if(!$old['enabled']){throw new InvalidArgumentException('Массив «'.$label.'» уже существует и отключено. Включите его или измените системное имя в профиле.');}
                 view_normalize_config(view_decode($old),$catalog,$types);
                 $viewIds[$key]=(int)$old['id'];continue;
             }
@@ -155,7 +155,7 @@ function site_profile_publish(): array
                 if($item['enabled']&&$block['enabled']&&$block['kind']==='view'){
                     $viewId=(int)$block['view_id'];if(isset($checked[$viewId])){continue;}
                     $view=view_find($viewId);
-                    if(!$view||!$view['enabled']){throw new InvalidArgumentException('Представление блока «'.$block['label'].'» отключено или удалено.');}
+                    if(!$view||!$view['enabled']){throw new InvalidArgumentException('Массив блока «'.$block['label'].'» отключено или удалено.');}
                     view_normalize_config(view_decode($view),$catalog,$types);$checked[$viewId]=true;
                 }
             }

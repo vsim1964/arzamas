@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 function system_permissions(): array
 {
-    return ['manage_types'=>'Типы и поля','manage_taxonomy'=>'Словари и термины','manage_views'=>'Представления','manage_blocks'=>'Блоки и регионы','manage_themes'=>'Оформление'];
+    return ['manage_types'=>'Типы и поля','manage_taxonomy'=>'Словари и термины','manage_views'=>'Массивы данных','manage_blocks'=>'Блоки и регионы','manage_themes'=>'Оформление'];
 }
 
 function content_permissions(): array

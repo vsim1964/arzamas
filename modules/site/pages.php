@@ -14,8 +14,8 @@ function page_registry(): array
         'vocabulary'=>['label'=>'Страница словаря','source'=>'Словарь','script'=>'vocabulary.php','identity'=>'id','alias'=>true,'template'=>'vocabulary'],
         'term'=>['label'=>'Страница термина','source'=>'Термин и связанные материалы','script'=>'term.php','identity'=>'id','alias'=>true,'template'=>'term'],
         'search'=>['label'=>'Страница поиска','source'=>'Поисковая выборка','script'=>'search.php','identity'=>null,'alias'=>true,'template'=>'search'],
-        'views'=>['label'=>'Каталог представлений','source'=>'Список представлений','script'=>'views.php','identity'=>null,'alias'=>true,'template'=>'views'],
-        'view'=>['label'=>'Страница представления','source'=>'Представление','script'=>'view.php','identity'=>'name','alias'=>true,'template'=>'view-results'],
+        'views'=>['label'=>'Каталог массивов','source'=>'Список массивов','script'=>'views.php','identity'=>null,'alias'=>true,'template'=>'views'],
+        'view'=>['label'=>'Страница массива','source'=>'Массив данных','script'=>'view.php','identity'=>'name','alias'=>true,'template'=>'view-results'],
     ];
 }
 
@@ -181,8 +181,8 @@ function page_main_block_types(): array
         'page_catalog_main'=>['label'=>'Каталог материалов: текущая выборка','scopes'=>['catalog','section']],
         'page_taxonomy_main'=>['label'=>'Каталог словарей: текущая выборка','scopes'=>['taxonomy']],
         'page_search_main'=>['label'=>'Поиск: форма и результаты','scopes'=>['search']],
-        'page_views_main'=>['label'=>'Каталог представлений данных','scopes'=>['views']],
-        'page_view_main'=>['label'=>'Текущее представление данных (Views)','scopes'=>['view']],
+        'page_views_main'=>['label'=>'Каталог массивов данных','scopes'=>['views']],
+        'page_view_main'=>['label'=>'Текущий массив данных (Arrays)','scopes'=>['view']],
     ];
 }
 function page_main_block_kind(string $scope): ?string

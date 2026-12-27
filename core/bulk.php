@@ -10,7 +10,7 @@ function bulk_sections(): array
         'vocabularies'=>['Словари','admin/taxonomy.php','manage_taxonomy','cms_vocabularies','label',['delete']],
         'terms'=>['Термины','admin/terms.php?vocab=','manage_taxonomy','cms_terms','label',['delete'],'vocabulary_id'],
         'bindings'=>['Словари типа','admin/type-taxonomy.php?id=','manage_types','cms_vocabularies','label',['attach','detach']],
-        'views'=>['Представления','admin/views.php','manage_views','cms_views','label',['enable','disable','delete']],
+        'views'=>['Массивы данных','admin/views.php','manage_views','cms_views','label',['enable','disable','delete']],
         'blocks'=>['Библиотека блоков','admin/block-library.php','manage_blocks','cms_blocks','label',['enable','disable','delete']],
         'block_placements'=>['Размещения блоков','admin/blocks.php','manage_blocks','cms_block_placements','label',['enable','disable','delete']],
         'users'=>['Пользователи','admin/users.php','admin','cms_users','username',['block','unblock']],

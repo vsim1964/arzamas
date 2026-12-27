@@ -147,7 +147,7 @@ function view_normalize_config(array $raw,array $catalog,array $types): array
 function view_decode(array $row): array
 {
     $config=json_decode($row['config_json'],true);
-    if(!is_array($config)){throw new InvalidArgumentException('Настройки представления повреждены.');}
+    if(!is_array($config)){throw new InvalidArgumentException('Настройки массива повреждены.');}
     return $config;
 }
 
@@ -162,7 +162,7 @@ function view_value_expr(array $field): string
 // All SQL identifiers/expressions originate in the trusted catalog, never in request text.
 function view_condition_sql(array $field,string $op,string $value,array &$params): string
 {
-    if(!isset(view_operators($field['kind'])[$op])||!view_valid_value($field,$value)){throw new InvalidArgumentException('Недопустимое условие представления.');}
+    if(!isset(view_operators($field['kind'])[$op])||!view_valid_value($field,$value)){throw new InvalidArgumentException('Недопустимое условие массива.');}
     if($field['kind']==='term'){
         $params[]=(int)$value;
         return ($op==='neq'?'NOT ':'').'EXISTS (SELECT 1 FROM cms_material_terms x WHERE x.material_id=m.id AND x.term_id=?)';
@@ -233,7 +233,7 @@ function view_results(array $config,array $catalog,array $active,int $page): arr
     }
     $values=[];$terms=[];
     if($custom){
-        $stmt=database()->prepare('SELECT fv.material_id,fv.field_id,fv.field_value FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 WHERE fv.material_id IN ('.$marks.') AND fv.field_id IN ('.implode(',',array_fill(0,count($custom),'?')).')');
+        $stmt=database()->prepare('SELECT fv.material_id,fv.field_id,CASE WHEN f.field_type=\'image\' THEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fv.field_value),fv.field_value,\'{}\'),\'$.alt\')),\'\') ELSE fv.field_value END AS field_value FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 WHERE fv.material_id IN ('.$marks.') AND fv.field_id IN ('.implode(',',array_fill(0,count($custom),'?')).')');
         $stmt->execute(array_merge($ids,$custom));
         foreach($stmt->fetchAll() as $v){$values[$v['material_id']]['f_'.$v['field_id']]=$v['field_value'];}
     }

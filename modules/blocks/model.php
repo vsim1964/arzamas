@@ -13,7 +13,7 @@ function block_registry(): array
         'text'=>['label'=>'Текст','category'=>'Пользовательские'],
         'html'=>['label'=>'Форматированный текст (HTML)','category'=>'Пользовательские'],
         'image_block'=>['label'=>'Изображение','category'=>'Пользовательские'],
-        'view'=>['label'=>'Представление (Views)','category'=>'Источники данных'],
+        'view'=>['label'=>'Массив данных (Arrays)','category'=>'Источники данных'],
         'taxonomy'=>['label'=>'Словарь (список терминов)','category'=>'Источники данных'],
         'site_title'=>['label'=>'Название сайта','category'=>'Системные'],
         'site_logo'=>['label'=>'Логотип сайта','category'=>'Системные'],
@@ -22,7 +22,7 @@ function block_registry(): array
         'login'=>['label'=>'Вход в управление','category'=>'Системные'],
         'site_map'=>['label'=>'Каталог словарей (ссылка)','category'=>'Системные'],
         'taxonomy_map'=>['label'=>'Карта сайта по словарям','category'=>'Системные'],
-        'views_link'=>['label'=>'Каталог представлений (ссылка)','category'=>'Системные'],
+        'views_link'=>['label'=>'Каталог массивов (ссылка)','category'=>'Системные'],
         'site_footer'=>['label'=>'Название сайта и год','category'=>'Системные'],
         'menu'=>['label'=>'Меню','category'=>'Источники данных'],
         'material_title'=>['label'=>'Заголовок материала','category'=>'Контекстные: материал','context'=>'material'],
@@ -36,7 +36,7 @@ function block_registry(): array
         'material_text'=>['label'=>'Текст материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_image'=>['label'=>'Основное изображение материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_sidebar_image'=>['label'=>'Дополнительное изображение материала','category'=>'Контекстные: материал','context'=>'material'],
-        'material_fields'=>['label'=>'Публичные поля материала','category'=>'Контекстные: материал','context'=>'material'],
+        'material_fields'=>['label'=>'Группа отображаемых полей','category'=>'Контекстные: материал','context'=>'material'],
         'material_terms'=>['label'=>'Классификация материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_outgoing'=>['label'=>'Прямые связи материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_incoming'=>['label'=>'Обратные связи материала','category'=>'Контекстные: материал','context'=>'material'],
@@ -185,12 +185,12 @@ function block_normalize(array $raw,array $views,array $vocabs,array $types): ar
     if($data['material_type_id']!==null&&!in_array($data['page_scope'],['all','material'],true)){throw new InvalidArgumentException('Ограничение по типу применимо только к страницам материалов.');}
     if($data['page_key']!==''){
         if($data['page_scope']==='view'){
-            if(!valid_machine_name($data['page_key'])){throw new InvalidArgumentException('Укажите системное имя представления.');}
+            if(!valid_machine_name($data['page_key'])){throw new InvalidArgumentException('Укажите системное имя массива.');}
         }elseif(in_array($data['page_scope'],['material','term','vocabulary','section'],true)){
             $id=material_id($data['page_key']);
             if(!$id){throw new InvalidArgumentException('Укажите положительный ID страницы.');}
             $data['page_key']=(string)$id;
-        }else{throw new InvalidArgumentException('Идентификатор страницы допустим только для материала, термина, словаря, представления или раздела.');}
+        }else{throw new InvalidArgumentException('Идентификатор страницы допустим только для материала, термина, словаря, массива или раздела.');}
     }
     return $data;
 }

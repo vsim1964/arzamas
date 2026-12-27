@@ -27,7 +27,7 @@ function bulk_field_selection(array $ids,array $user): array
     foreach(array_keys($types) as $typeId){
         $choices=[];
         foreach(content_fields($typeId) as $f){
-            if(!isset(field_types()[$f['field_type']])){continue;}
+            if($f['field_type']==='image'||!isset(field_types()[$f['field_type']])){continue;}
             try{$signature=bulk_field_signature($f);}catch(InvalidArgumentException){continue;}
             $shared=field_shared_key($settings,(int)$f['id']);
             $key=$shared!==''?'shared:'.$shared:'field:'.$f['id'];

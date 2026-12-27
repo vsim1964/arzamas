@@ -11,7 +11,9 @@ function render_custom_field(array $field, mixed $value,int $sourceId=0): void
     $kind=$field['field_type'];
     ?>
     <label for="custom_<?= $id ?>"><?= e($field['label']) ?><?= $required?' *':'' ?></label>
-    <?php if ($kind==='textarea'): ?>
+    <?php if ($kind==='image'): ?>
+    <?php render_field_image_editor($field,$value,$name); ?>
+    <?php elseif ($kind==='textarea'): ?>
     <textarea id="custom_<?= $id ?>" name="<?= e($name) ?>" rows="5" <?= $required?'required':'' ?>><?= e($value) ?></textarea>
     <?php elseif ($kind==='select' || $kind==='boolean' || $kind==='term_reference'): ?>
     <select id="custom_<?= $id ?>" name="<?= e($name) ?>" <?= $required?'required':'' ?>>
@@ -110,6 +112,7 @@ function render_public_fields(array $fields,bool $paragraphs=false,bool $labels=
     <dt<?= $labels&&empty($field['hide_label'])?'':' hidden' ?>><?= e($field['label']) ?></dt><dd class="article-body<?= $external?' external-sources':($asParagraphs?' field-paragraphs':'') ?>">
     <?php if ($field['field_type']==='entity_reference'): ?><?php render_reference_links($field['links']); ?>
     <?php elseif ($field['field_type']==='term_reference'): ?><?php render_term_reference($field,$field['field_value']); ?>
+    <?php elseif ($field['field_type']==='image'): ?><?php render_field_image($field['field_value']); ?>
     <?php elseif ($external): ?><?php render_external_sources($field['field_value']); ?>
     <?php elseif ($asParagraphs): ?><?php render_field_paragraphs($field['field_value']); ?>
     <?php elseif ($field['field_type']==='url' && valid_field_value(['field_type'=>'url','required_flag'=>0],$field['field_value'])): ?>
@@ -130,13 +133,13 @@ function type_navigation_links(int $id,?array $user): array
     $links=[];
     if(has_permission($user,'manage_types')){
         $links['fields']=['Поля','admin/type-fields.php?id='.$id];
-        $links['presentation']=['Представление полей','admin/type-presentation.php?id='.$id];
+        $links['presentation']=['Настройка группового вывода полей','admin/type-presentation.php?id='.$id];
     }
     if(has_permission($user,'manage_blocks')){
         $links['blocks']=['Блоки','admin/type-blocks.php?id='.$id];
     }
     if(is_superadmin($user)){
-        $links['layout']=['Компоновка блоков',layout_target_url('material','type',$id)];
+        $links['layout']=['Компоновка страницы',layout_target_url('material','type',$id)];
     }
     if(has_permission($user,'manage_types')){
         $links['taxonomy']=['Словари','admin/type-taxonomy.php?id='.$id];
@@ -170,16 +173,16 @@ function type_block_placement_matches(array $placement,int $typeId): bool
 function type_block_usage(int $typeId,array $settings,array $library,array $placements): array
 {
     $usage=[];
-    foreach(['draft'=>'Черновик типа','active'=>'Публикация типа'] as $stage=>$label){
+    foreach(['draft'=>'Черновик для этого типа','active'=>'Опубликована для этого типа'] as $stage=>$label){
         $json=$settings[layout_key('material',$stage,'type',$typeId)]??'';
         if($json===''){continue;}
         try{$layout=layout_decode($json);}catch(Throwable $e){continue;}
         foreach($layout['items'] as $item){$usage[$item['block_id']][]=$label;}
     }
     $inherited=layout_candidates('material',[['level'=>'scope','id'=>0]],$settings,$library)[0]??null;
-    foreach($inherited['layout']['items']??[] as $item){$usage[$item['block_id']][]='Общая опубликованная компоновка';}
+    foreach($inherited['layout']['items']??[] as $item){$usage[$item['block_id']][]='Общая компоновка материалов (если нет собственной)';}
     foreach($placements as $p){
-        if(type_block_placement_matches($p,$typeId)){$usage[(int)$p['id']][]=$p['material_type_id']===null?'Общее размещение':'Размещение типа';}
+        if(type_block_placement_matches($p,$typeId)){$usage[(int)$p['id']][]=$p['material_type_id']===null?'Штатный шаблон: все материалы':'Штатный шаблон: этот тип';}
     }
     return array_map(static fn($labels)=>array_values(array_unique($labels)),$usage);
 }

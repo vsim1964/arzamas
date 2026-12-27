@@ -22,7 +22,7 @@ try{
 }catch(Throwable $error){unavailable($error);}
 page_start('Удаление поля',true);
 ?>
-<section class="panel narrow"><h1>Удалить поле «<?= e($field['label']) ?>»?</h1><p>Удаление возможно, только если в поле нет сохранённых значений и прямых зависимостей в блоках и Views.</p>
+<section class="panel narrow"><h1>Удалить поле «<?= e($field['label']) ?>»?</h1><p>Удаление возможно, только если в поле нет сохранённых значений и прямых зависимостей в блоках и массивов данных.</p>
 <?php if($errorMessage): ?><p class="notice error"><?= e($errorMessage) ?></p><?php endif; ?>
 <?php if($deps): ?><p class="notice error">Сначала устраните зависимости: <?= e(implode('; ',$deps)) ?>.</p><?php endif; ?>
 <form method="post"><?= csrf_field() ?><div class="form-actions"><button class="danger" <?= $deps?'disabled':'' ?>>Удалить</button><a href="<?= e(url($back)) ?>">Отмена</a></div></form></section><?php page_end(); ?>

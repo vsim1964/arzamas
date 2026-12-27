@@ -83,4 +83,4 @@ page_start('Изменение типа материала',true);
 <?php foreach($history as $entry): ?><details><summary><?= e($entry['created_at']) ?> — <?= e($entry['source_type_label']) ?> → <?= e($entry['target_type_name']) ?></summary><?php render_type_conversion_snapshot($entry['snapshot']); ?></details><?php endforeach; ?>
 </section>
 <script src="<?= e(url('assets/js/references.js')) ?>" defer></script>
-<?php page_end(); ?>
+<?php ?><script src="<?= e(url('assets/js/field-image.js?v='.CMS_VERSION)) ?>" defer></script><?php page_end(); ?>

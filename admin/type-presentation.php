@@ -35,20 +35,21 @@ try{
     }
     $settings=site_settings();$fields=content_fields($id);$display=type_metadata_options($settings,$id);
 }catch(Throwable $e){unavailable($e);}
-page_start('Представление полей',true);
+page_start('Настройка группового вывода полей',true);
 ?>
-<div class="admin-header"><div><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><h1>Представление полей: <?= e($type['label']) ?></h1></div></div>
+<div class="admin-header"><div><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><h1>Настройка группового вывода полей: <?= e($type['label']) ?></h1></div></div>
 <?php render_type_navigation($id,'presentation'); ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
+<p>Здесь задаются общие правила вывода полей материалов этого типа: видимость, место и порядок. Поле, скрытое на сайте, недоступно и для отдельных блоков и массивов. Размещение и оформление отдельного блока задаются в компоновке страницы.</p>
 <section class="panel"><h2>Стандартные поля</h2>
 <form method="post"><?= csrf_field() ?>
 <label class="checkbox-label"><input type="checkbox" name="show_type" value="1"<?= $display['show_type']?' checked':'' ?>> Показывать название типа под заголовком</label>
 <label class="checkbox-label"><input type="checkbox" name="show_date" value="1"<?= $display['show_date']?' checked':'' ?>> Показывать дату материала под заголовком</label>
 <input type="hidden" name="form_complete" value="1"><button name="action" value="metadata">Сохранить</button></form>
-<p>Заголовок, текст, изображения и другие стандартные поля выводятся штатным шаблоном или блоками. <?php if(is_superadmin(current_user())): ?><a href="<?= e(url(layout_target_url('material','type',$id))) ?>">Настроить компоновку блоков</a>.<?php endif; ?></p></section>
+<p>Заголовок, текст, изображения и другие стандартные поля выводятся штатным шаблоном или блоками. <?php if(is_superadmin(current_user())): ?><a href="<?= e(url(layout_target_url('material','type',$id))) ?>">Настроить компоновку страницы</a>.<?php endif; ?></p></section>
 <section class="panel"><h2>Дополнительные поля</h2>
-<p>Изменения вступают в силу сразу. Порядок действует внутри позиции и также используется в редакторе. Режим «Как раньше» сохраняет вывод шаблоном или ручными блоками. Настройки общих полей здесь относятся только к этому типу.</p>
+<p>Изменения вступают в силу сразу. Порядок действует внутри позиции и также используется в редакторе. Режим «Штатный вывод или блоки» сохраняет прежний способ вывода. В компоновке группа отображаемых полей может выводить такие поля. Явная автоматическая позиция исключает повторный вывод через обычные блоки. Для отдельных ручных блоков без автоматической позиции исключайте поле из группы, если оно повторяется. Настройки общих полей здесь относятся только к этому типу.</p>
 <?php if(!$fields): ?><p>Дополнительных полей пока нет. <a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Добавить новое поле</a>.</p><?php else: ?>
 <div class="table-wrap"><table><thead><tr><th>Поле</th><th>На сайте</th><th>Автоматическое отображение</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
 <?php foreach($fields as $field): $fid=(int)$field['id'];$form='field-display-'.$fid; ?>

@@ -36,7 +36,7 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start('Страницы',true);
 ?>
-<div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a></p><h1>Страницы сайта</h1></div><div class="actions"><a href="<?= e(url('admin/page-presentations.php')) ?>">Представления страниц</a> <a href="<?= e(url('admin/site.php#page-addresses')) ?>">Адреса страниц</a> <a href="<?= e(url('admin/menus.php')) ?>">Меню</a> <a href="<?= e(url('admin/blocks.php')) ?>">Блоки</a></div></div>
+<div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a></p><h1>Страницы сайта</h1></div><div class="actions"><a href="<?= e(url('admin/page-presentations.php')) ?>">Настройки страниц</a> <a href="<?= e(url('admin/site.php#page-addresses')) ?>">Адреса страниц</a> <a href="<?= e(url('admin/menus.php')) ?>">Меню</a> <a href="<?= e(url('admin/blocks.php')) ?>">Блоки</a></div></div>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Настройки каталога сохранены.</p><?php endif; ?>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <section class="panel"><h2>Реестр типов страниц</h2><p>Страницы определяются по существующим объектам и системным маршрутам. Создавать копии материалов для реестра не требуется.</p>
@@ -50,7 +50,7 @@ page_start('Страницы',true);
 </tbody></table></div></section>
 <section class="panel"><h2>Сохранённые особые компоновки</h2>
 <?php $special=layout_configured_targets($settings);if(!$special): ?><p>Индивидуальных компоновок и компоновок типов материалов пока нет.</p><?php else: ?>
-<div class="table-wrap"><table><thead><tr><th>Уровень</th><th>Тип страницы</th><th>Объект</th><th>Состояние</th><th>Действие</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>К каким страницам применяется</th><th>Тип страницы</th><th>Объект</th><th>Состояние</th><th>Действие</th></tr></thead><tbody>
 <?php foreach($special as $target):$name=layout_target_label($target['scope'],$target['level'],$target['id']); ?><tr><td><?= e(layout_level_label($target['level'])) ?></td><td><?= e(page_type_labels()[$target['scope']]) ?></td><td><?= e($name??('Удалённый объект №'.$target['id'])) ?></td><td><?= $target['has_active']?'Опубликована':'Не опубликована' ?><?= $target['has_draft']?' · черновик':'' ?></td><td><a href="<?= e(url(layout_target_url($target['scope'],$target['level'],$target['id']))) ?>"><?= $name===null?'Очистить':'Настроить' ?></a></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?></section>
 <section class="panel"><h2>Настройки каталога и главной страницы</h2>
@@ -60,7 +60,7 @@ page_start('Страницы',true);
 <div class="table-wrap"><table><thead><tr><th>Включить</th><th>Тип материала</th><th>Название раздела (необязательно)</th></tr></thead><tbody>
 <?php foreach($types as $type):$name=$type['machine_name']; ?><tr><td><input type="checkbox" aria-label="<?= e($type['label']) ?>" name="catalog_types[]" value="<?= e($name) ?>"<?= in_array($name,$catalogConfig['types'],true)?' checked':'' ?>></td><td><?= e($type['label']) ?></td><td><input name="catalog_labels[<?= e($name) ?>]" maxlength="160" value="<?= e($catalogConfig['labels'][$name]??'') ?>" placeholder="<?= e($type['label']) ?>"></td></tr><?php endforeach; ?>
 </tbody></table></div><input type="hidden" name="catalog_complete" value="1"><button>Сохранить настройки каталога</button></form>
-<p class="muted">Настройки не зависят от темы. Назначенный отдельно материал или представление сохраняет приоритет на главной. Отдельные разделы доступны независимо от состава общего каталога.</p><p><a href="<?= e(url('admin/site.php')) ?>">Настроить источник главной страницы</a></p></section>
+<p class="muted">Настройки не зависят от темы. Назначенный отдельно материал или массив данных сохраняет приоритет на главной. Отдельные разделы доступны независимо от состава общего каталога.</p><p><a href="<?= e(url('admin/site.php')) ?>">Настроить источник главной страницы</a></p></section>
 <section class="panel" id="page-list"><h2><?= e($def['label']) ?> — экземпляры (<?= e($total) ?>)</h2>
 <form method="get" class="filterbar"><label for="kind">Тип страницы</label><select id="kind" name="kind"><?php foreach(page_type_labels() as $k=>$label): ?><option value="<?= e($k) ?>"<?= $kind===$k?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select><button>Показать</button></form>
 <div class="table-wrap"><table><thead><tr><th>Название страницы</th><th>Тип материала</th><th>Источник содержания</th><th>Системный адрес</th><th>Публичный адрес</th><th>Компоновка</th><th>Действия</th></tr></thead><tbody>

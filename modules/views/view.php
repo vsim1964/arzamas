@@ -32,6 +32,9 @@ function render_view_cell(string $key,array $field,array $row): void
     }
     if($field['kind']==='entity_reference'){render_reference_links($row['references'][$key]??[]);return;}
     $value=$row['values'][$key]??'';
+    if($field['kind']==='image'&&isset($row['values'][$key])&&preg_match('/\Af_([1-9][0-9]*)\z/D',$key,$m)){
+        echo '<img class="view-image" loading="lazy" src="'.e(url('image.php?id='.$row['id'].'&slot=field&field='.$m[1])).'" alt="'.e($value).'">';return;
+    }
     if($value===''){return;}
     if($field['kind']==='term_reference'){foreach($field['options'] as $option){if($option['value']===$value){$term=taxonomy_term((int)$value);if($term){echo '<a href="'.e(url('term.php?id='.$term['id'])).'">'.e($term['label']).'</a>';}break;}}}
     elseif($field['kind']==='boolean'){echo $value==='1'?'Да':'Нет';}

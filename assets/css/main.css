@@ -339,3 +339,5 @@ html.taxonomy-modal-open{overflow:hidden}
 .site-block[data-style-props~="line-height"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){line-height:inherit!important}
 .site-block[data-style-props~="text-align"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){text-align:inherit!important}
 .site-block[data-style-props~="color"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){color:inherit!important}
+
+.type-block-table{min-width:760px}.type-block-table th:nth-child(4),.type-block-table td:nth-child(4){min-width:108px;white-space:nowrap}.type-block-table .actions{min-width:110px}.custom-field-image{max-width:100%;height:auto;max-height:420px;object-fit:contain}.field-image-editor img{max-width:240px;max-height:180px;object-fit:contain}.field-image-editor input[type=url]{width:100%}

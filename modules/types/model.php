@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__."/field-image.php";
 
 function content_types(): array
 {
@@ -43,7 +44,7 @@ function type_metadata_save(PDO $pdo,int $typeId,bool $showType,bool $showDate):
 // Explicit automatic positions are opt-in. Legacy fields retain their manual/template output.
 function field_display_positions(): array
 {
-    return ['legacy'=>'Как раньше (шаблон или блоки)','header'=>'Под заголовком','before'=>'Перед основным текстом','after'=>'После основного текста','sidebar'=>'В правой колонке материала'];
+    return ['legacy'=>'Штатный вывод или блоки','header'=>'Под заголовком','before'=>'Перед основным текстом','after'=>'После основного текста','sidebar'=>'В правой колонке материала'];
 }
 
 function field_display_position(array $settings,int $fieldId): string
@@ -91,7 +92,7 @@ function field_values(int $materialId): array
 
 function field_types(): array
 {
-    return ['text'=>'Короткий текст','textarea'=>'Длинный текст','integer'=>'Целое число','decimal'=>'Десятичное число','date'=>'Дата','url'=>'Ссылка','select'=>'Список значений','boolean'=>'Да / нет','entity_reference'=>'Ссылка на материал','term_reference'=>'Термин словаря'];
+    return ['text'=>'Короткий текст','textarea'=>'Длинный текст','integer'=>'Целое число','decimal'=>'Десятичное число','date'=>'Дата','url'=>'Ссылка','select'=>'Список значений','boolean'=>'Да / нет','entity_reference'=>'Ссылка на материал','term_reference'=>'Термин словаря','image'=>'Изображение'];
 }
 
 function valid_machine_name(string $value): bool
@@ -126,6 +127,7 @@ function parse_field_options(string $input): array
 function valid_field_value(array $field, string $value): bool
 {
     if ($value === '') { return !(bool) $field['required_flag']; }
+    if($field['field_type']==='image'){return field_image_decode($value)!==null;}
     if (strlen($value)>100000 || preg_match('//u',$value)!==1) { return false; }
     return match ($field['field_type']) {
         'text' => preg_match('/\A[^\r\n]{1,255}\z/u',$value)===1,
@@ -165,6 +167,8 @@ function submitted_fields(array $fields, mixed $raw, int $sourceId=0,array $futu
             $errors[] = 'Заполните корректное значение поля «' . $field['label'] . '».';
         }
     }
+    $imageBytes=0;foreach($fields as $field){if($field['field_type']==='image'){$imageBytes+=strlen($values[(int)$field['id']]??'');}}
+    if($imageBytes>4200000){$errors[]='Общий объём дополнительных изображений превышает 3 МБ. Уменьшите изображения.';}
     return [$values,$errors];
 }
 
@@ -224,7 +228,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
 
 function public_field_values(int $materialId): array
 {
-    $stmt=database()->prepare('SELECT f.id,f.weight,f.label,f.machine_name,f.field_type,f.options_json,v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.public_flag=1 ORDER BY f.weight,f.id');
+    $stmt=database()->prepare('SELECT f.id,f.weight,f.label,f.machine_name,f.field_type,f.options_json,v.material_id,v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.public_flag=1 ORDER BY f.weight,f.id');
     $stmt->execute([$materialId]);
     $fields=$stmt->fetchAll();$groups=[];
     foreach(public_reference_rows([$materialId]) as $ref){

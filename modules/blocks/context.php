@@ -7,7 +7,7 @@ function context_material_fields(array $fields): array
     $info=[];$links=[];$subtitle='';
     foreach($fields as $field){
         if(($field['machine_name']??'')==='subtitle'&&in_array($field['field_type'],['text','textarea'],true)){$subtitle=$field['field_value'];continue;}
-        if($field['field_type']==='entity_reference'||($field['machine_name']??'')==='see_also'){$links[]=$field;}
+        if($field['field_type']==='entity_reference'||(($field['machine_name']??'')==='see_also'&&$field['field_type']!=='image')){$links[]=$field;}
         else{$info[]=$field;}
     }
     return ['info'=>$info,'links'=>$links,'subtitle'=>$subtitle];

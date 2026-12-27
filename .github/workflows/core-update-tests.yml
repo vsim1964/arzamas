@@ -65,6 +65,7 @@ jobs:
           php tests/layouts.php
           php tests/field-registry.php
           php tests/field-settings.php
+          php tests/field-image.php
           php tests/page-presentations.php
           php tests/material-exchange.php
           php tests/security.php

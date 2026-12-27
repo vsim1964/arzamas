@@ -2,7 +2,7 @@
 declare(strict_types=1);
 function page_presentation_registry(): array
 {
-    $names=['home'=>'Представление главной страницы','catalog'=>'Представление каталога материалов','section'=>'Представление раздела материалов','material'=>'Представление материала','taxonomy'=>'Представление каталога словарей','vocabulary'=>'Представление словаря','term'=>'Представление термина','search'=>'Представление страницы поиска','views'=>'Представление каталога представлений данных','view'=>'Представление страницы Views'];
+    $names=page_type_labels();
     $out=[];
     foreach(page_registry() as $scope=>$def){$out[$scope]=['label'=>$names[$scope],'source'=>$def['source'],'template'=>$def['template'],'required'=>layout_required($scope)];}
     return $out;
@@ -39,8 +39,15 @@ function page_presentation_snapshot(array $settings,string $scope,string $level,
 }
 function page_presentation_status(array $settings,string $scope,string $level='scope',int $id=0): string
 {
-    $a=!empty($settings[layout_key($scope,'active',$level,$id)]);$d=!empty($settings[layout_key($scope,'draft',$level,$id)]);
-    return $a?($d?'Опубликовано · есть черновик':'Опубликовано'):($d?'Черновик':($level==='scope'?'Штатное представление':'Наследуется'));
+    $a=$settings[layout_key($scope,'active',$level,$id)]??'';$d=$settings[layout_key($scope,'draft',$level,$id)]??'';
+    if($a!==''){
+        if($d!==''){
+            try{if(layout_decode($a)!==layout_decode($d)){return 'Опубликована, есть неопубликованные изменения';}}
+            catch(Throwable $e){return 'Опубликована, проверьте черновик';}
+        }
+        return 'Опубликована';
+    }
+    return $d!==''?'Черновик, ещё не опубликована':($level==='scope'?'Штатный шаблон':'Действует общая компоновка или шаблон');
 }
 function page_presentation_sample(string $scope,string $level,int $id): ?string
 {
@@ -61,16 +68,16 @@ function page_presentation_preview_url(string $scope,string $level,int $id,?stri
 }
 function page_presentation_preview_candidate(array $target,array $context,array $settings,array $library): array
 {
-    if(!page_presentation_matches($target,$context)){throw new InvalidArgumentException('Выбранная страница не соответствует представлению.');}
+    if(!page_presentation_matches($target,$context)){throw new InvalidArgumentException('Выбранная страница не соответствует настройкам компоновки.');}
     $draft=page_presentation_snapshot($settings,$target['scope'],$target['level'],$target['id'],'draft');
-    if($draft===null){throw new InvalidArgumentException('Сначала сохраните черновик представления.');}
+    if($draft===null){throw new InvalidArgumentException('Сначала сохраните черновик компоновки.');}
     layout_validate_active($target['scope'],$draft,$library);
     return layout_candidate_rows($target+['layout'=>$draft],$library);
 }
 function page_presentation_preview_error(string $message): never
 {
     http_response_code(400);page_start('Предпросмотр недоступен');
-    echo '<section class="panel"><h1>Предпросмотр недоступен</h1><p>'.e($message).'</p><a href="'.e(url('admin/page-presentations.php')).'">Представления страниц</a></section>';page_end();exit;
+    echo '<section class="panel"><h1>Предпросмотр недоступен</h1><p>'.e($message).'</p><a href="'.e(url('admin/page-presentations.php')).'">Настройки страниц</a></section>';page_end();exit;
 }
 function page_presentation_public_candidates(array $context): array
 {

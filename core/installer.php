@@ -8,7 +8,7 @@ function seed_starter_site(PDO $pdo): void
     $type=(int)$pdo->query("SELECT id FROM cms_content_types WHERE machine_name='page'")->fetchColumn();
     if(!$author||!$type){throw new RuntimeException('Не создан администратор или базовый тип.');}
     $q=$pdo->prepare("INSERT INTO cms_materials(title,body,summary,material_date,status,author_id) VALUES(?,?,?,?, 'published',?)");
-    $q->execute(['Добро пожаловать!','Ваш сайт создан на CMS «Арзамас». Откройте управление, чтобы изменить эту страницу, создать собственные типы материалов, поля, словари, меню и представления. В разделе «Представления страниц» можно изменить размещение блоков.','Ваш новый сайт готов к работе.',date('Y-m-d'),$author]);
+    $q->execute(['Добро пожаловать!','Ваш сайт создан на CMS «Арзамас». Откройте управление, чтобы изменить эту страницу, создать собственные типы материалов, поля, словари, меню и представления. В разделе «Настройки страниц» можно изменить размещение блоков.','Ваш новый сайт готов к работе.',date('Y-m-d'),$author]);
     $id=(int)$pdo->lastInsertId();
     $pdo->prepare('INSERT INTO cms_material_type_map(material_id,type_id) VALUES(?,?)')->execute([$id,$type]);
     material_ensure_alias($pdo,$id,'Добро пожаловать!');
