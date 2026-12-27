@@ -173,7 +173,7 @@ function type_block_placement_matches(array $placement,int $typeId): bool
 function type_block_usage(int $typeId,array $settings,array $library,array $placements): array
 {
     $usage=[];
-    foreach(['draft'=>'Черновик для этого типа','active'=>'Опубликована для этого типа'] as $stage=>$label){
+    foreach(['active'=>'Собственная компоновка типа'] as $stage=>$label){
         $json=$settings[layout_key('material',$stage,'type',$typeId)]??'';
         if($json===''){continue;}
         try{$layout=layout_decode($json);}catch(Throwable $e){continue;}

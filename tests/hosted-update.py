@@ -179,7 +179,7 @@ def run():
                     check(request(f"/admin/layout.php?scope=material&level=type&id={tid}")[0] == 200, "direct layout opened")
                     # A normal editor save applies immediately; an older unpublished layout stays untouched.
                     layout_path = "/admin/layout.php?scope=home"
-                    fixture = """require 'core/bootstrap.php';$p=database();$id=block_save(0,array_replace(block_definition_defaults(),['label'=>'345 group fixture','kind'=>'material_fields']));layout_save($p,'home','active',layout_defaults());layout_save($p,'home','draft',['mode'=>'native','items'=>[['block_id'=>$id,'region'=>'content','weight'=>42,'enabled'=>true,'show_title'=>false]]]);echo $id;"""
+                    fixture = """require 'core/bootstrap.php';$p=database();theme_setting_set($p,'home_kind','default');$id=block_save(0,array_replace(block_definition_defaults(),['label'=>'345 group fixture','kind'=>'material_fields']));layout_save($p,'home','active',layout_defaults());layout_save($p,'home','draft',['mode'=>'native','items'=>[['block_id'=>$id,'region'=>'content','weight'=>42,'enabled'=>true,'show_title'=>false]]]);echo $id;"""
                     layout_bid = php("-r", fixture, env=env, cwd=site)
                     status, layout_page, _ = request(layout_path)
                     check(status == 200 and "Сохранить компоновку" in layout_page and "Сохранить черновик" not in layout_page and "Открыть архив прежних настроек" in layout_page, "single layout save with archived settings")
