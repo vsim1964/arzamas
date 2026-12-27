@@ -13,11 +13,11 @@ function render_custom_field(array $field, mixed $value,int $sourceId=0): void
     <label for="custom_<?= $id ?>"><?= e($field['label']) ?><?= $required?' *':'' ?></label>
     <?php if ($kind==='textarea'): ?>
     <textarea id="custom_<?= $id ?>" name="<?= e($name) ?>" rows="5" <?= $required?'required':'' ?>><?= e($value) ?></textarea>
-    <?php elseif ($kind==='select' || $kind==='boolean'): ?>
+    <?php elseif ($kind==='select' || $kind==='boolean' || $kind==='term_reference'): ?>
     <select id="custom_<?= $id ?>" name="<?= e($name) ?>" <?= $required?'required':'' ?>>
     <option value="">— Не выбрано —</option>
-    <?php $choices=$kind==='boolean'?['0'=>'Нет','1'=>'Да']:array_map(fn($v)=>$v,field_options($field));
-    foreach ($choices as $key=>$label): $option=$kind==='boolean'?(string)$key:(string)$label; ?>
+    <?php $choices=$kind==='term_reference'?field_term_choices($field):($kind==='boolean'?['0'=>'Нет','1'=>'Да']:array_map(fn($v)=>$v,field_options($field)));
+    foreach ($choices as $key=>$label): $option=in_array($kind,['boolean','term_reference'],true)?(string)$key:(string)$label; ?>
     <option value="<?= e($option) ?>" <?= $value===$option?'selected':'' ?>><?= e($label) ?></option>
     <?php endforeach; ?></select>
     <?php else: ?>
@@ -94,8 +94,8 @@ function render_field_paragraphs(string $value): void
 function render_positioned_fields(array $fields,string $position,bool $paragraphs=false): void
 {
     foreach($fields as $field){
-        if($position==='header'&&$field['field_type']==='text'&&($field['machine_name']??'')!=='external_links'){
-            echo '<p class="muted material-positioned-field"><strong>'.e(rtrim($field['label'],": ")).':</strong> '.e($field['field_value']).'</p>';
+        if($position==='header'&&in_array($field['field_type'],['text','term_reference'],true)&&($field['machine_name']??'')!=='external_links'){
+            echo '<p class="muted material-positioned-field"><strong>'.e(rtrim($field['label'],": ")).':</strong> ';if($field['field_type']==='term_reference'){render_term_reference($field,$field['field_value']);}else{echo e($field['field_value']);}echo '</p>';
         }else{render_public_fields([$field],$paragraphs);}
     }
 }
@@ -109,6 +109,7 @@ function render_public_fields(array $fields,bool $paragraphs=false,bool $labels=
     ?>
     <dt<?= $labels&&empty($field['hide_label'])?'':' hidden' ?>><?= e($field['label']) ?></dt><dd class="article-body<?= $external?' external-sources':($asParagraphs?' field-paragraphs':'') ?>">
     <?php if ($field['field_type']==='entity_reference'): ?><?php render_reference_links($field['links']); ?>
+    <?php elseif ($field['field_type']==='term_reference'): ?><?php render_term_reference($field,$field['field_value']); ?>
     <?php elseif ($external): ?><?php render_external_sources($field['field_value']); ?>
     <?php elseif ($asParagraphs): ?><?php render_field_paragraphs($field['field_value']); ?>
     <?php elseif ($field['field_type']==='url' && valid_field_value(['field_type'=>'url','required_flag'=>0],$field['field_value'])): ?>
@@ -116,4 +117,21 @@ function render_public_fields(array $fields,bool $paragraphs=false,bool $labels=
     <?php elseif($field['field_type']==='boolean'): ?><?= $field['field_value']==='1'?'Да':'Нет' ?>
     <?php else: ?><?= e($field['field_value']) ?><?php endif; ?></dd>
     <?php endforeach; ?></dl><?php
+}
+
+function render_term_reference(array $field,string $value): void
+{
+    if($term=field_term_value($field,$value)){
+        echo '<a href="'.e(url('term.php?id='.$term['id'])).'">'.e($term['label']).'</a>';
+    }
+}
+function render_type_navigation(int $id,string $active): void
+{
+    $links=['settings'=>['Основные настройки','admin/type-edit.php?id='],'fields'=>['Поля','admin/type-fields.php?id='],'taxonomy'=>['Словари','admin/type-taxonomy.php?id=']];
+    echo '<nav class="form-actions" aria-label="Настройки типа материала">';
+    foreach($links as $key=>[$label,$path]){
+        echo '<a class="button'.($active===$key?'':' secondary').'"'.($active===$key?' aria-current="page"':'').' href="'.e(url($path.$id)).'">'.e($label).'</a> ';
+    }
+    if(is_superadmin(current_user())){echo '<a class="button secondary" href="'.e(url(page_presentation_url('material','type',$id))).'">Расширенная компоновка</a>';}
+    echo '</nav>';
 }

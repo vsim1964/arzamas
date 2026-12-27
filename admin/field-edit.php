@@ -14,13 +14,13 @@ try{
  $data=$field??['machine_name'=>'','label'=>'','field_type'=>'text','required_flag'=>0,'public_flag'=>1,'weight'=>$nextWeight,'options_json'=>'[]','help_text'=>''];
  $position=$id?field_display_position(site_settings(),$id):'after';
  $optionsText=implode("\n",field_options($data));
- $types=content_types();
+ $types=content_types();$vocabs=vocabularies();$termVocab=$field&&$field['field_type']==='term_reference'?(field_options($field)[0]??''):'';
  $reference=$field&&$field['field_type']==='entity_reference'?reference_settings($id):null;
  $targetId=(int)($reference['target_type_id']??0);$multiple=(bool)($reference['multiple_flag']??false);
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verify_csrf();
   $data=['machine_name'=>$field['machine_name']??trim(post_string('machine_name')),'label'=>trim(post_string('label')),'field_type'=>$field['field_type']??post_string('field_type'),'required_flag'=>post_string('required_flag')==='1'?1:0,'public_flag'=>post_string('public_flag')==='1'?1:0,'weight'=>post_string('weight'),'options_json'=>$field['options_json']??'[]','help_text'=>trim(post_string('help_text'))];
-  if(!$field){$targetId=material_id(post_string('target_type'));$multiple=post_string('multiple_flag')==='1';}
+  if(!$field){$termVocab=post_string('term_vocabulary');$targetId=material_id(post_string('target_type'));$multiple=post_string('multiple_flag')==='1';}
   $optionsText=$field?implode("\n",field_options($field)):post_string('options');
   $position=isset($_POST['display_position'])?post_string('display_position'):$position;
   try{
@@ -29,8 +29,11 @@ try{
    if(!$field&&$data['field_type']==='select'){$data['options_json']=json_encode(parse_field_options($optionsText),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);}
    $pdo=database();$pdo->beginTransaction();
    try{
+    field_structure_lock($pdo);
+    if(!$field&&$data['field_type']==='term_reference'){$data['options_json']=json_encode([$termVocab],JSON_THROW_ON_ERROR);if(!field_term_vocabulary($data)){throw new InvalidArgumentException('Выберите словарь.');}}
     if($id){
      $pdo->prepare('UPDATE cms_content_fields SET label=?,required_flag=?,public_flag=?,weight=?,help_text=? WHERE id=? AND type_id=?')->execute([$data['label'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['help_text'],$id,$typeId]);
+     field_shared_update($pdo,$id,$data['label'],$data['help_text']);
      $newId=$id;
     }else{
      if($data['field_type']==='entity_reference'&&!content_type($targetId)){throw new InvalidArgumentException('Выберите допустимый тип связанных материалов.');}
@@ -58,6 +61,9 @@ page_start('Настройка поля',true);
 <?php if(!$id||$data['field_type']==='entity_reference'): ?><fieldset data-reference-settings <?= $data['field_type']!=='entity_reference'?'hidden':'' ?>><legend>Настройки связи</legend>
 <label for="target_type">Тип связанного материала</label><select id="target_type" name="target_type" <?= $id?'disabled':'' ?>><option value="">— Выберите тип —</option><?php foreach($types as $target): ?><option value="<?= e($target['id']) ?>" <?= $targetId===(int)$target['id']?'selected':'' ?>><?= e($target['label']) ?></option><?php endforeach; ?></select>
 <label class="checkbox-label"><input type="checkbox" name="multiple_flag" value="1" <?= $multiple?'checked':'' ?> <?= $id?'disabled':'' ?>> Разрешить несколько связанных материалов</label><small>Тип назначения и множественность после создания не меняются.</small></fieldset><?php endif; ?>
+<?php if(!$id||$data['field_type']==='term_reference'): ?><fieldset data-term-reference-settings <?= $data['field_type']!=='term_reference'?'hidden':'' ?>><legend>Источник значений</legend>
+<label for="term_vocabulary">Словарь</label><select id="term_vocabulary" name="term_vocabulary" <?= $id?'disabled':'' ?>><option value="">— Выберите словарь —</option><?php foreach($vocabs as $v): ?><option value="<?= e($v['machine_name']) ?>" <?= $termVocab===$v['machine_name']?'selected':'' ?>><?= e($v['label']) ?></option><?php endforeach; ?></select><small>Один термин из словаря. Сам словарь отдельно подключать к типу не нужно. <a href="<?= e(url('admin/taxonomy.php')) ?>">Управление словарями</a>.</small></fieldset><?php endif; ?>
+<?php if($id&&field_shared_key(site_settings(),$id)): ?><p class="notice">Общее поле: название и подсказка изменятся во всех подключённых типах. Обязательность, видимость и место вывода настраиваются отдельно.</p><?php endif; ?>
 <label class="checkbox-label"><input type="checkbox" name="required_flag" value="1" <?= $data['required_flag']?'checked':'' ?>> Обязательное поле</label>
 <label class="checkbox-label"><input type="checkbox" name="public_flag" value="1" <?= $data['public_flag']?'checked':'' ?>> Показывать на публичной странице</label>
 <label for="display_position">Место отображения на странице материала</label><select id="display_position" name="display_position"><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>" <?= $position===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>

@@ -49,6 +49,7 @@ function view_catalog(): array
         $expr='(SELECT fv.field_value FROM cms_field_values fv WHERE fv.material_id=m.id AND fv.field_id='.$id.')';
         $entry=['label'=>$f['type_label'].' — '.$f['label'],'kind'=>$f['field_type'],'expr'=>$expr,'custom'=>true];
         if($f['field_type']==='select'){$entry['options']=array_map(fn($v)=>['value'=>(string)$v,'label'=>(string)$v],field_options($f));}
+        if($f['field_type']==='term_reference'){$entry['options']=[];foreach(field_term_choices($f) as $key=>$label){$entry['options'][]=['value'=>(string)$key,'label'=>$label];}}
         $fields['f_'.$id]=$entry;
     }
     foreach(vocabularies() as $vocab){
@@ -65,20 +66,20 @@ function view_operators(string $kind): array
         'text','textarea','url'=>['contains'=>'Содержит','eq'=>'Равно','neq'=>'Не равно'],
         'integer','decimal','date'=>['eq'=>'Равно','neq'=>'Не равно','gte'=>'Не меньше','lte'=>'Не больше','gt'=>'Больше','lt'=>'Меньше'],
         'entity_reference'=>['eq'=>'Ссылается на','neq'=>'Не ссылается на'],
-        'select','boolean','term'=>['eq'=>'Равно / содержит термин','neq'=>'Не равно / не содержит термин'],
+        'select','boolean','term','term_reference'=>['eq'=>'Равно / содержит термин','neq'=>'Не равно / не содержит термин'],
         default=>[]
     };
 }
 
 function view_sortable(array $field): bool
 {
-    return isset($field['expr']) && !in_array($field['kind'],['textarea','image','term'],true);
+    return isset($field['expr']) && !in_array($field['kind'],['textarea','image','term','term_reference'],true);
 }
 
 function view_valid_value(array $field,string $value): bool
 {
     if($value===''||strlen($value)>2048||preg_match('//u',$value)!==1){return false;}
-    if(in_array($field['kind'],['term','select','entity_reference'],true)){
+    if(in_array($field['kind'],['term','select','entity_reference','term_reference'],true)){
         return in_array($value,array_column($field['options']??[],'value'),true);
     }
     if($field['kind']==='boolean'){return in_array($value,['0','1'],true);}

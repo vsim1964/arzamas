@@ -55,16 +55,17 @@ function type_json_decode(string $raw): array
                 if(!$options){throw new InvalidArgumentException('Список значений должен содержать варианты: '.$key);}
                 foreach($options as $v){if(!is_string($v)||!valid_label($v)||trim($v)!==$v||preg_match('/\R/u',$v)){throw new InvalidArgumentException('Некорректный вариант списка: '.$key);}}
                 if(count(array_unique($options,SORT_STRING))!==count($options)){throw new InvalidArgumentException('Повтор вариантов списка: '.$key);}
-            }elseif($options){throw new InvalidArgumentException('Варианты допустимы только для списка: '.$key);}
+            }elseif($kind==='term_reference'){if(count($options)!==1){throw new InvalidArgumentException('Укажите словарь: '.$key);}$options=[type_json_name($options[0])];}elseif($options){throw new InvalidArgumentException('Варианты допустимы только для списка: '.$key);}
             $target=null;$multiple=false;
             if($kind==='entity_reference'){
                 $target=type_json_name($f->target_type??null);$multiple=type_json_bool($f,'multiple',false);
             }elseif(property_exists($f,'target_type')||property_exists($f,'multiple')){throw new InvalidArgumentException('Настройки связи допустимы только для ссылки: '.$key);}
             $position=$f->display_position??'legacy';
             if(!is_string($position)||!isset(field_display_positions()[$position])){throw new InvalidArgumentException('Недопустимое место отображения поля: '.$key);}
+            $shared=$f->shared_key??'';if(!is_string($shared)||($shared!==''&&!preg_match('/\A[a-f0-9]{32}\z/D',$shared))){throw new InvalidArgumentException('Некорректный ключ общего поля.');}
             $fields[$key]=['machine_name'=>$key,'label'=>type_json_text($f->label??null,true),'field_type'=>$kind,
                 'required'=>type_json_bool($f,'required',false),'public'=>type_json_bool($f,'public',true),'weight'=>$weight,
-                'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple,'display_position'=>$position];
+                'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple,'display_position'=>$position,'shared_key'=>$shared];
         }
         $vocabs=[];
         foreach(type_json_list($row->vocabularies??[],'vocabularies',200) as $v){
@@ -91,7 +92,7 @@ function type_json_snapshot(PDO $pdo,bool $lock=false): array
     $fields=$pdo->query('SELECT * FROM cms_content_fields ORDER BY id'.$suffix)->fetchAll();
     $refs=$pdo->query('SELECT * FROM cms_reference_fields ORDER BY field_id'.$suffix)->fetchAll();
     $bindings=$pdo->query('SELECT * FROM cms_type_vocabularies ORDER BY type_id,vocabulary_id'.$suffix)->fetchAll();
-    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' OR name LIKE 'field_shared_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
     return compact('types','vocabs','fields','refs','bindings','settings');
 }
 function type_json_catalog(array $snapshot): array
@@ -110,7 +111,7 @@ function type_json_catalog(array $snapshot): array
             'required'=>(bool)$f['required_flag'],'public'=>(bool)$f['public_flag'],'weight'=>(int)$f['weight'],
             'options'=>field_options($f),'help_text'=>$f['help_text'],
             'target_type'=>$r?($byId[(int)$r['target_type_id']]??null):null,'multiple'=>$r?(bool)$r['multiple_flag']:false,
-            'display_position'=>field_display_position($snapshot['settings'],$id)];
+            'display_position'=>field_display_position($snapshot['settings'],$id),'shared_key'=>field_shared_key($snapshot['settings'],$id)];
     }
     foreach($snapshot['bindings'] as $b){$types[$byId[(int)$b['type_id']]]['vocabularies'][]=$vById[(int)$b['vocabulary_id']];}
     return ['types'=>$types,'vocabs'=>$vocabs];
@@ -118,6 +119,9 @@ function type_json_catalog(array $snapshot): array
 function type_json_plan(array $input,array $snapshot): array
 {
     $catalog=type_json_catalog($snapshot);$types=$catalog['types'];$vocabs=$catalog['vocabs'];
+    $sharedDefs=[];
+    $definition=static fn($f)=>array_intersect_key($f,array_flip(['machine_name','label','help_text','field_type','options','target_type','multiple']));
+    foreach($types as $t){foreach($t['fields'] as $f){if($f['shared_key']!==''){$sharedDefs[$f['shared_key']]=$definition($f);}}}
     $plan=[];$counts=['types_new'=>0,'types_kept'=>0,'fields_new'=>0,'fields_kept'=>0,'bindings_new'=>0,'bindings_kept'=>0,'differences'=>0];
     foreach($input as $name=>$row){
         $old=$types[$name]??null;
@@ -130,6 +134,12 @@ function type_json_plan(array $input,array $snapshot): array
                 throw new InvalidArgumentException('Не найден тип назначения '.$f['target_type'].' для '.$name.'.'.$key.'. Импортируйте его вместе с файлом или заранее создайте.');
             }
             $prior=$old['fields'][$key]??null;
+            if($f['field_type']==='term_reference'&&!isset($vocabs[$f['options'][0]])){throw new InvalidArgumentException('Сначала импортируйте словарь '.$f['options'][0].'.');}
+            if($f['shared_key']!==''){
+                if(isset($sharedDefs[$f['shared_key']])&&$sharedDefs[$f['shared_key']]!==$definition($f)){throw new InvalidArgumentException('Несовместимое определение общего поля '.$key.'.');}
+                if($prior&&$prior['shared_key']!==$f['shared_key']){throw new InvalidArgumentException('Общее поле конфликтует с существующим полем '.$key.'.');}
+                $sharedDefs[$f['shared_key']]=$definition($f);
+            }
             // Immutable field settings must agree; do not silently bind the wrong type.
             if($prior&&($prior['field_type']!==$f['field_type']||$prior['target_type']!==$f['target_type']||
                 $prior['multiple']!==$f['multiple']||$prior['options']!==$f['options'])){
@@ -182,6 +192,7 @@ function type_json_apply(PDO $pdo,array $input,string $expected): array
                     json_encode($f['options'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$f['help_text']]);
                 $fieldId=(int)$pdo->lastInsertId();
                 field_display_save($pdo,$fieldId,$f['display_position']??'legacy');
+                field_shared_save($pdo,$fieldId,$f['shared_key']??'');
                 if($f['target_type']!==null){$ref->execute([$fieldId,$ids[$f['target_type']],(int)$f['multiple']]);}
             }
             foreach($p['vocabularies'] as $v=>$new){if($new){$binding->execute([$id,$catalog['vocabs'][$v]]);}}

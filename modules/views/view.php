@@ -4,7 +4,7 @@ declare(strict_types=1);
 function render_view_input(array $field,string $name,string $value): void
 {
     $kind=$field['kind'];
-    if(in_array($kind,['select','term','boolean','entity_reference'],true)){
+    if(in_array($kind,['select','term','boolean','entity_reference','term_reference'],true)){
         $options=$kind==='boolean'?[['value'=>'0','label'=>'Нет'],['value'=>'1','label'=>'Да']]:$field['options'];
         ?><select name="<?= e($name) ?>"><option value="">— Все —</option><?php foreach($options as $option): ?><option value="<?= e($option['value']) ?>" <?= $value===$option['value']?'selected':'' ?>><?= e($option['label']) ?></option><?php endforeach; ?></select><?php
     }else{
@@ -33,7 +33,8 @@ function render_view_cell(string $key,array $field,array $row): void
     if($field['kind']==='entity_reference'){render_reference_links($row['references'][$key]??[]);return;}
     $value=$row['values'][$key]??'';
     if($value===''){return;}
-    if($field['kind']==='boolean'){echo $value==='1'?'Да':'Нет';}
+    if($field['kind']==='term_reference'){foreach($field['options'] as $option){if($option['value']===$value){$term=taxonomy_term((int)$value);if($term){echo '<a href="'.e(url('term.php?id='.$term['id'])).'">'.e($term['label']).'</a>';}break;}}}
+    elseif($field['kind']==='boolean'){echo $value==='1'?'Да':'Нет';}
     elseif($field['kind']==='url'&&valid_field_value(['field_type'=>'url','required_flag'=>0],$value)){?><a href="<?= e($value) ?>" rel="nofollow noreferrer"><?= e($value) ?></a><?php }
     else{echo e($value);}
 }

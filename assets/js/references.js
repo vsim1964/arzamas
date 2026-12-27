@@ -20,6 +20,10 @@
   }
   const kind = document.querySelector("#field_type");
   const settings = document.querySelector("[data-reference-settings]");
+  const terms = document.querySelector("[data-term-reference-settings]");
+  const options = document.querySelector("#options");
+  if (kind && terms) { const update = () => { terms.hidden = kind.value !== "term_reference"; }; kind.addEventListener("change", update); update(); }
+  if (kind && options) { const update = () => { const hide = kind.value !== "select"; options.hidden = hide; if(options.previousElementSibling) options.previousElementSibling.hidden = hide; if(options.nextElementSibling) options.nextElementSibling.hidden = hide; }; kind.addEventListener("change", update); update(); }
   if (kind && settings) {
     const update = () => { settings.hidden = kind.value !== "entity_reference"; };
     kind.addEventListener("change", update);

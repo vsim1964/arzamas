@@ -149,6 +149,50 @@ try{
     field_display_save($pdo,$positionField,'legacy');
     expect(field_display_position(site_settings(),$positionField)==='legacy','return to previous behavior clears stored position');
 
+    // A vocabulary field is independent of ordinary taxonomy assignments.
+    require_once CMS_ROOT.'/modules/types/exchange.php';
+    $pdo->exec("INSERT INTO cms_vocabularies(machine_name,label,description) VALUES('test_authors_340','Authors','')");
+    $vocabId=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO cms_terms(vocabulary_id,label,description) VALUES(?,'Test Author 340','')")->execute([$vocabId]);
+    $termId=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'test_author_340','Author','term_reference',?,'')")->execute([$positionType,'["test_authors_340"]']);
+    $authorField=(int)$pdo->lastInsertId();
+    $f=content_field($positionType,$authorField);
+    expect(valid_field_value($f,(string)$termId)&&!valid_field_value($f,'999999999'),'term membership validation');
+    ob_start();render_custom_field($f,(string)$termId);$editor=ob_get_clean();
+    expect(str_contains($editor,'Test Author 340')&&str_contains($editor,'selected'),'term is selected in the material editor');
+    $pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)')->execute([$positionId,$authorField,(string)$termId]);
+    $public=public_field_values($positionId);
+    ob_start();render_positioned_fields($public,'header');$html=ob_get_clean();
+    expect(str_contains($html,'Test Author 340')&&str_contains($html,'term.php?id='.$termId),'term link on the public article');
+    expect(in_array($positionId,array_map('intval',array_column(published_term_materials($termId,1),'id')),true),'author page includes published article');
+    $catalog=view_catalog();expect(view_valid_value($catalog['f_'.$authorField],(string)$termId),'Views validates term field filter');
+    ob_start();render_view_cell('f_'.$authorField,$catalog['f_'.$authorField],['values'=>['f_'.$authorField=>(string)$termId]]);$cell=ob_get_clean();
+    expect(str_contains($cell,'Test Author 340'),'Views renders term label');
+    try{field_term_require_deletable($pdo,$vocabId,$termId);throw new RuntimeException('Expected term protection');}
+    catch(InvalidArgumentException $e){expect(true,'used term protected');}
+    try{field_term_require_deletable($pdo,$vocabId);throw new RuntimeException('Expected vocabulary protection');}
+    catch(InvalidArgumentException $e){expect(true,'used vocabulary protected');}
+    $pdo->exec("INSERT INTO cms_content_types(machine_name,label,description) VALUES('test_shared_340','Shared fields','')");
+    $otherType=(int)$pdo->lastInsertId();
+    field_display_save($pdo,$authorField,'header');
+    $otherField=field_shared_attach($pdo,$authorField,$otherType);
+    $settings=site_settings();$key=field_shared_key($settings,$authorField);
+    expect($key!==''&&$key===field_shared_key($settings,$otherField)&&field_display_position($settings,$otherField)==='header','shared field attachment preserves configuration');
+    field_shared_update($pdo,$otherField,'Author updated','Shared help');
+    expect(content_field($positionType,$authorField)['label']==='Author updated'&&content_field($otherType,$otherField)['help_text']==='Shared help','shared field metadata synchronized');
+    $types=type_json_decode(type_json_export($pdo));
+    expect($types['test_shared_340']['fields']['test_author_340']['shared_key']===$key,'shared group survives type export and decode');
+    $typePlan=type_json_preview($pdo,$types);
+    expect($typePlan['counts']['fields_new']===0,'shared type JSON compatible with existing data');
+    $portable=material_json_decode(material_json_export($pdo,$positionId),'2026-12-20');
+    $new=array_values($portable)[0];expect($new['fields']['test_author_340']===['Test Author 340'],'portable term path exported');
+    $new['key']='author_roundtrip_340';$new['data']['title']='Author round-trip 340';
+    $input=['author_roundtrip_340'=>$new];$plan=material_json_preview($pdo,$input);
+    material_json_apply($pdo,$input,$plan['hash'],$author);
+    $newId=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='author_roundtrip_340'")->fetchColumn();
+    expect(field_values($newId)[$authorField]===(string)$termId,'portable term path imported');
+
 }finally{
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }

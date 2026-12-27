@@ -20,6 +20,7 @@ try{
 page_start('Словари типа материала',true);
 ?>
 <p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><h1>Словари: <?= e($type['label']) ?></h1>
+<?php render_type_navigation($id,'taxonomy'); ?>
 <p>Подключённые словари появятся в форме создания и редактирования материалов этого типа. Можно выбирать несколько терминов.</p>
 <?php if($errorMessage): ?><p class="notice error"><?= e($errorMessage) ?></p><?php endif; ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>

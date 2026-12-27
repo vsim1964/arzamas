@@ -217,6 +217,14 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false,array $source
         $values=[];$refs=[];$termIds=[];
         foreach($defs as $f){
             $name=$f['machine_name'];$fid=(int)$f['id'];$value=$r['fields'][$name]??null;
+            if($f['field_type']==='term_reference'){
+                if($value===null||$value===''){if($f['required_flag']){throw new InvalidArgumentException('Заполните поле '.$name.'.');}continue;}
+                $path=material_json_list($value,64,'путь термина');
+                if(!$path){throw new InvalidArgumentException('Пустой путь термина.');}
+                foreach($path as $part){if(!is_string($part)||!valid_label($part)){throw new InvalidArgumentException('Некорректное название термина.');}}
+                $v=field_term_vocabulary($f);if(!$v){throw new InvalidArgumentException('Словарь не найден.');}
+                $values[$fid]=(string)material_json_term_path(vocabulary_terms((int)$v['id']),$path);continue;
+            }
             if($f['field_type']!=='entity_reference'){
                 $v=material_json_scalar($f,$value);if($v!==''){$values[$fid]=$v;}continue;
             }
@@ -351,6 +359,9 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
                 if($f['field_type']==='entity_reference'){
                     $ref=[];foreach($values[$fid] as $target){$ref[]=$ensure((int)$target);}
                     $fields[$f['machine_name']]=$ref;
+                }elseif($f['field_type']==='term_reference'){
+                    $v=field_term_vocabulary($f);if(!$v){throw new InvalidArgumentException('Словарь не найден.');}
+                    $fields[$f['machine_name']]=material_json_term_names(vocabulary_terms((int)$v['id']),(int)$values[$fid]);
                 }else{$fields[$f['machine_name']]=$values[$fid];}
             }
             $taxonomy=[];$selected=array_fill_keys(material_term_ids($id),true);
