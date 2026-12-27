@@ -22,13 +22,18 @@ check344(str_contains($html,'slot=field&amp;field=7')&&str_contains($html,'&lt;�
 $lib=[['id'=>1,'kind'=>'text','label'=>'test','enabled'=>1]];
 $a=layout_normalize('material','native',[['block_id'=>'1','region'=>'right','weight'=>'10','enabled'=>'1']],$lib);
 $ak=layout_key('material','active');$dk=layout_key('material','draft');
-check344(page_presentation_status([$ak=>json_encode($a),$dk=>json_encode($a)],'material')==='Опубликована','unchanged draft not called unpublished');
+check344(page_presentation_status([$ak=>json_encode($a),$dk=>json_encode($a)],'material')==='Собственная компоновка','unchanged draft not called unpublished');
 $b=$a;$b['items'][0]['region']='left';
-check344(str_contains(page_presentation_status([$ak=>json_encode($a),$dk=>json_encode($b)],'material'),'неопубликованные'),'changed draft status');
-check344(str_contains(page_presentation_status([$dk=>json_encode($b)],'material'),'ещё не опубликована'),'draft only');
+check344(layout_has_archive([$ak=>json_encode($a),$dk=>json_encode($b)],'material'),'changed draft status');
+check344(layout_has_archive([$dk=>json_encode($b)],'material')&&page_presentation_status([$dk=>json_encode($b)],'material')==='Штатный шаблон','draft only');
 $row=['scope'=>'material','level'=>'scope','id'=>0,'stage'=>'active','placement'=>$a['items'][0]];
 $pair=field_layout_usage_groups([$row,array_replace($row,['stage'=>'draft'])]);
 check344(count($pair)===1&&$pair[0]['active_count']===1&&$pair[0]['draft_count']===1,'identical placement grouped');
 check344(count(field_layout_usage_groups([$row,array_replace($row,['stage'=>'draft','placement'=>$b['items'][0]])]))===2,'changed placement distinct');
 
 check344(layout_target_usage_label('home','scope',0)==='Единственная страница','home label does not repeat page kind');
+check344(!layout_has_archive([$ak=>json_encode($a),$dk=>json_encode($a)],'material'),'identical old settings need no archive');
+$group=['id'=>2,'kind'=>'material_fields','label'=>'Group','enabled'=>1];
+check344(str_starts_with(layout_placement_explanation('home','scope',0,['enabled'=>true],$group,['home_kind'=>'default']),'Не отображается:'),'home catalog cannot show material fields');
+check344(str_starts_with(layout_placement_explanation('material','scope',0,['enabled'=>true],$group,[]),'Условный вывод:'),'material group conditional, not actual visibility');
+check344(str_contains(layout_placement_explanation('material','scope',0,['enabled'=>false],$group,[]),'отключён'),'disabled placement explanation');

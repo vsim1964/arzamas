@@ -9,12 +9,29 @@ function field_structure_actions(): array
 
 function field_structure_missing(PDO $pdo,array $field): int
 {
+    $where=field_structure_missing_condition($field);
     $id=(int)$field['id'];
-    $where=$field['field_type']==='entity_reference'
-        ?'NOT EXISTS (SELECT 1 FROM cms_material_references r WHERE r.source_id=m.material_id AND r.field_id=?)'
-        :"NOT EXISTS (SELECT 1 FROM cms_field_values v WHERE v.material_id=m.material_id AND v.field_id=? AND TRIM(v.field_value)<>'')";
     $q=$pdo->prepare('SELECT COUNT(*) FROM cms_material_type_map m WHERE m.type_id=? AND '.$where);
     $q->execute([(int)$field['type_id'],$id]);return (int)$q->fetchColumn();
+}
+
+function field_structure_missing_condition(array $field): string
+{
+    return $field['field_type']==='entity_reference'
+        ?'NOT EXISTS (SELECT 1 FROM cms_material_references r WHERE r.source_id=m.material_id AND r.field_id=?)'
+        :"NOT EXISTS (SELECT 1 FROM cms_field_values v WHERE v.material_id=m.material_id AND v.field_id=? AND TRIM(v.field_value)<>'')";
+}
+function field_structure_missing_examples(PDO $pdo,array $field,array $user): array
+{
+    $q=$pdo->prepare('SELECT a.id,a.title,a.status,a.author_id FROM cms_material_type_map m JOIN cms_materials a ON a.id=m.material_id WHERE m.type_id=? AND '.field_structure_missing_condition($field).' ORDER BY a.id LIMIT 20');
+    $q->execute([(int)$field['type_id'],(int)$field['id']]);
+    $out=[];
+    foreach($q->fetchAll() as $row){
+        $type=(int)$field['type_id'];
+        if(!material_can_read($user,$row,$type)){continue;}
+        $out[]=['id'=>(int)$row['id'],'title'=>$row['title'],'edit'=>material_permission($user,'edit',$row,$type)];
+    }
+    return $out;
 }
 
 function field_structure_plan(PDO $pdo,int $scope,array $ids,string $action,string $position=''): array

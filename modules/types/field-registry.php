@@ -76,14 +76,14 @@ function field_registry_context(): array
     unset($p);
     foreach($settings as $key=>$value){
         if(!$target=layout_parse_key((string)$key)){continue;}
-        if($value===''){continue;}
+        if($value===''||$target['stage']!=='active'){continue;}
         try{$layouts[]=$target+['items'=>layout_decode($value)['items']];}catch(Throwable $e){$invalid[]=(string)$key;}
     }
     $views=[];
     foreach(views_list() as $view){
         try{$views[]=$view+['config'=>view_decode($view)];}catch(Throwable $e){$invalid[]='Массив №'.$view['id'];}
     }
-    return ['blocks'=>block_library_list(),'placements'=>$placements,'layouts'=>$layouts,'views'=>$views,'invalid'=>$invalid];
+    return ['blocks'=>block_library_list(),'placements'=>$placements,'layouts'=>$layouts,'views'=>$views,'invalid'=>$invalid,'settings'=>$settings];
 }
 function field_registry_usage(array $field,array $context): array
 {
@@ -106,16 +106,22 @@ function field_registry_usage(array $field,array $context): array
         $blocks[$id]=$byId[$id]+['match'=>'group'];
         return true;
     };
-    $placements=[];$layouts=[];
+    $placements=[];$layouts=[];$excluded=[];
     foreach($context['placements'] as $p){
         if($matches((int)$p['id'],$p)){$placements[]=$p;}
     }
     foreach($context['layouts'] as $layout){
         foreach($layout['items'] as $p){
-            if($matches((int)$p['block_id'],$p)){$layouts[]=$layout+['placement'=>$p];}
+            if(!$matches((int)$p['block_id'],$p)||$layout['stage']!=='active'){continue;}
+            $row=$layout+['placement'=>$p];$block=$blocks[(int)$p['block_id']];
+            if(isset($context['settings'])){
+                $row['explanation']=layout_placement_explanation($layout['scope'],$layout['level'],$layout['id'],$p,$block,$context['settings'],$field);
+                if(str_starts_with($row['explanation'],'Не отображается:')){$excluded[]=$row;continue;}
+            }
+            $layouts[]=$row;
         }
     }
-    return ['blocks'=>$blocks,'views'=>$views,'placements'=>$placements,'layouts'=>$layouts];
+    return ['blocks'=>$blocks,'views'=>$views,'placements'=>$placements,'layouts'=>$layouts,'excluded'=>$excluded];
 }
 function field_delete_dependencies(int $id): array
 {
@@ -138,9 +144,12 @@ function field_require_deletable(int $id): void
 function field_registry_usage_summary(array $usage): string
 {
     $parts=[];
-    foreach(['blocks'=>'Блоки','placements'=>'Размещения','layouts'=>'Компоновки','views'=>'Массивы'] as $key=>$label){
-        $count=$key==='layouts'?count(field_layout_usage_groups($usage[$key])):count($usage[$key]);
-        if($count){$parts[]=$label.': '.$count;}
+    $direct=count(array_filter($usage['blocks'],static fn($b)=>$b['match']==='direct'));
+    $conditional=count($usage['blocks'])-$direct;
+    if($direct){$parts[]='Отдельные блоки: '.$direct;}
+    if($conditional){$parts[]='Через группы или массивы: '.$conditional;}
+    foreach(['placements'=>'Обычные размещения','layouts'=>'Возможные размещения в компоновках','views'=>'Массивы'] as $key=>$label){
+        if($count=count($usage[$key])){$parts[]=$label.': '.$count;}
     }
     return $parts?implode('; ',$parts):'Нет зарегистрированных зависимостей';
 }

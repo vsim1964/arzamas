@@ -244,3 +244,63 @@ function layout_target_usage_label(string $scope,string $level,int $id): string
     $name=layout_target_label($scope,$level,$id)??('№'.$id);
     return $level==='type'?'Материалы типа «'.$name.'»':$name;
 }
+
+// The former draft key remains readable, but saving the editor never overwrites it.
+function layout_has_archive(array $settings,string $scope,string $level='scope',int $id=0): bool
+{
+    $d=$settings[layout_key($scope,'draft',$level,$id)]??'';
+    $a=$settings[layout_key($scope,'active',$level,$id)]??'';
+    if($d===''){return false;}
+    try{return $a===''||layout_decode($d)!==layout_decode($a);}
+    catch(Throwable $e){return true;}
+}
+function layout_save_current(PDO $pdo,string $scope,array $layout,array $library,string $level='scope',int $id=0): void
+{
+    layout_validate_active($scope,$layout,$library);
+    $pdo->beginTransaction();
+    try{
+        layout_clear_identical_archive($pdo,$scope,$level,$id);
+        layout_save($pdo,$scope,'active',$layout,$level,$id);
+        $pdo->commit();
+    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}
+function layout_clear_identical_archive(PDO $pdo,string $scope,string $level,int $id): void
+{
+    $a=layout_key($scope,'active',$level,$id);$d=layout_key($scope,'draft',$level,$id);
+    $q=$pdo->prepare('SELECT name,value FROM cms_settings WHERE name IN (?,?) FOR UPDATE');
+    $q->execute([$a,$d]);$settings=$q->fetchAll(PDO::FETCH_KEY_PAIR);
+    if(!empty($settings[$d])&&!layout_has_archive($settings,$scope,$level,$id)){
+        $pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute([$d]);
+    }
+}
+function layout_reset_current(PDO $pdo,string $scope,string $level,int $id): void
+{
+    $pdo->beginTransaction();
+    try{
+        layout_clear_identical_archive($pdo,$scope,$level,$id);
+        theme_setting_set($pdo,layout_key($scope,'active',$level,$id),'');
+        $pdo->commit();
+    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}
+
+// Describe configuration, not an assertion that a block produced output.
+function layout_placement_explanation(string $scope,string $level,int $id,array $placement,array $block,array $settings,?array $field=null): string
+{
+    if(empty($placement['enabled'])||empty($block['enabled'])){return 'Не отображается: отключён блок или размещение';}
+    $required=block_context_kind($block['kind']);
+    if($field&&(int)($field['id']??0)>0&&empty($field['public_flag'])&&$required==='material'){return 'Не отображается: поле скрыто на сайте';}
+    if(!block_context_scope_compatible($block['kind'],$scope)){return 'Не отображается: блок не подходит к этому виду страницы';}
+    if($scope==='home'&&$required==='material'){
+        $kind=$settings['home_kind']??'default';$mid=material_id($settings['home_id']??'');
+        if($kind!=='material'||!$mid||site_target_path('material',$mid)===null){return 'Не отображается: главная страница не выводит отдельный материал';}
+        if($field&&(int)$field['type_id']>0&&(int)(content_type_for_material($mid)['id']??0)!==(int)$field['type_id']){
+            return 'Не отображается: на главной материал другого типа';
+        }
+    }
+    if($field&&(int)$field['type_id']>0&&$scope==='material'){
+        $type=$level==='type'?$id:($level==='page'?(int)(content_type_for_material($id)['id']??0):0);
+        if($type&&$type!==(int)$field['type_id']){return 'Не отображается: другой тип материала';}
+    }
+    if($required!==null){return 'Условный вывод: нужен соответствующий объект и данные; для поля — разрешение публичного вывода';}
+    return 'Размещён в настройках; вывод зависит от содержимого блока и действующей компоновки';
+}

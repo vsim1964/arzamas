@@ -39,15 +39,8 @@ function page_presentation_snapshot(array $settings,string $scope,string $level,
 }
 function page_presentation_status(array $settings,string $scope,string $level='scope',int $id=0): string
 {
-    $a=$settings[layout_key($scope,'active',$level,$id)]??'';$d=$settings[layout_key($scope,'draft',$level,$id)]??'';
-    if($a!==''){
-        if($d!==''){
-            try{if(layout_decode($a)!==layout_decode($d)){return 'Опубликована, есть неопубликованные изменения';}}
-            catch(Throwable $e){return 'Опубликована, проверьте черновик';}
-        }
-        return 'Опубликована';
-    }
-    return $d!==''?'Черновик, ещё не опубликована':($level==='scope'?'Штатный шаблон':'Действует общая компоновка или шаблон');
+    $a=$settings[layout_key($scope,'active',$level,$id)]??'';
+    return $a!==''?'Собственная компоновка':($level==='scope'?'Штатный шаблон':'Действует общая компоновка или шаблон');
 }
 function page_presentation_sample(string $scope,string $level,int $id): ?string
 {

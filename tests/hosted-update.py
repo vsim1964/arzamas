@@ -177,6 +177,33 @@ def run():
                     check(status == 200 and "Nav field" in field_page, "field presentation opened")
                     check(request(f"/admin/type-blocks.php?id={tid}")[0] == 200, "context block list opened")
                     check(request(f"/admin/layout.php?scope=material&level=type&id={tid}")[0] == 200, "direct layout opened")
+                    # A normal editor save applies immediately; an older unpublished layout stays untouched.
+                    layout_path = "/admin/layout.php?scope=home"
+                    fixture = """require 'core/bootstrap.php';$p=database();$id=block_save(0,array_replace(block_definition_defaults(),['label'=>'345 group fixture','kind'=>'material_fields']));layout_save($p,'home','active',layout_defaults());layout_save($p,'home','draft',['mode'=>'native','items'=>[['block_id'=>$id,'region'=>'content','weight'=>42,'enabled'=>true,'show_title'=>false]]]);echo $id;"""
+                    layout_bid = php("-r", fixture, env=env, cwd=site)
+                    status, layout_page, _ = request(layout_path)
+                    check(status == 200 and "Сохранить компоновку" in layout_page and "Сохранить черновик" not in layout_page and "Открыть архив прежних настроек" in layout_page, "single layout save with archived settings")
+                    layout_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', layout_page)[1]
+                    layout_snapshot = """require 'core/bootstrap.php';$s=site_settings();echo json_encode([$s[layout_key('home','active')]??'', $s[layout_key('home','draft')]??'']);"""
+                    original_layouts = php("-r", layout_snapshot, env=env, cwd=site)
+                    def layout_post(action, **extra):
+                        form = dict(csrf=layout_csrf, action=action, form_complete="1", mode="native", add_block=layout_bid, add_region="content")
+                        form.update(extra)
+                        return request(layout_path, urllib.parse.urlencode(form), "application/x-www-form-urlencoded")
+                    check(layout_post("save", csrf="bad")[0] == 403, "layout save CSRF")
+                    status, added, _ = layout_post("add")
+                    check(status == 200 and "345 group fixture" in added and "главная страница не выводит отдельный материал" in added, "context explanation and add without saving")
+                    check(php("-r", layout_snapshot, env=env, cwd=site) == original_layouts, "add does not change current or archived layout")
+                    item = {"items[0][block_id]":layout_bid,"items[0][region]":"content","items[0][weight]":"10","items[0][enabled]":"1"}
+                    check(layout_post("save", **item)[0] == 303, "layout save applies immediately")
+                    new_layouts = json.loads(php("-r", layout_snapshot, env=env, cwd=site))
+                    check(json.loads(new_layouts[0])["items"][0]["weight"] == 10 and new_layouts[1] == json.loads(original_layouts)[1], "active updated and archive untouched")
+                    status, registry_page, _ = request(f"/admin/fields.php?field=f_{fid}")
+                    check(status == 200 and "главная страница не выводит отдельный материал" in registry_page, "field registry explains unavailable home placement")
+                    check(layout_post("reset", confirm_reset="1")[0] == 303, "reset active layout")
+                    reset_layouts = json.loads(php("-r", layout_snapshot, env=env, cwd=site))
+                    check(reset_layouts[0] == "" and reset_layouts[1] == new_layouts[1], "restore default without deleting archive")
+                    check(request(layout_path+"&archive=1")[0] == 200, "archive can be opened explicitly")
                     check(request("/admin/type-presentation.php?id=0")[0] == 404, "invalid type rejected")
                     field_token = re.search(r'name="csrf" value="([a-f0-9]+)"', field_page)[1]
                     def save_field(**overrides):
@@ -236,7 +263,7 @@ def run():
                     # Explicit fixture guarantees a material exists without a value.
                     php("-r", f"require 'core/bootstrap.php';$p=database();$mid=material_save(0,['title'=>'Missing field fixture','body'=>'Test','summary'=>'','material_date'=>'2026-12-19','status'=>'draft'],null,1);$p->prepare('INSERT INTO cms_material_type_map(material_id,type_id) VALUES(?,?)')->execute([$mid,{tid}]);", env=env, cwd=site)
                     status, blocked_preview, _ = bulk_settings("field_required")
-                    check("Материалов без значения" in blocked_preview and "Операция заблокирована" in blocked_preview and 'name="token"' not in blocked_preview, "required field with missing values blocked")
+                    check("Материалов без значения" in blocked_preview and "Операция заблокирована" in blocked_preview and "Missing field fixture" in blocked_preview and "#additional-fields" in blocked_preview and 'name="token"' not in blocked_preview, "required field with missing values blocked")
                     status, import_page, _ = request("/admin/materials-import.php")
                     check(status == 200 and 'name="materials_json[]" accept=".json,.zip,application/json,application/zip" multiple' in import_page, "batch importer available on updated site")
                     import_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', import_page)[1]

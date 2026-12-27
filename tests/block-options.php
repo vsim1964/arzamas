@@ -40,7 +40,7 @@ block_style_attributes($options);
 ob_start();render_block_styles();$css=ob_get_clean();
 expect_option(str_contains($css,'nonce="'.block_style_nonce().'"')&&substr_count($css,'width:100%')===1
     &&str_contains($css,'background-color:#d53333!important'),'nonce, deduplication and background');
-$ctx=['blocks'=>[$block],'placements'=>[],'views'=>[],'layouts'=>[['items'=>$d['items']]]];
+$ctx=['blocks'=>[$block],'placements'=>[],'views'=>[],'layouts'=>[['stage'=>'active','items'=>$d['items']]]];
 $usage=field_registry_usage(['id'=>1,'view_keys'=>[],'public_flag'=>true],$ctx);
 expect_option(count($usage['layouts'])===1,'registry respects exclusions');
 foreach([['style'=>['color'=>'red;display:none']],['style'=>['width'=>'url(x)']],['class'=>'a" onclick="x'],['group'=>['mode'=>'wrong']]] as $bad){
