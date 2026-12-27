@@ -151,6 +151,13 @@ def run():
                     check(status == 303 and location.endswith("/admin/core-update.php"), "ZIP installed via remote admin POST")
                     status, page, _ = request("/admin/core-update.php")
                     check(status == 200 and ("Ядро успешно обновлено до версии " + target_version) in page, target_version + " success after redirect")
+                    check(re.search(r'name="backup" value="1" checked', page) and re.search(r'name="external_backup" value="1" checked', page), "backup options checked on fresh form")
+                    # A POST lacking the explicit backup flag must still be rejected. The old
+                    # updater installation test already checks this; exercise the new form using
+                    # an inspection POST with absent fields, which preserves their unchecked state.
+                    status, unchecked_page, _ = upload(action="inspect", backup="", external_backup="")
+                    check(status == 200 and 'name="backup" value="1" checked' not in unchecked_page and 'name="external_backup" value="1" checked' not in unchecked_page, "explicit unchecked update options remain unchecked")
+
                     check((site / "site/config/local.php").read_bytes() == config, "configuration untouched")
                     check((site / "site/uploads/fixture.png").read_bytes() == b"fixture", "uploads untouched")
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")
@@ -171,7 +178,8 @@ def run():
                     status, image_field_page, _ = request(f"/admin/field-edit.php?type={tid}")
                     check(status == 200 and '<option value="image"' in image_field_page, "custom image field option")
                     status, page_settings, _ = request("/admin/page-presentations.php")
-                    check(status == 200 and "Настройки страниц" in page_settings, "page settings overview")
+                    check(status == 200 and "<h1>Компоновки страниц</h1>" in page_settings and "Изменить компоновку" in page_settings, "layout overview with direct editor actions")
+                    check(all(x in page_settings for x in ("<summary>Управление материалами</summary>", "<summary>Таксономия</summary>", "<summary>Система</summary>", "data-admin-nav")), "grouped admin navigation")
                     field_path = f"/admin/type-presentation.php?id={tid}"
                     status, field_page, _ = request(field_path)
                     check(status == 200 and "Nav field" in field_page, "field presentation opened")

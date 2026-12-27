@@ -14,17 +14,25 @@ declare(strict_types=1);
 <link rel="stylesheet" href="<?= e(url('assets/css/rich-editor.css?v='.CMS_VERSION)) ?>">
 <?php if($themed){render_extension_assets();} ?>
 <script src="<?= e(url('assets/js/taxonomy-map.js?v='.substr(hash_file('sha256',CMS_ROOT.'/assets/js/taxonomy-map.js'),0,16))) ?>" defer></script>
+<?php if($admin&&$navUser): ?><script src="<?= e(url('assets/js/admin-navigation.js?v='.CMS_VERSION)) ?>" defer></script><?php endif; ?>
 <?php render_block_styles(); ?>
 </head>
 <body class="<?= $themed?'public-theme theme-'.e($state['key']):($admin?'admin-theme'.(($context['scope']??'')==='material_catalog'?' admin-material-catalog':''):'') ?>">
 <header class="topbar"><div class="wrap topbar-inner">
 <a class="brand" href="<?= e(url()) ?>"><?php if($themed&&$state['logo']!==''): ?><img class="site-logo" src="<?= e(url('logo.php')) ?>" alt=""><?php endif; ?><?= e($state['site_name']) ?><?php if(!$themed): ?> <span><?= e(CMS_DISPLAY_VERSION) ?></span><?php endif; ?></a>
-<nav><a href="<?= e(url()) ?>">Сайт</a><a href="<?= e(url('taxonomy.php')) ?>">Рубрики</a><a href="<?= e(url('views.php')) ?>">Массивы данных</a><a href="<?= e(url('search.php')) ?>">Поиск</a><a href="<?= e(url('admin/')) ?>">Управление</a><?php if($admin&&$navUser): ?>
-<?php if(any_content_permission($navUser)): ?><a href="<?= e(url('admin/materials.php')) ?>">Материалы</a><?php endif; ?>
-<?php foreach(['manage_types'=>['Типы материалов','types.php'],'manage_taxonomy'=>['Таксономия','taxonomy.php'],'manage_views'=>['Массивы данных','views.php'],'manage_blocks'=>['Блоки','blocks.php'],'manage_themes'=>['Оформление','themes.php']] as $permission=>$item): if(has_permission($navUser,$permission)): ?><a href="<?= e(url('admin/'.$item[1])) ?>"><?= e($item[0]) ?></a><?php if($permission==='manage_types'): ?><a href="<?= e(url('admin/fields.php')) ?>">Поля</a><?php endif; ?><?php endif;endforeach; ?>
-<?php if(is_superadmin($navUser)): ?><a href="<?= e(url('admin/modules.php')) ?>">Модули</a><a href="<?= e(url('admin/users.php')) ?>">Пользователи</a><a href="<?= e(url('admin/roles.php')) ?>">Роли</a><a href="<?= e(url('admin/pages.php')) ?>">Страницы</a><a href="<?= e(url('admin/page-presentations.php')) ?>">Настройки страниц</a><a href="<?= e(url('admin/site.php')) ?>">Настройки сайта</a><a href="<?= e(url('admin/maintenance.php')) ?>">Обслуживание</a><?php endif; ?>
-<a href="<?= e(url('admin/glossary.php')) ?>">Словарик</a>
-<?php endif; ?></nav>
+<?php if($admin&&$navUser): $current=basename((string)($_SERVER['SCRIPT_NAME']??'')); ?>
+<nav class="admin-nav" aria-label="Меню управления" data-admin-nav>
+<a href="<?= e(url()) ?>">Сайт</a><a href="<?= e(url('admin/')) ?>"<?= $current==='index.php'?' aria-current="page"':'' ?>>Управление</a>
+<?php foreach(admin_navigation_groups($navUser) as $group=>$items): ?>
+<details class="admin-nav-group"><summary><?= e($group) ?></summary>
+<ul class="admin-nav-items">
+<?php foreach($items as [$name,$path]): ?><li><a href="<?= e(url($path)) ?>"<?= $current===basename($path)?' aria-current="page"':'' ?>><?= e($name) ?></a></li><?php endforeach; ?>
+</ul></details>
+<?php endforeach; ?>
+</nav>
+<?php else: ?>
+<nav><a href="<?= e(url()) ?>">Сайт</a><a href="<?= e(url('taxonomy.php')) ?>">Рубрики</a><a href="<?= e(url('views.php')) ?>">Массивы данных</a><a href="<?= e(url('search.php')) ?>">Поиск</a><a href="<?= e(url('admin/')) ?>">Управление</a></nav>
+<?php endif; ?>
 </div></header>
 <?php render_page_region($regions,'header','wrap region-header'); ?>
 <?php render_page_region($regions,'navigation','wrap region-navigation'); ?>

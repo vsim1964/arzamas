@@ -341,3 +341,21 @@ html.taxonomy-modal-open{overflow:hidden}
 .site-block[data-style-props~="color"] :is(.article-body,.custom-values,.field-paragraphs p,.block-text,.block-html,.block-title,.context-object-title,.material-subtitle,.excerpt){color:inherit!important}
 
 .type-block-table{min-width:760px}.type-block-table th:nth-child(4),.type-block-table td:nth-child(4){min-width:108px;white-space:nowrap}.type-block-table .actions{min-width:110px}.custom-field-image{max-width:100%;height:auto;max-height:420px;object-fit:contain}.field-image-editor img{max-width:240px;max-height:180px;object-fit:contain}.field-image-editor input[type=url]{width:100%}
+
+/* Administrative navigation only: native, keyboard-operable disclosure menus. */
+.admin-theme .topbar-inner{max-width:1440px;min-height:68px;gap:16px;padding-block:10px}
+.admin-theme .admin-nav{align-items:center;justify-content:flex-end;gap:6px 12px}
+.admin-nav-group{position:relative}
+.admin-nav-group summary{cursor:pointer;list-style:none;color:#edf2f6;padding:8px 6px;border-radius:5px;white-space:nowrap}
+.admin-nav-group summary::-webkit-details-marker{display:none}
+.admin-nav-group summary::after{content:"▾";font-size:.8em;margin-inline-start:6px}
+.admin-nav-group[open] summary,.admin-nav-group summary:hover{background:#30465e}
+.admin-nav-group[open] summary::after{content:"▴"}
+.admin-nav-items{position:absolute;top:100%;right:0;z-index:100;min-width:230px;width:max-content;max-width:min(320px,90vw);list-style:none;margin:5px 0 0;padding:6px;background:#fff;border:1px solid #cbd5df;border-radius:8px;box-shadow:0 8px 24px #11243733}
+.admin-nav-items li{margin:0;padding:0}
+.admin-nav-items a{display:block;color:#233044;padding:9px 12px;border-radius:5px;overflow-wrap:anywhere}
+.admin-nav-items a:hover,.admin-nav-items a[aria-current="page"]{background:#e9f1f8;color:#174c80}
+.admin-nav>a[aria-current="page"]{text-decoration:underline;text-underline-offset:4px}
+.admin-nav summary:focus-visible,.admin-nav>a:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.admin-nav-items a:focus-visible{outline:2px solid #175fa8;outline-offset:-2px}
+@media(max-width:950px){.admin-theme .topbar-inner{flex-wrap:wrap;gap:8px}.admin-theme .admin-nav{width:100%;justify-content:flex-start}.admin-nav-group[open]{flex-basis:100%}.admin-nav-items{position:static;min-width:0;width:100%;max-width:none;margin:4px 0}}

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
-foreach(['core/http.php','modules/materials/model.php','modules/site/pages.php','modules/blocks/regions.php','modules/blocks/model.php','modules/blocks/layout.php','modules/users/permissions.php','modules/types/view.php'] as $file){require __DIR__.'/../'.$file;}
+foreach(['core/admin-navigation.php','modules/users/model.php','core/http.php','modules/materials/model.php','modules/site/pages.php','modules/blocks/regions.php','modules/blocks/model.php','modules/blocks/layout.php','modules/users/permissions.php','modules/types/view.php'] as $file){require __DIR__.'/../'.$file;}
 function verify_type_navigation(bool $ok,string $name):void{if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}echo "OK: $name\n";}
 $admin=['role'=>'administrator'];$editor=['role'=>'editor','grants'=>['global'=>['manage_types']]];$manager=['role'=>'editor','grants'=>['global'=>['manage_blocks']]];
 $links=type_navigation_links(7,$admin);
@@ -26,3 +26,14 @@ $settings=[layout_key('material','draft','type',7)=>json_encode($layout),layout_
 $use=type_block_usage(7,$settings,$lib,[$p]);
 verify_type_navigation($use[1]===['Общая компоновка материалов (если нет собственной)','Штатный шаблон: этот тип'],'archive excluded, common layout and placement');
 verify_type_navigation(type_block_usage(8,$settings,$lib,[$p])[1]===['Общая компоновка материалов (если нет собственной)'],'other type not included');
+
+$groups=admin_navigation_groups($admin);
+verify_type_navigation(array_keys($groups)===['Управление материалами','Таксономия','Сайт и оформление','Система','Учётная запись'],'grouped admin menu');
+verify_type_navigation(array_column($groups['Управление материалами'],0)===['Материалы','Создать материал','Типы материалов','Поля','Массивы данных (Arrays)','Блоки','Компоновки страниц'],'material menu order');
+verify_type_navigation(end($groups['Управление материалами'])[1]==='admin/page-presentations.php','dedicated layout overview');
+$restricted=admin_navigation_groups(['role'=>'member','grants'=>['global'=>['manage_taxonomy']]]);
+verify_type_navigation(array_keys($restricted)===['Таксономия','Учётная запись'],'no empty or restricted groups');
+$authorGroups=admin_navigation_groups(['role'=>'member','grants'=>['types'=>[7=>['create','edit_own']]]]);
+verify_type_navigation(array_column($authorGroups['Управление материалами'],0)===['Материалы','Создать материал'],'type-specific author grants');
+verify_type_navigation(array_column(admin_navigation_groups($editor)['Управление материалами'],0)===['Типы материалов','Поля'],'types-only menu');
+verify_type_navigation(admin_navigation_groups(null)===[],'no management groups for anonymous user');

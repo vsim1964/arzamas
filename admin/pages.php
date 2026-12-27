@@ -36,7 +36,7 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start('Страницы',true);
 ?>
-<div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a></p><h1>Страницы сайта</h1></div><div class="actions"><a href="<?= e(url('admin/page-presentations.php')) ?>">Настройки страниц</a> <a href="<?= e(url('admin/site.php#page-addresses')) ?>">Адреса страниц</a> <a href="<?= e(url('admin/menus.php')) ?>">Меню</a> <a href="<?= e(url('admin/blocks.php')) ?>">Блоки</a></div></div>
+<div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a></p><h1>Страницы сайта</h1></div><div class="actions"><a href="<?= e(url('admin/page-presentations.php')) ?>">Компоновки страниц</a> <a href="<?= e(url('admin/site.php#page-addresses')) ?>">Адреса страниц</a> <a href="<?= e(url('admin/menus.php')) ?>">Меню</a> <a href="<?= e(url('admin/blocks.php')) ?>">Блоки</a></div></div>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Настройки каталога сохранены.</p><?php endif; ?>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <section class="panel"><h2>Реестр типов страниц</h2><p>Страницы определяются по существующим объектам и системным маршрутам. Создавать копии материалов для реестра не требуется.</p>

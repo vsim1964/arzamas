@@ -9,7 +9,11 @@ $admin=require_admin();
 $allowed=core_update_web_allowed($_SERVER,config());
 if(!$allowed){http_response_code(403);}
 $error='';$info=null;$hash='';
-if($_SERVER['REQUEST_METHOD']==='POST'){
+// Defaults apply only to a fresh form. An explicit unchecked POST stays unchecked.
+$isPost=($_SERVER['REQUEST_METHOD']??'GET')==='POST';
+$backupChecked=!$isPost||post_string('backup')==='1';
+$externalChecked=!$isPost||post_string('external_backup')==='1';
+if($isPost){
     if(!$allowed){exit('Обновление ядра недоступно. Проверьте настройки site/config/local.php.');}
     verify_csrf();
     $hash=post_string('sha256');
@@ -27,10 +31,12 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         if($zip->open($upload['tmp_name'],ZipArchive::RDONLY)!==true){throw new InvalidArgumentException('ZIP недоступен.');}
         try{$plans=core_migration_package($zip,$info['manifest']);core_migration_preflight(database(),$plans,$info['from_schema']);}
         finally{$zip->close();}
+        $requiresInternal=$info['from_schema']!==$info['to_schema']||$plans;
+        if($requiresInternal){$externalChecked=false;}
         if($action==='install'){
             if(post_string('backup')!=='1'){throw new InvalidArgumentException('Сначала сохраните независимую резервную копию базы и папки сайта.');}
             $external=post_string('external_backup')==='1';
-            if($external&&($info['from_schema']!==$info['to_schema']||$plans)){
+            if($external&&$requiresInternal){
                 throw new InvalidArgumentException('При миграции схемы БД требуется встроенная проверенная резервная копия.');
             }
             core_update_exclusive();
@@ -53,7 +59,7 @@ page_start('Обновление ядра',true);
 <p><a href="<?= e(url('admin/maintenance.php')) ?>">Обслуживание</a></p>
 <section class="panel">
 <p>Установленная версия: <?= e(CMS_VERSION) ?>; схема БД: <?= e(schema_version(database())) ?>.</p>
-<p class="notice">Установка доступна по HTTP и HTTPS, Автоматическая копия данных сохраняется перед заменой файлов (до 32 МБ). Для обновления без миграции схемы БД можно явно выбрать ранее созданную внешнюю копию базы и файлов. HTTPS рекомендуется: по HTTP пароль передаётся без шифрования. Закройте другие вкладки сайта и остановите фоновые задания. До установки сохраните независимую копию базы и всей папки сайта вне веб-каталога. Используйте только доверенный ZIP и отдельно опубликованный SHA-256.</p>
+<p class="notice">Установка доступна по HTTP и HTTPS. По умолчанию выбрана ранее созданная внешняя копия базы и файлов, поэтому встроенный снимок данных (до 32 МБ) не создаётся. Чтобы использовать встроенный снимок, снимите вторую галочку. При миграции схемы БД он обязателен. HTTPS рекомендуется: по HTTP пароль передаётся без шифрования. Закройте другие вкладки сайта и остановите фоновые задания. До установки сохраните независимую копию базы и всей папки сайта вне веб-каталога. Используйте только доверенный ZIP и отдельно опубликованный SHA-256.</p>
 <?php if(is_string($success)&&$success===CMS_VERSION): ?><p class="notice">Ядро успешно обновлено до версии <?= e($success) ?>. Проверьте сайт и административную панель.</p><?php if(is_string($savedBackup)): ?><p>Резервная копия до обновления: <code>site/config/<?= e($savedBackup) ?></code>. Скачайте через файловый менеджер хостинга.</p><?php endif; ?><?php endif; ?>
 <?php if(!$allowed): ?><p class="notice error">Обновление недоступно: проверьте настройки доступа. См. раздел «Доступ» в docs/CORE_UPDATES.md.</p><?php else: ?>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
@@ -61,8 +67,9 @@ page_start('Обновление ядра',true);
 <?= csrf_field() ?>
 <label>ZIP-пакет <input type="file" name="package" accept=".zip,application/zip" required></label>
 <label>SHA-256 (из доверенного источника, отдельно от ZIP) <input type="text" name="sha256" value="<?= e($hash) ?>" maxlength="64" pattern="[A-Fa-f0-9]{64}" required></label>
-<label class="checkbox-label"><input type="checkbox" name="backup" value="1"> Резервные копии базы и файлов созданы; доверяю источнику пакета</label>
-<label class="checkbox-label"><input type="checkbox" name="external_backup" value="1"> Использовать внешнюю резервную копию хостинга вместо встроенной (только без миграции схемы БД)</label>
+<p class="notice">Обе галочки предварительно отмечены. CMS не проверяет наличие внешней копии. Устанавливайте обновление только после фактического создания свежих копий базы и файлов; без них восстановление может быть невозможно.</p>
+<label class="checkbox-label"><input type="checkbox" name="backup" value="1"<?= $backupChecked?' checked':'' ?>> Резервные копии базы и файлов созданы; доверяю источнику пакета</label>
+<label class="checkbox-label"><input type="checkbox" name="external_backup" value="1"<?= $externalChecked?' checked':'' ?>> Использовать внешнюю резервную копию хостинга вместо встроенной (только без миграции схемы БД)</label>
 <label>Текущий пароль администратора (только для установки) <input type="password" name="current_password" maxlength="72" autocomplete="current-password"></label>
 <div class="form-actions"><button name="action" value="inspect">Проверить пакет</button><button name="action" value="install">Установить обновление</button></div>
 </form>
@@ -73,7 +80,7 @@ page_start('Обновление ядра',true);
 <dt>Файлы ядра</dt><dd><?= e($info['files']) ?></dd>
 <dt>Запланировано удалений</dt><dd><?= e($info['delete']) ?></dd>
 <dt>SHA-256</dt><dd><?= e($info['sha256']) ?></dd></dl>
-<?php if($info['to_schema']!==$info['from_schema']): ?><p class="notice">Этот пакет добавляет столбцы БД. План совместим с текущей схемой.</p><?php endif; ?>
+<?php if($info['to_schema']!==$info['from_schema']): ?><p class="notice">Этот пакет меняет схему БД. Требуется встроенная резервная копия; галочка внешней копии снята.</p><?php endif; ?>
 <p>Установка не производилась.</p>
 <?php endif; ?>
 <?php endif; ?>

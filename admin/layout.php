@@ -67,7 +67,7 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start('Конструктор компоновок',true);
 ?>
-<div class="admin-header"><div><p><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">Настройки страницы</a> / Компоновки</p><h1>Конструктор компоновок</h1></div><div class="actions"><a href="<?= e(url('admin/block-library.php')) ?>">Библиотека блоков</a></div></div>
+<div class="admin-header"><div><p><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">Настройки страницы</a> / <a href="<?= e(url('admin/page-presentations.php')) ?>">Компоновки страниц</a></p><h1>Конструктор компоновок</h1></div><div class="actions"><a href="<?= e(url('admin/block-library.php')) ?>">Библиотека блоков</a></div></div>
 <?php if($scope==='material'&&$level==='type'&&!$orphan): ?><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a> / <?= e($label) ?></p><?php render_type_navigation($id,'layout'); ?><?php endif; ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
