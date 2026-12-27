@@ -165,7 +165,13 @@ def run():
                     tid, fid, other_fid = json.loads(php("-r", type_fixture, env=env, cwd=site))
                     types_path = "/admin/types.php"
                     status, type_list, _ = request(types_path)
-                    check(status == 200 and all(label in type_list for label in ("Представление полей", "Компоновка блоков", "Блоки")), "type actions visible")
+                    check(status == 200 and all(label in type_list for label in ("Настройка группового вывода полей", "Компоновка страницы", "Блоки")), "type actions visible")
+                    status, arrays_page, _ = request("/admin/views.php")
+                    check(status == 200 and "Массивы данных (Arrays)" in arrays_page and "Создать массив" in arrays_page, "array terminology")
+                    status, image_field_page, _ = request(f"/admin/field-edit.php?type={tid}")
+                    check(status == 200 and '<option value="image"' in image_field_page, "custom image field option")
+                    status, page_settings, _ = request("/admin/page-presentations.php")
+                    check(status == 200 and "Настройки страниц" in page_settings, "page settings overview")
                     field_path = f"/admin/type-presentation.php?id={tid}"
                     status, field_page, _ = request(field_path)
                     check(status == 200 and "Nav field" in field_page, "field presentation opened")
