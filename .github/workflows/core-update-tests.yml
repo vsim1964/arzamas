@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y php-cli php-zip php-gd php-xml php-mbstring apache2-bin
+          sudo apt-get install -y php-cli php-zip php-gd php-xml php-mbstring php-sqlite3 apache2-bin
           php -m | grep -x zip
       - run: |
           php -l admin/core-update.php
@@ -64,6 +64,7 @@ jobs:
           php tests/type-navigation.php
           php tests/layouts.php
           php tests/field-registry.php
+          php tests/field-settings.php
           php tests/page-presentations.php
           php tests/material-exchange.php
           php tests/security.php

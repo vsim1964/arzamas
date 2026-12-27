@@ -11,14 +11,14 @@ function standard_field_registry(): array
         ['body','Основной текст','html','material_text',['body','summary'],'Необязательное'],
         ['image_name','Основное изображение','image','material_image',['image'],'Необязательное'],
         ['sidebar_image','Дополнительное изображение','image','material_sidebar_image',[],'Необязательное'],
-        ['author_id','Автор','user','material_author',['author'],'Учётная запись создателя'],
+        ['author_id','Публикатор','user','material_author',['author'],'Автоматически: учётная запись создателя материала'],
         ['material_date','Дата публикации','date','material_date',['date'],'Задаётся редактором'],
         ['updated_at','Дата изменения','datetime','material_updated',['updated_at'],'Автоматически'],
         ['status','Статус','status','material_status',['status'],'Редакционный цикл'],
     ];
     $out=[];
     foreach($rows as [$name,$label,$kind,$block,$views,$source]){
-        $out[]=['key'=>'s_'.$name,'id'=>0,'type_id'=>0,'type_label'=>'Все типы','machine_name'=>$name,'label'=>$label,'field_type'=>$kind,'public_flag'=>1,'block_kind'=>$block,'view_keys'=>$views,'source'=>$source];
+        $out[]=['key'=>'s_'.$name,'id'=>0,'type_id'=>0,'type_label'=>'Все типы','machine_name'=>$name==='author_id'?'publisher_id':$name,'label'=>$label,'field_type'=>$kind,'public_flag'=>1,'block_kind'=>$block,'view_keys'=>$views,'source'=>$source];
     }
     return $out;
 }
@@ -132,4 +132,15 @@ function field_delete_dependencies(int $id): array
 function field_require_deletable(int $id): void
 {
     if($deps=field_delete_dependencies($id)){throw new InvalidArgumentException('Сначала устраните зависимости: '.implode('; ',$deps).'.');}
+}
+
+
+function field_registry_usage_summary(array $usage): string
+{
+    $parts=[];
+    foreach(['blocks'=>'Блоки','placements'=>'Размещения','layouts'=>'Компоновки','views'=>'Views'] as $key=>$label){
+        $count=count($usage[$key]);
+        if($count){$parts[]=$label.': '.$count;}
+    }
+    return $parts?implode('; ',$parts):'Нет зарегистрированных зависимостей';
 }

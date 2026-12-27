@@ -19,3 +19,7 @@ $ctx=['blocks'=>[['id'=>1,'kind'=>'material_field','body'=>'7'],['id'=>2,'kind'=
 'layouts'=>[['stage'=>'draft','items'=>[['block_id'=>2,'region'=>'left']]],['stage'=>'active','items'=>[['block_id'=>3,'region'=>'content']]]]];
 $u=field_registry_usage($f,$ctx);
 check_registry(count($u['blocks'])===3&&count($u['views'])===1&&count($u['placements'])===1&&count($u['layouts'])===2,'direct, grouped and indirect usages');
+
+check_registry($standard['publisher_id']['label']==='Публикатор'&&$standard['publisher_id']['key']==='s_author_id'&&$standard['publisher_id']['view_keys']===['author']&&$standard['publisher_id']['block_kind']==='material_author','publisher label and stable compatibility keys');
+check_registry(field_registry_usage_summary($u)==='Блоки: 3; Размещения: 1; Компоновки: 2; Views: 1','usage counts');
+check_registry(field_registry_usage_summary(['blocks'=>[],'placements'=>[],'layouts'=>[],'views'=>[]])==='Нет зарегистрированных зависимостей','empty usage summary');

@@ -32,6 +32,9 @@ try{
     field_structure_lock($pdo);
     if(!$field&&$data['field_type']==='term_reference'){$data['options_json']=json_encode([$termVocab],JSON_THROW_ON_ERROR);if(!field_term_vocabulary($data)){throw new InvalidArgumentException('Выберите словарь.');}}
     if($id){
+     $locked=content_field($typeId,$id);
+     if(!$locked||$locked['field_type']!==$field['field_type']||$locked['options_json']!==$field['options_json']){throw new InvalidArgumentException('Структура поля изменилась. Откройте форму заново.');}
+     if($data['required_flag']&&!$locked['required_flag']&&field_structure_missing($pdo,$locked)>0){throw new InvalidArgumentException('Есть материалы без значения этого поля. Сначала заполните их.');}
      $pdo->prepare('UPDATE cms_content_fields SET label=?,required_flag=?,public_flag=?,weight=?,help_text=? WHERE id=? AND type_id=?')->execute([$data['label'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['help_text'],$id,$typeId]);
      field_shared_update($pdo,$id,$data['label'],$data['help_text']);
      $newId=$id;
@@ -51,13 +54,13 @@ try{
 }catch(Throwable $error){unavailable($error);}
 page_start('Настройка поля',true);
 ?>
-<p><a href="<?= e(url($back)) ?>"><?= ($_GET['return']??'')==='fields'?'Все поля':e($type['label']).' — поля' ?></a></p><section class="panel narrow"><h1><?= $id?'Редактирование поля':'Добавление поля' ?></h1>
+<p><a href="<?= e(url($back)) ?>"><?= ($_GET['return']??'')==='fields'?'Все поля':e($type['label']).' — поля' ?></a></p><section class="panel narrow"><h1><?= $id?'Редактирование поля':'Добавление нового поля' ?></h1>
 <?php if($errorMessage): ?><p class="notice error"><?= e($errorMessage) ?></p><?php endif; ?>
 <form method="post"><?= csrf_field() ?>
 <label for="label">Название</label><input id="label" name="label" required maxlength="160" value="<?= e($data['label']) ?>">
 <label for="machine_name">Системное имя</label><input id="machine_name" name="machine_name" required maxlength="64" pattern="[a-z][a-z0-9_]{0,63}" value="<?= e($data['machine_name']) ?>" <?= $id?'readonly':'' ?>>
 <label for="field_type">Вид поля</label><select id="field_type" name="field_type" <?= $id?'disabled':'' ?>><?php foreach($kinds as $key=>$label): ?><option value="<?= e($key) ?>" <?= $data['field_type']===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
-<?php if(!$id||$data['field_type']==='select'): ?><label for="options">Варианты списка (только для вида «Список значений»)</label><textarea id="options" name="options" rows="4" <?= $id?'readonly':'' ?>><?= e($optionsText) ?></textarea><small>Один вариант на строку. Вид поля, системное имя и варианты списка после создания пока неизменяемы.</small><?php endif; ?>
+<?php if(!$id||$data['field_type']==='select'): ?><label for="options">Варианты списка (только для вида «Список значений»)</label><textarea id="options" name="options" rows="4" <?= $id?'readonly':'' ?>><?= e($optionsText) ?></textarea><small>Один вариант на строку. Вид поля, системное имя и варианты списка после создания не меняются.</small><?php endif; ?>
 <?php if(!$id||$data['field_type']==='entity_reference'): ?><fieldset data-reference-settings <?= $data['field_type']!=='entity_reference'?'hidden':'' ?>><legend>Настройки связи</legend>
 <label for="target_type">Тип связанного материала</label><select id="target_type" name="target_type" <?= $id?'disabled':'' ?>><option value="">— Выберите тип —</option><?php foreach($types as $target): ?><option value="<?= e($target['id']) ?>" <?= $targetId===(int)$target['id']?'selected':'' ?>><?= e($target['label']) ?></option><?php endforeach; ?></select>
 <label class="checkbox-label"><input type="checkbox" name="multiple_flag" value="1" <?= $multiple?'checked':'' ?> <?= $id?'disabled':'' ?>> Разрешить несколько связанных материалов</label><small>Тип назначения и множественность после создания не меняются.</small></fieldset><?php endif; ?>
@@ -66,7 +69,7 @@ page_start('Настройка поля',true);
 <?php if($id&&field_shared_key(site_settings(),$id)): ?><p class="notice">Общее поле: название и подсказка изменятся во всех подключённых типах. Обязательность, видимость и место вывода настраиваются отдельно.</p><?php endif; ?>
 <label class="checkbox-label"><input type="checkbox" name="required_flag" value="1" <?= $data['required_flag']?'checked':'' ?>> Обязательное поле</label>
 <label class="checkbox-label"><input type="checkbox" name="public_flag" value="1" <?= $data['public_flag']?'checked':'' ?>> Показывать на публичной странице</label>
-<label for="display_position">Место отображения на странице материала</label><select id="display_position" name="display_position"><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>" <?= $position===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
+<label for="display_position">Место автоматического отображения на странице материала</label><select id="display_position" name="display_position"><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>" <?= $position===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
 <small>Поле автоматически появляется в редакторе материалов типа «<?= e($type['label']) ?>». Выбранное место выводит заполненное публичное поле автоматически, без создания блока. При выборе «Как раньше» сохраняется обычный вывод шаблона или ручных блоков. Изменение действует сразу; черновик компоновки не требуется.</small>
 <label for="weight">Порядок (меньшее число — выше)</label><input id="weight" name="weight" type="number" min="-10000" max="10000" required value="<?= e($data['weight']) ?>"><small>Для нового поля автоматически предлагается следующий номер с шагом 10. Можно изменить.</small>
 <label for="help_text">Подсказка при заполнении</label><textarea id="help_text" name="help_text" rows="3"><?= e($data['help_text']) ?></textarea>

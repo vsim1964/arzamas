@@ -6,7 +6,7 @@ function bulk_sections(): array
     return [
         'materials'=>['Материалы','admin/materials.php','materials','cms_materials','title',['field_edit','publish','review','draft','delete']],
         'types'=>['Типы материалов','admin/types.php','manage_types','cms_content_types','label',['delete']],
-        'fields'=>['Поля типа','admin/type-fields.php?id=','manage_types','cms_content_fields','label',['show','hide','delete'],'type_id'],
+        'fields'=>['Поля типа','admin/type-fields.php?id=','manage_types','cms_content_fields','label',['show','hide','field_required','field_optional','field_position','delete'],'type_id'],
         'vocabularies'=>['Словари','admin/taxonomy.php','manage_taxonomy','cms_vocabularies','label',['delete']],
         'terms'=>['Термины','admin/terms.php?vocab=','manage_taxonomy','cms_terms','label',['delete'],'vocabulary_id'],
         'bindings'=>['Словари типа','admin/type-taxonomy.php?id=','manage_types','cms_vocabularies','label',['attach','detach']],
@@ -23,7 +23,7 @@ function bulk_sections(): array
 function bulk_actions(): array
 {
     return ['field_edit'=>'Изменить значение поля','publish'=>'Опубликовать','review'=>'На редактуру','draft'=>'Перевести в черновики','delete'=>'Удалить','show'=>'Показывать на сайте',
-        'hide'=>'Скрыть на сайте','attach'=>'Подключить','detach'=>'Отключить словари','enable'=>'Включить',
+        'hide'=>'Скрыть на сайте','field_required'=>'Сделать обязательными','field_optional'=>'Сделать необязательными','field_position'=>'Изменить место автоматического отображения','attach'=>'Подключить','detach'=>'Отключить словари','enable'=>'Включить',
         'disable'=>'Отключить','block'=>'Заблокировать','unblock'=>'Разблокировать'];
 }
 function bulk_config(string $section): array
@@ -87,6 +87,7 @@ function bulk_one(string $section,array $c,int $scope,string $action,int $id,arr
 {
     $row=bulk_row($section,$c,$scope,$id);
     if(!$row||!bulk_allowed($section,$action,$row,$user)){throw new InvalidArgumentException('Запись недоступна или защищена.');}
+    if($section==='fields'&&in_array($action,field_structure_actions(),true)){throw new InvalidArgumentException('Используйте предварительную проверку структуры поля.');}
     if($section==='materials'){
         if($action==='delete'){remove_image(delete_managed_material($id));}
         else{material_change_status($id,$action==='publish'?'published':$action);}

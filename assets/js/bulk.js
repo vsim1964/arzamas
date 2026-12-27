@@ -7,9 +7,10 @@ document.querySelectorAll('[data-bulk-form]').forEach(form=>{
         const ids=rows.filter(x=>x.checked).map(x=>x.value);
         form.elements.ids.value=JSON.stringify(ids);
         count.textContent='Выбрано: '+ids.length;
-        const limit=select.value==='field_edit'?250:5000;
+        const limited=['field_edit','field_required','field_optional','field_position'].includes(select.value);
+        const limit=limited?250:5000;
         button.disabled=!ids.length||ids.length>limit||!select.value;
-        count.textContent='Выбрано: '+ids.length+(select.value==='field_edit'?' (до 250 для полей)':'');
+        count.textContent='Выбрано: '+ids.length+(limited?' (до 250)':'');
         if(all){all.checked=rows.length>0&&ids.length===rows.length;all.indeterminate=ids.length>0&&ids.length<rows.length;all.disabled=!rows.length;}
     }
     rows.forEach(x=>x.addEventListener('change',refresh));

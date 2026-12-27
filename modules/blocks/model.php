@@ -29,7 +29,7 @@ function block_registry(): array
         'material_subtitle'=>['label'=>'Подзаголовок материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_summary'=>['label'=>'Анонс материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_date'=>['label'=>'Дата публикации','category'=>'Контекстные: материал','context'=>'material'],
-        'material_author'=>['label'=>'Автор (имя учётной записи)','category'=>'Контекстные: материал','context'=>'material'],
+        'material_author'=>['label'=>'Публикатор (имя учётной записи)','category'=>'Контекстные: материал','context'=>'material'],
         'material_updated'=>['label'=>'Дата изменения','category'=>'Контекстные: материал','context'=>'material'],
         'material_status'=>['label'=>'Статус материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_field'=>['label'=>'Отдельное дополнительное поле','category'=>'Контекстные: материал','context'=>'material'],

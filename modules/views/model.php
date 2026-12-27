@@ -25,7 +25,7 @@ function view_catalog(): array
 {
     $fields=[
         'title'=>['label'=>'Заголовок','kind'=>'text','expr'=>'m.title'],
-        'author'=>['label'=>'Автор (имя учётной записи)','kind'=>'text','expr'=>'(SELECT u.username FROM cms_users u WHERE u.id=m.author_id)'],
+        'author'=>['label'=>'Публикатор (имя учётной записи)','kind'=>'text','expr'=>'(SELECT u.username FROM cms_users u WHERE u.id=m.author_id)'],
         'status'=>['label'=>'Статус материала','kind'=>'text','expr'=>'m.status'],
         'date'=>['label'=>'Дата публикации','kind'=>'date','expr'=>'m.material_date'],
         'created_at'=>['label'=>'Время создания','kind'=>'datetime','expr'=>'m.created_at'],

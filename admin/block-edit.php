@@ -14,7 +14,7 @@ try{
     if(!$row){$kind=$_GET['kind']??'';if(is_string($kind)&&isset($registry[$kind])){$data['kind']=$kind;$data['label']=$registry[$kind]['label'];$data['show_title']=(in_array($registry[$kind]['category'],['Системные','Источники страниц','Расширения'],true)||block_context_kind($kind)!==null?0:1);}}
     if(!$row&&$data['kind']==='material_field'){
         $fieldId=material_id($_GET['field_id']??'');
-        foreach($publicFields as $f){if((int)$f['id']===$fieldId){$data['body']=(string)$fieldId;$data['label']=$f['label'];$data['show_title']=1;break;}}
+        foreach($publicFields as $f){if((int)$f['id']===$fieldId&&(!$contextType||isset($contextFields[$fieldId]))){$data['body']=(string)$fieldId;$data['label']=$f['label'];$data['show_title']=1;break;}}
     }
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();

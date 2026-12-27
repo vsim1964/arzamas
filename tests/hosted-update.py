@@ -183,6 +183,54 @@ def run():
                     check(save_field()[0] == 303, "field presentation saves")
                     state = php("-r", f"require 'core/bootstrap.php';echo json_encode([content_field({tid},{fid})['weight'],field_display_position(site_settings(),{fid}),field_display_position(site_settings(),{other_fid})]);", env=env, cwd=site)
                     check(json.loads(state) == [42, "header", "legacy"] or json.loads(state) == ["42", "header", "legacy"], "field presentation isolated and persisted")
+                    # Bulk field settings are scoped to one type and never modify data or field structures.
+                    field_list_path = f"/admin/type-fields.php?id={tid}"
+                    status, fields_page, _ = request(field_list_path)
+                    check(status == 200 and all(x in fields_page for x in ("Добавить новое поле", "Правило заполнения", "Публикатор", "publisher_id", "Автоматическое отображение", "Использование", "Создать блок")), "new field table labels")
+                    check("Изменить вид поля" not in fields_page and "Сделать обязательными" in fields_page and "Сделать необязательными" in fields_page, "approved bulk actions only")
+                    check(f"field_id={fid}" in fields_page and f"field=f_{fid}#usage" in fields_page, "field block creation and usage links")
+                    status, block_page, _ = request(f"/admin/block-edit.php?type={tid}&kind=material_field&field_id={fid}")
+                    check(status == 200 and re.search(r'<option value="'+str(fid)+r'" selected>', block_page) is not None, "new block selects correct field")
+                    status, publisher_page, _ = request("/admin/fields.php?field=s_author_id")
+                    check(status == 200 and "Публикатор" in publisher_page, "legacy field registry key preserved")
+                    def bulk_settings(action, ids=None, **overrides):
+                        form = dict(csrf=field_token, section="fields", scope=tid, operation=action, ids=json.dumps(ids if ids is not None else [fid]), stage="preview")
+                        form.update(overrides)
+                        return request("/admin/bulk.php", urllib.parse.urlencode(form), "application/x-www-form-urlencoded")
+                    def settings_preview(action, ids, position=""):
+                        form = dict(csrf=field_token, scope=tid, operation=action, ids=json.dumps(ids), field_settings_stage="preview", position=position)
+                        return request("/admin/field-structure.php", urllib.parse.urlencode(form), "application/x-www-form-urlencoded")
+                    def settings_apply(preview, **overrides):
+                        token = re.search(r'name="token" value="([a-f0-9]+)"', preview)[1]
+                        form = dict(csrf=field_token, field_settings_stage="apply", token=token, confirmed="1")
+                        form.update(overrides)
+                        return request("/admin/field-structure.php", urllib.parse.urlencode(form), "application/x-www-form-urlencoded")
+                    check(bulk_settings("field_position", csrf="bad")[0] == 403, "field settings CSRF")
+                    check("относится к другому типу" in bulk_settings("field_position", [other_fid])[1], "cross-type field selection rejected")
+                    check("Выберите место автоматического отображения" in settings_preview("field_position", [fid], "wrong")[1], "invalid automatic position rejected")
+                    check(bulk_settings("field_position")[0] == 200, "bulk position chooser")
+                    # Snapshot before preview, verify no mutation, stale token and post-confirmation isolation.
+                    before_settings = php("-r", snapshot, env=env, cwd=site)
+                    status, position_preview, _ = settings_preview("field_position", [fid], "sidebar")
+                    check(status == 200 and "В правой колонке" in position_preview and "Сохранить настройки" in position_preview, "bulk position preview")
+                    check(php("-r", snapshot, env=env, cwd=site) == before_settings, "field settings preview writes nothing")
+                    php("-r", f"require 'core/bootstrap.php';field_display_save(database(),{fid},'before');", env=env, cwd=site)
+                    check("Повторите предварительную проверку" in settings_apply(position_preview)[1], "stale field settings plan rejected")
+                    status, position_preview, _ = settings_preview("field_position", [fid], "sidebar")
+                    check("Изменено полей: 1" in settings_apply(position_preview)[1], "confirmed bulk position saved")
+                    check("устарело" in settings_apply(position_preview)[1], "field settings token single use")
+                    state = php("-r", f"require 'core/bootstrap.php';echo json_encode([field_display_position(site_settings(),{fid}),field_display_position(site_settings(),{other_fid})]);", env=env, cwd=site)
+                    check(json.loads(state) == ["sidebar", "legacy"], "bulk position isolated from other type")
+                    # Empty type can be made required and optional. Populated type with missing values cannot.
+                    other_type = int(php("-r", f"require 'core/bootstrap.php';echo database()->query('SELECT type_id FROM cms_content_fields WHERE id={other_fid}')->fetchColumn();", env=env, cwd=site))
+                    status, required_preview, _ = bulk_settings("field_required", [other_fid], scope=other_type)
+                    check("Сохранить настройки" in required_preview and "Изменено полей: 1" in settings_apply(required_preview)[1], "bulk required setting")
+                    status, optional_preview, _ = bulk_settings("field_optional", [other_fid], scope=other_type)
+                    check("Изменено полей: 1" in settings_apply(optional_preview)[1], "bulk optional setting")
+                    # Explicit fixture guarantees a material exists without a value.
+                    php("-r", f"require 'core/bootstrap.php';$p=database();$mid=material_save(0,['title'=>'Missing field fixture','body'=>'Test','summary'=>'','material_date'=>'2026-12-19','status'=>'draft'],null,1);$p->prepare('INSERT INTO cms_material_type_map(material_id,type_id) VALUES(?,?)')->execute([$mid,{tid}]);", env=env, cwd=site)
+                    status, blocked_preview, _ = bulk_settings("field_required")
+                    check("Материалов без значения" in blocked_preview and "Операция заблокирована" in blocked_preview and 'name="token"' not in blocked_preview, "required field with missing values blocked")
                     status, import_page, _ = request("/admin/materials-import.php")
                     check(status == 200 and 'name="materials_json[]" accept=".json,.zip,application/json,application/zip" multiple' in import_page, "batch importer available on updated site")
                     import_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', import_page)[1]
@@ -263,6 +311,7 @@ def run():
                     check(request("/admin/core-update.php")[0] == 403, "member cannot access updater")
                     check(request(field_path)[0] == 403, "member cannot manage field presentation")
                     check(request(f"/admin/type-blocks.php?id={tid}")[0] == 403, "member cannot manage contextual blocks")
+                    check(request("/admin/field-structure.php", urllib.parse.urlencode(dict(field_settings_stage="preview")), "application/x-www-form-urlencoded")[0] == 403, "member cannot change field settings")
                     check(request("/admin/seo.php")[0] == 403, "member cannot access SEO settings")
                     for name in ("maintenance", "users", "user-edit", "roles", "role-edit", "modules", "module-install", "site", "layout", "menus", "materials-export", "materials-import", "types", "taxonomy", "views", "blocks", "themes", "materials"):
                         check(request("/admin/" + name + ".php")[0] == 403, "member without grants denied: " + name)

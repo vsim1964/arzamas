@@ -49,8 +49,8 @@ page_start('Представление полей',true);
 <p>Заголовок, текст, изображения и другие стандартные поля выводятся штатным шаблоном или блоками. <?php if(is_superadmin(current_user())): ?><a href="<?= e(url(layout_target_url('material','type',$id))) ?>">Настроить компоновку блоков</a>.<?php endif; ?></p></section>
 <section class="panel"><h2>Дополнительные поля</h2>
 <p>Изменения вступают в силу сразу. Порядок действует внутри позиции и также используется в редакторе. Режим «Как раньше» сохраняет вывод шаблоном или ручными блоками. Настройки общих полей здесь относятся только к этому типу.</p>
-<?php if(!$fields): ?><p>Дополнительных полей пока нет. <a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Добавить поле</a>.</p><?php else: ?>
-<div class="table-wrap"><table><thead><tr><th>Поле</th><th>На сайте</th><th>Место отображения</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
+<?php if(!$fields): ?><p>Дополнительных полей пока нет. <a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Добавить новое поле</a>.</p><?php else: ?>
+<div class="table-wrap"><table><thead><tr><th>Поле</th><th>На сайте</th><th>Автоматическое отображение</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
 <?php foreach($fields as $field): $fid=(int)$field['id'];$form='field-display-'.$fid; ?>
 <tr><td><?= e($field['label']) ?> <small><?= e($field['machine_name']) ?></small></td>
 <td><input type="checkbox" form="<?= e($form) ?>" name="public_flag" value="1" aria-label="<?= e('Показывать: '.$field['label']) ?>"<?= $field['public_flag']?' checked':'' ?>></td>
