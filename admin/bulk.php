@@ -7,6 +7,9 @@ try{
     require_user();if(!materials_ready()){redirect('admin/');}
     if($_SERVER['REQUEST_METHOD']!=='POST'){http_response_code(405);header('Allow: POST');exit;}
     verify_csrf();start_session();
+    if(post_string('stage')==='preview'&&post_string('section')==='materials'&&post_string('operation')==='field_edit'){
+        require __DIR__.'/materials-field-edit.php';exit;
+    }
     try{
         if(post_string('stage')==='preview'){
             unset($_SESSION['bulk_preview']);

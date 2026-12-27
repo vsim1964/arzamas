@@ -4,7 +4,7 @@ declare(strict_types=1);
 function bulk_sections(): array
 {
     return [
-        'materials'=>['Материалы','admin/materials.php','materials','cms_materials','title',['publish','review','draft','delete']],
+        'materials'=>['Материалы','admin/materials.php','materials','cms_materials','title',['field_edit','publish','review','draft','delete']],
         'types'=>['Типы материалов','admin/types.php','manage_types','cms_content_types','label',['delete']],
         'fields'=>['Поля типа','admin/type-fields.php?id=','manage_types','cms_content_fields','label',['show','hide','delete'],'type_id'],
         'vocabularies'=>['Словари','admin/taxonomy.php','manage_taxonomy','cms_vocabularies','label',['delete']],
@@ -22,7 +22,7 @@ function bulk_sections(): array
 }
 function bulk_actions(): array
 {
-    return ['publish'=>'Опубликовать','review'=>'На редактуру','draft'=>'Перевести в черновики','delete'=>'Удалить','show'=>'Показывать на сайте',
+    return ['field_edit'=>'Изменить значение поля','publish'=>'Опубликовать','review'=>'На редактуру','draft'=>'Перевести в черновики','delete'=>'Удалить','show'=>'Показывать на сайте',
         'hide'=>'Скрыть на сайте','attach'=>'Подключить','detach'=>'Отключить словари','enable'=>'Включить',
         'disable'=>'Отключить','block'=>'Заблокировать','unblock'=>'Разблокировать'];
 }

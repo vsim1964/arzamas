@@ -193,6 +193,59 @@ try{
     $newId=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='author_roundtrip_340'")->fetchColumn();
     expect(field_values($newId)[$authorField]===(string)$termId,'portable term path imported');
 
+    // Bulk editing uses the same validation and storage as the individual editor.
+    require_once CMS_ROOT.'/modules/types/bulk-fields.php';
+    $actor=current_user();
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'bulk_author_341','Bulk author','text','[]','')")->execute([$positionType]);
+    $bulkField=(int)$pdo->lastInsertId();
+    $bulkOther=field_shared_attach($pdo,$bulkField,$otherType);
+    $bulkOtherId=save_typed_material(0,['title'=>'Shared bulk test','body'=>'Untouched','summary'=>'','material_date'=>'2026-12-20','status'=>'draft'],null,$author,$otherType,[],[]);
+    $pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)')->execute([$positionId,$bulkField,'Original author']);
+    $ids=[$positionId,$newId];$plan=bulk_field_plan($ids,$bulkField,'empty','New author',$actor);
+    expect($plan['changed']===1&&$plan['skipped']===1&&!isset(field_values($newId)[$bulkField]),'bulk preview changes no field values');
+    $report=bulk_field_apply($ids,$bulkField,'empty',$plan['value'],$plan['token'],$author);
+    expect($report['changed']===1&&field_values($positionId)[$bulkField]==='Original author'&&field_values($newId)[$bulkField]==='New author','bulk fill preserves nonempty author');
+    $plan=bulk_field_plan($ids,$bulkField,'replace','Replacement',$actor);
+    $pdo->prepare('UPDATE cms_field_values SET field_value=? WHERE material_id=? AND field_id=?')->execute(['Concurrent edit',$positionId,$bulkField]);
+    try{bulk_field_apply($ids,$bulkField,'replace',$plan['value'],$plan['token'],$author);throw new RuntimeException('Expected stale rejection');}
+    catch(InvalidArgumentException $e){expect(field_values($newId)[$bulkField]==='New author','stale bulk preview rejected without partial changes');}
+    $plan=bulk_field_plan($ids,$bulkField,'replace','Replacement',$actor);
+    $pdo->exec("CREATE TRIGGER bulk_field_failure BEFORE UPDATE ON cms_field_values FOR EACH ROW BEGIN IF NEW.material_id=".((int)$newId)." AND NEW.field_id=".((int)$bulkField)." THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test bulk rollback'; END IF; END");
+    try{bulk_field_apply($ids,$bulkField,'replace',$plan['value'],$plan['token'],$author);throw new RuntimeException('Expected rollback');}
+    catch(PDOException $e){expect(field_values($positionId)[$bulkField]==='Concurrent edit'&&field_values($newId)[$bulkField]==='New author','bulk field transaction rolls back earlier writes');}
+    $pdo->exec('DROP TRIGGER bulk_field_failure');
+    $report=bulk_field_apply($ids,$bulkField,'replace',$plan['value'],$plan['token'],$author);
+    expect($report['changed']===2&&field_values($positionId)[$bulkField]==='Replacement'&&field_values($newId)[$bulkField]==='Replacement','bulk replace updates both values');
+    $mixed=[$positionId,$bulkOtherId];$choices=bulk_field_selection($mixed,$actor);
+    $sharedChoice=0;
+    foreach($choices['fields'] as $fid=>$entry){if($entry['field']['machine_name']==='bulk_author_341'){$sharedChoice=$fid;}}
+    expect($sharedChoice>0&&!isset($choices['fields'][$positionField]),'mixed types expose only compatible shared fields');
+    $plan=bulk_field_plan($mixed,$sharedChoice,'empty','Shared author',$actor);
+    bulk_field_apply($mixed,$sharedChoice,'empty',$plan['value'],$plan['token'],$author);
+    expect(field_values($bulkOtherId)[$bulkOther]==='Shared author','shared field writes to destination type field ID');
+    $termPlan=bulk_field_plan($ids,$authorField,'replace',(string)$termId,$actor);
+    expect($termPlan['unchanged']===2,'term reference validation accepts existing vocabulary term');
+    try{bulk_field_plan($ids,$authorField,'replace','999999999',$actor);throw new RuntimeException('Expected invalid term');}
+    catch(InvalidArgumentException $e){expect(true,'bulk rejects term outside vocabulary');}
+    try{bulk_field_selection($ids,['id'=>999999,'role'=>'member','grants'=>[]]);throw new RuntimeException('Expected permission denial');}
+    catch(InvalidArgumentException $e){expect(true,'bulk rejects material without edit permission');}
+    expect(field_values($positionId)[$authorField]===(string)$termId&&material_find($bulkOtherId)['body']==='Untouched','bulk leaves unrelated field and body untouched');
+
+    // Entity reference bulk update preserves other references and rejects self-links.
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'bulk_ref_341','Bulk reference','entity_reference','[]','')")->execute([$positionType]);
+    $bulkRef=(int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,0)')->execute([$bulkRef,$positionType]);
+    $refPlan=bulk_field_plan([$positionId],$bulkRef,'replace',[(string)$newId],$actor);
+    bulk_field_apply([$positionId],$bulkRef,'replace',$refPlan['value'],$refPlan['token'],$author);
+    expect(field_values($positionId)[$bulkRef]===[$newId],'bulk entity reference written through validated field storage');
+    try{bulk_field_plan([$positionId,$newId],$bulkRef,'replace',[(string)$newId],$actor);throw new RuntimeException('Expected self-reference rejection');}
+    catch(InvalidArgumentException $e){expect(true,'bulk reference rejects self-link in entire group');}
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'bulk_bool_341','Bulk boolean','boolean','[]','')")->execute([$positionType]);
+    $boolField=(int)$pdo->lastInsertId();
+    $boolPlan=bulk_field_plan($ids,$boolField,'empty','0',$actor);
+    bulk_field_apply($ids,$boolField,'empty',$boolPlan['value'],$boolPlan['token'],$author);
+    expect(field_values($newId)[$boolField]==='0','bulk treats zero as a nonempty boolean value');
+
 }finally{
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }
