@@ -111,6 +111,44 @@ try{
     catch(InvalidArgumentException $e){expect(snapshot($pdo)===$changed&&str_contains($e->getMessage(),'изменились'),'stale preview rejected without writes');}
     require __DIR__.'/type-conversion.php';
     test_type_conversion($pdo,$author);
+    // Verify real rendering with database-backed positions in both display modes.
+    $positionType=default_content_type_id();
+    $positionId=save_typed_material(0,['title'=>'Position test','body'=>'BODY-POSITION-TEST','summary'=>'','material_date'=>'2026-12-20','status'=>'draft'],null,$author,$positionType,[],[]);
+    $pdo->prepare("UPDATE cms_materials SET status='published' WHERE id=?")->execute([$positionId]);
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'position_author','Author','text','[]','')")->execute([$positionType]);
+    $positionField=(int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)')->execute([$positionId,$positionField,'AUTHOR-POSITION-TEST']);
+    field_display_save($pdo,$positionField,'header');
+    $positionRow=material_find($positionId);
+    $positionFields=public_field_values($positionId);
+    $positionContext=page_target_context('material',$positionId)+['type_id'=>$positionType];
+    $positionContext['source']=['kind'=>'material','row'=>$positionRow,'type'=>content_type($positionType),'fields'=>$positionFields,'terms'=>[],'related'=>[]];
+    $positionBlocks=[];
+    foreach([['material_title','page_header'],['material_metadata','page_header'],['material_text','content'],['material_fields','after_content'],['material_field','after_content']] as $i=>$spec){
+        $positionBlocks[]=array_replace(block_definition_defaults(),placement_defaults(),['id'=>$i+100,'kind'=>$spec[0],'region'=>$spec[1],'label'=>$spec[0],'body'=>(string)$positionField,'block_enabled'=>1,'show_title'=>0]);
+    }
+    $positionContext['layout_mode']='blocks';
+    $rendered=[];$parts=[];
+    $positionRegions=prepare_public_regions($positionContext,$positionBlocks,$rendered,$parts);
+    $positionHtml=implode('', $positionRegions);
+    expect(substr_count($positionHtml,'AUTHOR-POSITION-TEST')===1&&str_contains($positionRegions['page_header'],'AUTHOR-POSITION-TEST')&&
+        str_contains($positionRegions['content'],'BODY-POSITION-TEST')&&layout_render_complete('material',$rendered),'automatic author in complete block layout without direct or grouped duplicate');
+    $positionContext['layout_mode']='native';
+    $nativeRegions=prepare_public_regions($positionContext,array_slice($positionBlocks,3));
+    expect(!str_contains(implode('',$nativeRegions),'AUTHOR-POSITION-TEST'),'native mode does not duplicate automatic field in manual blocks');
+    $nativeHtml=(static function(array $row,array $type,array $fields,array $regions): string{
+        $previous=$GLOBALS['cms_page_layout']??null;
+        $GLOBALS['cms_page_layout']=['regions'=>$regions];$terms=[];$related=[];$relatedPage=1;
+        ob_start();
+        try{require CMS_ROOT.'/themes/base/templates/material.php';return (string)ob_get_clean();}
+        finally{if($previous===null){unset($GLOBALS['cms_page_layout']);}else{$GLOBALS['cms_page_layout']=$previous;}}
+    })($positionRow,content_type($positionType),$positionFields,$nativeRegions);
+    expect(substr_count($nativeHtml,'AUTHOR-POSITION-TEST')===1&&strpos($nativeHtml,'AUTHOR-POSITION-TEST')<strpos($nativeHtml,'BODY-POSITION-TEST'),'native article places author before body exactly once');
+    $pdo->prepare('UPDATE cms_content_fields SET public_flag=0 WHERE id=?')->execute([$positionField]);
+    expect(public_field_values($positionId)===[],'private positioned field is omitted from public source');
+    field_display_save($pdo,$positionField,'legacy');
+    expect(field_display_position(site_settings(),$positionField)==='legacy','return to previous behavior clears stored position');
+
 }finally{
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }
