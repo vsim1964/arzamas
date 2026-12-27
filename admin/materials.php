@@ -67,7 +67,7 @@ page_start('Управление материалами',true,['scope'=>'materia
 <?php endif; ?>
 <div class="table-wrap"><table class="managed-catalog-table"><thead><tr><?php bulk_header($bulkForm); ?><th>№</th><th>Заголовок материала</th><th>Тип материала</th><th>Термины материала</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
 <?php foreach($rows as $index=>$row): $id=(int)$row['id'];$canRead=material_can_read($user,$row,(int)$row['type_id']); ?>
-<tr id="material-<?= e($id) ?>"><?php bulk_checkbox($bulkForm,$id,$row['title'],is_superadmin($user)||material_permission($user,'delete',$row,(int)$row['type_id'])||material_has_status_action($user,$row,(int)$row['type_id'])); ?>
+<tr id="material-<?= e($id) ?>"><?php bulk_checkbox($bulkForm,$id,$row['title'],is_superadmin($user)||material_permission($user,'edit',$row,(int)$row['type_id'])||material_permission($user,'delete',$row,(int)$row['type_id'])||material_has_status_action($user,$row,(int)$row['type_id'])); ?>
 <td class="catalog-number"><?= e($catalog['offset']+$index+1) ?></td>
 <td><?php if($canRead): ?><a class="catalog-title" href="<?= e(url(material_display_path($id,$row['status']))) ?>"><?= e($row['title']) ?></a><?php else: ?><?= e($row['title']) ?><?php endif; ?></td>
 <td><?= e($row['type_label']) ?></td>

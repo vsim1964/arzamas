@@ -29,12 +29,16 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
         finally{$zip->close();}
         if($action==='install'){
             if(post_string('backup')!=='1'){throw new InvalidArgumentException('Сначала сохраните независимую резервную копию базы и папки сайта.');}
+            $external=post_string('external_backup')==='1';
+            if($external&&($info['from_schema']!==$info['to_schema']||$plans)){
+                throw new InvalidArgumentException('При миграции схемы БД требуется встроенная проверенная резервная копия.');
+            }
             core_update_exclusive();
             core_update_confirm_password(database(),(int)$admin['id'],post_string('current_password'));
             // Continue rollback/installation if the browser disconnects. Host
             // process time limits still apply; the durable marker handles interruption.
             ignore_user_abort(true);
-            $result=core_update_install(CMS_ROOT,$upload['tmp_name'],$hash,CMS_VERSION,schema_version(database()),null,database(),fn()=>backup_create());
+            $result=core_update_install(CMS_ROOT,$upload['tmp_name'],$hash,CMS_VERSION,schema_version(database()),null,database(),$external ? null : (fn()=>backup_create()));
             $_SESSION['core_update_backup']=$result['backup'];
             $_SESSION['core_update_success']=$info['to'];
             redirect('admin/core-update.php');
@@ -49,7 +53,7 @@ page_start('Обновление ядра',true);
 <p><a href="<?= e(url('admin/maintenance.php')) ?>">Обслуживание</a></p>
 <section class="panel">
 <p>Установленная версия: <?= e(CMS_VERSION) ?>; схема БД: <?= e(schema_version(database())) ?>.</p>
-<p class="notice">Установка доступна по HTTP и HTTPS, Автоматическая копия данных сохраняется перед заменой файлов (до 32 МБ). HTTPS рекомендуется: по HTTP пароль передаётся без шифрования. Закройте другие вкладки сайта и остановите фоновые задания. До установки сохраните независимую копию базы и всей папки сайта вне веб-каталога. Используйте только доверенный ZIP и отдельно опубликованный SHA-256.</p>
+<p class="notice">Установка доступна по HTTP и HTTPS, Автоматическая копия данных сохраняется перед заменой файлов (до 32 МБ). Для обновления без миграции схемы БД можно явно выбрать ранее созданную внешнюю копию базы и файлов. HTTPS рекомендуется: по HTTP пароль передаётся без шифрования. Закройте другие вкладки сайта и остановите фоновые задания. До установки сохраните независимую копию базы и всей папки сайта вне веб-каталога. Используйте только доверенный ZIP и отдельно опубликованный SHA-256.</p>
 <?php if(is_string($success)&&$success===CMS_VERSION): ?><p class="notice">Ядро успешно обновлено до версии <?= e($success) ?>. Проверьте сайт и административную панель.</p><?php if(is_string($savedBackup)): ?><p>Резервная копия до обновления: <code>site/config/<?= e($savedBackup) ?></code>. Скачайте через файловый менеджер хостинга.</p><?php endif; ?><?php endif; ?>
 <?php if(!$allowed): ?><p class="notice error">Обновление недоступно: проверьте настройки доступа. См. раздел «Доступ» в docs/CORE_UPDATES.md.</p><?php else: ?>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
@@ -58,6 +62,7 @@ page_start('Обновление ядра',true);
 <label>ZIP-пакет <input type="file" name="package" accept=".zip,application/zip" required></label>
 <label>SHA-256 (из доверенного источника, отдельно от ZIP) <input type="text" name="sha256" value="<?= e($hash) ?>" maxlength="64" pattern="[A-Fa-f0-9]{64}" required></label>
 <label class="checkbox-label"><input type="checkbox" name="backup" value="1"> Резервные копии базы и файлов созданы; доверяю источнику пакета</label>
+<label class="checkbox-label"><input type="checkbox" name="external_backup" value="1"> Использовать внешнюю резервную копию хостинга вместо встроенной (только без миграции схемы БД)</label>
 <label>Текущий пароль администратора (только для установки) <input type="password" name="current_password" maxlength="72" autocomplete="current-password"></label>
 <div class="form-actions"><button name="action" value="inspect">Проверить пакет</button><button name="action" value="install">Установить обновление</button></div>
 </form>
