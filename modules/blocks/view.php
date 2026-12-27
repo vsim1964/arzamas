@@ -1,6 +1,40 @@
 <?php
 declare(strict_types=1);
 
+// Automatic fields are virtual placements. No library block or published layout is modified.
+function field_display_block_plan(array $blocks,array $context,array $groups): array
+{
+    $title=null;$text=null;$metadata=null;
+    foreach($blocks as $i=>$b){
+        if(!block_matches($b,$context)){continue;}
+        if($b['kind']==='material_title'&&$title===null){$title=$i;}
+        if($b['kind']==='material_text'&&$text===null){$text=$i;}
+        if($b['kind']==='material_metadata'&&$metadata===null){$metadata=$i;}
+    }
+    // If full material parts are unavailable, preserve the layout/fallback behavior.
+    if($title===null||$text===null){return [$blocks,false];}
+    $header=$title;
+    if($metadata!==null&&$metadata>$title&&$blocks[$metadata]['region']===$blocks[$title]['region']){$header=$metadata;}
+    $virtual=static function(array $fields,string $position,array $anchor,?string $region=null): array {
+        $items=[];
+        foreach($fields as $field){
+            $items[]=array_replace($anchor,['id'=>0,'placement_id'=>0,'kind'=>'material_field','label'=>$field['label'],
+                'body'=>(string)$field['id'],'show_title'=>false,'options'=>[],'region'=>$region??$anchor['region'],
+                'auto_field'=>$field,'auto_position'=>$position]);
+        }
+        return $items;
+    };
+    $out=[];
+    foreach($blocks as $i=>$b){
+        if($i===$text){array_push($out,...$virtual($groups['before'],'before',$b));}
+        $out[]=$b;
+        if($i===$header){array_push($out,...$virtual($groups['header'],'header',$b));}
+        if($i===$text){array_push($out,...$virtual($groups['after'],'after',$b));}
+    }
+    array_push($out,...$virtual($groups['sidebar'],'sidebar',$blocks[$title],'right'));
+    return [$out,true];
+}
+
 // Build region contents before the outer layout is emitted. A broken block
 // never prevents the main page from being displayed.
 function prepare_public_regions(array $context,?array $placements=null,?array &$renderedKinds=null,?array &$regionParts=null): array
@@ -10,15 +44,27 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
     try{
         if(!materials_ready()){return $regions;}
         $blocks=$placements??blocks_list(true);
-        $settings=$placements===null?site_settings():[];
+        $fieldSettings=site_settings();
+        $settings=$placements===null?$fieldSettings:[];
     }catch(Throwable $error){error_log('CMS blocks: '.get_class($error));return $regions;}
+    $fieldContext=$context;
+    if(($context['source']['kind']??null)==='material'){
+        $groups=field_display_groups($context['source']['fields']??[],$fieldSettings);
+        if(count($groups['legacy'])!==count($context['source']['fields']??[])){
+            $auto=($context['layout_mode']??'native')!=='blocks';
+            if(!$auto){[$blocks,$auto]=field_display_block_plan($blocks,$context,$groups);}
+            if($auto){$fieldContext['source']['fields']=$groups['legacy'];}
+        }
+    }
     $catalog=null;$types=null;
     foreach($blocks as $block){
         if(!block_matches($block,$context)){continue;}
         $level=ob_get_level();ob_start();
         try{
             $block['options']=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
-            if($block['kind']==='text'){
+            if(isset($block['auto_field'])){
+                render_positioned_fields([$block['auto_field']],$block['auto_position'],theme_render_option('field_paragraphs'));
+            }elseif($block['kind']==='text'){
                 ?><div class="block-text"><?php foreach(preg_split('/\R[ \t]*\R/u',trim($block['body']))?:[] as $part): ?><p><?= e($part) ?></p><?php endforeach; ?></div><?php
             }elseif($block['kind']==='html'){
                 echo '<div class="block-html rich-content">'.rich_clean($block['body'],true).'</div>';
@@ -45,7 +91,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             }elseif(isset(block_registry()[$block['kind']]['extension'])){
                 extension_render_block($block,$context);
             }elseif(block_context_kind($block['kind'])!==null){
-                render_context_block($block,$context);
+                render_context_block($block,in_array($block['kind'],['material_field','material_fields','material_subtitle','material_outgoing'],true)?$fieldContext:$context);
             }else{
                 render_library_block($block,$context);
             }

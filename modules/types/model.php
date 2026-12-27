@@ -40,6 +40,34 @@ function type_metadata_save(PDO $pdo,int $typeId,bool $showType,bool $showDate):
     theme_setting_set($pdo,'type_metadata_'.$typeId.'_date',$showDate?'1':'0');
 }
 
+// Explicit automatic positions are opt-in. Legacy fields retain their manual/template output.
+function field_display_positions(): array
+{
+    return ['legacy'=>'Как раньше (шаблон или блоки)','header'=>'Под заголовком','before'=>'Перед основным текстом','after'=>'После основного текста','sidebar'=>'В правой колонке материала'];
+}
+
+function field_display_position(array $settings,int $fieldId): string
+{
+    $position=$settings['field_display_'.$fieldId]??'legacy';
+    return is_string($position)&&isset(field_display_positions()[$position])?$position:'legacy';
+}
+
+function field_display_save(PDO $pdo,int $fieldId,string $position): void
+{
+    if($fieldId<1||!isset(field_display_positions()[$position])){throw new InvalidArgumentException('Выберите допустимое место отображения поля.');}
+    if($position==='legacy'){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['field_display_'.$fieldId]);}
+    else{theme_setting_set($pdo,'field_display_'.$fieldId,$position);}
+}
+
+function field_display_groups(array $fields,array $settings): array
+{
+    $groups=array_fill_keys(array_keys(field_display_positions()),[]);
+    foreach($fields as $field){
+        $groups[field_display_position($settings,(int)$field['id'])][]=$field;
+    }
+    return $groups;
+}
+
 function content_fields(int $typeId): array
 {
     $stmt = database()->prepare('SELECT * FROM cms_content_fields WHERE type_id=? ORDER BY weight,id');

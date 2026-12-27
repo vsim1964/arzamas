@@ -12,6 +12,7 @@ try{
  $nextWeight=0;foreach(content_fields($typeId) as $existing){$nextWeight=max($nextWeight,(int)$existing['weight']);}
  $nextWeight=min(10000,$nextWeight+10);
  $data=$field??['machine_name'=>'','label'=>'','field_type'=>'text','required_flag'=>0,'public_flag'=>1,'weight'=>$nextWeight,'options_json'=>'[]','help_text'=>''];
+ $position=$id?field_display_position(site_settings(),$id):'after';
  $optionsText=implode("\n",field_options($data));
  $types=content_types();
  $reference=$field&&$field['field_type']==='entity_reference'?reference_settings($id):null;
@@ -21,20 +22,25 @@ try{
   $data=['machine_name'=>$field['machine_name']??trim(post_string('machine_name')),'label'=>trim(post_string('label')),'field_type'=>$field['field_type']??post_string('field_type'),'required_flag'=>post_string('required_flag')==='1'?1:0,'public_flag'=>post_string('public_flag')==='1'?1:0,'weight'=>post_string('weight'),'options_json'=>$field['options_json']??'[]','help_text'=>trim(post_string('help_text'))];
   if(!$field){$targetId=material_id(post_string('target_type'));$multiple=post_string('multiple_flag')==='1';}
   $optionsText=$field?implode("\n",field_options($field)):post_string('options');
+  $position=isset($_POST['display_position'])?post_string('display_position'):$position;
   try{
+   if(!isset(field_display_positions()[$position])){throw new InvalidArgumentException('Выберите допустимое место отображения поля.');}
    if(!valid_machine_name($data['machine_name'])||!valid_label($data['label'])||!isset($kinds[$data['field_type']])||filter_var($data['weight'],FILTER_VALIDATE_INT,['options'=>['min_range'=>-10000,'max_range'=>10000]])===false||strlen($data['help_text'])>10000||preg_match('//u',$data['help_text'])!==1){throw new InvalidArgumentException('Проверьте имя, вид поля, порядок и подсказку.');}
    if(!$field&&$data['field_type']==='select'){$data['options_json']=json_encode(parse_field_options($optionsText),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);}
-   if($id){database()->prepare('UPDATE cms_content_fields SET label=?,required_flag=?,public_flag=?,weight=?,help_text=? WHERE id=? AND type_id=?')->execute([$data['label'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['help_text'],$id,$typeId]);}
-   else{
-    $pdo=database();$pdo->beginTransaction();
-    try{
+   $pdo=database();$pdo->beginTransaction();
+   try{
+    if($id){
+     $pdo->prepare('UPDATE cms_content_fields SET label=?,required_flag=?,public_flag=?,weight=?,help_text=? WHERE id=? AND type_id=?')->execute([$data['label'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['help_text'],$id,$typeId]);
+     $newId=$id;
+    }else{
      if($data['field_type']==='entity_reference'&&!content_type($targetId)){throw new InvalidArgumentException('Выберите допустимый тип связанных материалов.');}
      $pdo->prepare('INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?,?,?,?,?,?,?,?,?)')->execute([$typeId,$data['machine_name'],$data['label'],$data['field_type'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['options_json'],$data['help_text']]);
      $newId=(int)$pdo->lastInsertId();
      if($data['field_type']==='entity_reference'){$pdo->prepare('INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,?)')->execute([$newId,$targetId,(int)$multiple]);}
-     $pdo->commit();
-    }catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
-   }
+    }
+    field_display_save($pdo,$newId,$position);
+    $pdo->commit();
+   }catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
    redirect($back.(str_contains($back,'?')?'&':'?').'saved=1');
   }catch(InvalidArgumentException $error){$errorMessage=$error->getMessage();}
   catch(PDOException $error){if(($error->errorInfo[1]??null)==1062){$errorMessage='Поле с таким системным именем уже существует.';}else{throw $error;}}
@@ -54,6 +60,8 @@ page_start('Настройка поля',true);
 <label class="checkbox-label"><input type="checkbox" name="multiple_flag" value="1" <?= $multiple?'checked':'' ?> <?= $id?'disabled':'' ?>> Разрешить несколько связанных материалов</label><small>Тип назначения и множественность после создания не меняются.</small></fieldset><?php endif; ?>
 <label class="checkbox-label"><input type="checkbox" name="required_flag" value="1" <?= $data['required_flag']?'checked':'' ?>> Обязательное поле</label>
 <label class="checkbox-label"><input type="checkbox" name="public_flag" value="1" <?= $data['public_flag']?'checked':'' ?>> Показывать на публичной странице</label>
+<label for="display_position">Место отображения на странице материала</label><select id="display_position" name="display_position"><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>" <?= $position===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
+<small>Поле автоматически появляется в редакторе материалов типа «<?= e($type['label']) ?>». Выбранное место выводит заполненное публичное поле автоматически, без создания блока. При выборе «Как раньше» сохраняется обычный вывод шаблона или ручных блоков. Изменение действует сразу; черновик компоновки не требуется.</small>
 <label for="weight">Порядок (меньшее число — выше)</label><input id="weight" name="weight" type="number" min="-10000" max="10000" required value="<?= e($data['weight']) ?>"><small>Для нового поля автоматически предлагается следующий номер с шагом 10. Можно изменить.</small>
 <label for="help_text">Подсказка при заполнении</label><textarea id="help_text" name="help_text" rows="3"><?= e($data['help_text']) ?></textarea>
 <div class="form-actions"><button>Сохранить</button><a href="<?= e(url($back)) ?>">Отмена</a></div></form></section><script src="<?= e(url('assets/js/references.js')) ?>" defer></script><?php page_end(); ?>

@@ -60,9 +60,11 @@ function type_json_decode(string $raw): array
             if($kind==='entity_reference'){
                 $target=type_json_name($f->target_type??null);$multiple=type_json_bool($f,'multiple',false);
             }elseif(property_exists($f,'target_type')||property_exists($f,'multiple')){throw new InvalidArgumentException('Настройки связи допустимы только для ссылки: '.$key);}
+            $position=$f->display_position??'legacy';
+            if(!is_string($position)||!isset(field_display_positions()[$position])){throw new InvalidArgumentException('Недопустимое место отображения поля: '.$key);}
             $fields[$key]=['machine_name'=>$key,'label'=>type_json_text($f->label??null,true),'field_type'=>$kind,
                 'required'=>type_json_bool($f,'required',false),'public'=>type_json_bool($f,'public',true),'weight'=>$weight,
-                'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple];
+                'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple,'display_position'=>$position];
         }
         $vocabs=[];
         foreach(type_json_list($row->vocabularies??[],'vocabularies',200) as $v){
@@ -89,7 +91,7 @@ function type_json_snapshot(PDO $pdo,bool $lock=false): array
     $fields=$pdo->query('SELECT * FROM cms_content_fields ORDER BY id'.$suffix)->fetchAll();
     $refs=$pdo->query('SELECT * FROM cms_reference_fields ORDER BY field_id'.$suffix)->fetchAll();
     $bindings=$pdo->query('SELECT * FROM cms_type_vocabularies ORDER BY type_id,vocabulary_id'.$suffix)->fetchAll();
-    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
     return compact('types','vocabs','fields','refs','bindings','settings');
 }
 function type_json_catalog(array $snapshot): array
@@ -107,7 +109,8 @@ function type_json_catalog(array $snapshot): array
         $types[$name]['fields'][$f['machine_name']]=['machine_name'=>$f['machine_name'],'label'=>$f['label'],'field_type'=>$f['field_type'],
             'required'=>(bool)$f['required_flag'],'public'=>(bool)$f['public_flag'],'weight'=>(int)$f['weight'],
             'options'=>field_options($f),'help_text'=>$f['help_text'],
-            'target_type'=>$r?($byId[(int)$r['target_type_id']]??null):null,'multiple'=>$r?(bool)$r['multiple_flag']:false];
+            'target_type'=>$r?($byId[(int)$r['target_type_id']]??null):null,'multiple'=>$r?(bool)$r['multiple_flag']:false,
+            'display_position'=>field_display_position($snapshot['settings'],$id)];
     }
     foreach($snapshot['bindings'] as $b){$types[$byId[(int)$b['type_id']]]['vocabularies'][]=$vById[(int)$b['vocabulary_id']];}
     return ['types'=>$types,'vocabs'=>$vocabs];
@@ -178,6 +181,7 @@ function type_json_apply(PDO $pdo,array $input,string $expected): array
                 $insert->execute([$id,$key,$f['label'],$f['field_type'],(int)$f['required'],(int)$f['public'],$f['weight'],
                     json_encode($f['options'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$f['help_text']]);
                 $fieldId=(int)$pdo->lastInsertId();
+                field_display_save($pdo,$fieldId,$f['display_position']??'legacy');
                 if($f['target_type']!==null){$ref->execute([$fieldId,$ids[$f['target_type']],(int)$f['multiple']]);}
             }
             foreach($p['vocabularies'] as $v=>$new){if($new){$binding->execute([$id,$catalog['vocabs'][$v]]);}}

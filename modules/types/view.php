@@ -91,6 +91,15 @@ function render_field_paragraphs(string $value): void
     }
 }
 
+function render_positioned_fields(array $fields,string $position,bool $paragraphs=false): void
+{
+    foreach($fields as $field){
+        if($position==='header'&&$field['field_type']==='text'&&($field['machine_name']??'')!=='external_links'){
+            echo '<p class="muted material-positioned-field"><strong>'.e(rtrim($field['label'],": ")).':</strong> '.e($field['field_value']).'</p>';
+        }else{render_public_fields([$field],$paragraphs);}
+    }
+}
+
 function render_public_fields(array $fields,bool $paragraphs=false,bool $labels=true): void
 {
     if (!$fields) { return; }
