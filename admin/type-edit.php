@@ -33,7 +33,7 @@ try {
 }catch(Throwable $error){unavailable($error);}
 page_start($id?'Редактирование типа':'Новый тип',true);
 ?>
-<p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><section class="panel narrow"><h1><?= $id?'Редактирование типа':'Новый тип материала' ?></h1>
+<p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><?php if($id){render_type_navigation($id,'settings');} ?><section class="panel narrow"><h1><?= $id?'Редактирование типа':'Новый тип материала' ?></h1>
 <?php if($errorMessage): ?><p class="notice error"><?= e($errorMessage) ?></p><?php endif; ?>
 <form method="post"><?= csrf_field() ?>
 <label for="label">Название</label><input id="label" name="label" required maxlength="160" value="<?= e($data['label']) ?>">

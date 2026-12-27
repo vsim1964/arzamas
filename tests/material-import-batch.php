@@ -111,6 +111,88 @@ try{
     catch(InvalidArgumentException $e){expect(snapshot($pdo)===$changed&&str_contains($e->getMessage(),'изменились'),'stale preview rejected without writes');}
     require __DIR__.'/type-conversion.php';
     test_type_conversion($pdo,$author);
+    // Verify real rendering with database-backed positions in both display modes.
+    $positionType=default_content_type_id();
+    $positionId=save_typed_material(0,['title'=>'Position test','body'=>'BODY-POSITION-TEST','summary'=>'','material_date'=>'2026-12-20','status'=>'draft'],null,$author,$positionType,[],[]);
+    $pdo->prepare("UPDATE cms_materials SET status='published' WHERE id=?")->execute([$positionId]);
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'position_author','Author','text','[]','')")->execute([$positionType]);
+    $positionField=(int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)')->execute([$positionId,$positionField,'AUTHOR-POSITION-TEST']);
+    field_display_save($pdo,$positionField,'header');
+    $positionRow=material_find($positionId);
+    $positionFields=public_field_values($positionId);
+    $positionContext=page_target_context('material',$positionId)+['type_id'=>$positionType];
+    $positionContext['source']=['kind'=>'material','row'=>$positionRow,'type'=>content_type($positionType),'fields'=>$positionFields,'terms'=>[],'related'=>[]];
+    $positionBlocks=[];
+    foreach([['material_title','page_header'],['material_metadata','page_header'],['material_text','content'],['material_fields','after_content'],['material_field','after_content']] as $i=>$spec){
+        $positionBlocks[]=array_replace(block_definition_defaults(),placement_defaults(),['id'=>$i+100,'kind'=>$spec[0],'region'=>$spec[1],'label'=>$spec[0],'body'=>(string)$positionField,'block_enabled'=>1,'show_title'=>0]);
+    }
+    $positionContext['layout_mode']='blocks';
+    $rendered=[];$parts=[];
+    $positionRegions=prepare_public_regions($positionContext,$positionBlocks,$rendered,$parts);
+    $positionHtml=implode('', $positionRegions);
+    expect(substr_count($positionHtml,'AUTHOR-POSITION-TEST')===1&&str_contains($positionRegions['page_header'],'AUTHOR-POSITION-TEST')&&
+        str_contains($positionRegions['content'],'BODY-POSITION-TEST')&&layout_render_complete('material',$rendered),'automatic author in complete block layout without direct or grouped duplicate');
+    $positionContext['layout_mode']='native';
+    $nativeRegions=prepare_public_regions($positionContext,array_slice($positionBlocks,3));
+    expect(!str_contains(implode('',$nativeRegions),'AUTHOR-POSITION-TEST'),'native mode does not duplicate automatic field in manual blocks');
+    $nativeHtml=(static function(array $row,array $type,array $fields,array $regions): string{
+        $previous=$GLOBALS['cms_page_layout']??null;
+        $GLOBALS['cms_page_layout']=['regions'=>$regions];$terms=[];$related=[];$relatedPage=1;
+        ob_start();
+        try{require CMS_ROOT.'/themes/base/templates/material.php';return (string)ob_get_clean();}
+        finally{if($previous===null){unset($GLOBALS['cms_page_layout']);}else{$GLOBALS['cms_page_layout']=$previous;}}
+    })($positionRow,content_type($positionType),$positionFields,$nativeRegions);
+    expect(substr_count($nativeHtml,'AUTHOR-POSITION-TEST')===1&&strpos($nativeHtml,'AUTHOR-POSITION-TEST')<strpos($nativeHtml,'BODY-POSITION-TEST'),'native article places author before body exactly once');
+    $pdo->prepare('UPDATE cms_content_fields SET public_flag=0 WHERE id=?')->execute([$positionField]);
+    expect(public_field_values($positionId)===[],'private positioned field is omitted from public source');
+    field_display_save($pdo,$positionField,'legacy');
+    expect(field_display_position(site_settings(),$positionField)==='legacy','return to previous behavior clears stored position');
+
+    // A vocabulary field is independent of ordinary taxonomy assignments.
+    require_once CMS_ROOT.'/modules/types/exchange.php';
+    $pdo->exec("INSERT INTO cms_vocabularies(machine_name,label,description) VALUES('test_authors_340','Authors','')");
+    $vocabId=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO cms_terms(vocabulary_id,label,description) VALUES(?,'Test Author 340','')")->execute([$vocabId]);
+    $termId=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text) VALUES(?,'test_author_340','Author','term_reference',?,'')")->execute([$positionType,'["test_authors_340"]']);
+    $authorField=(int)$pdo->lastInsertId();
+    $f=content_field($positionType,$authorField);
+    expect(valid_field_value($f,(string)$termId)&&!valid_field_value($f,'999999999'),'term membership validation');
+    ob_start();render_custom_field($f,(string)$termId);$editor=ob_get_clean();
+    expect(str_contains($editor,'Test Author 340')&&str_contains($editor,'selected'),'term is selected in the material editor');
+    $pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)')->execute([$positionId,$authorField,(string)$termId]);
+    $public=public_field_values($positionId);
+    ob_start();render_positioned_fields($public,'header');$html=ob_get_clean();
+    expect(str_contains($html,'Test Author 340')&&str_contains($html,'term.php?id='.$termId),'term link on the public article');
+    expect(in_array($positionId,array_map('intval',array_column(published_term_materials($termId,1),'id')),true),'author page includes published article');
+    $catalog=view_catalog();expect(view_valid_value($catalog['f_'.$authorField],(string)$termId),'Views validates term field filter');
+    ob_start();render_view_cell('f_'.$authorField,$catalog['f_'.$authorField],['values'=>['f_'.$authorField=>(string)$termId]]);$cell=ob_get_clean();
+    expect(str_contains($cell,'Test Author 340'),'Views renders term label');
+    try{field_term_require_deletable($pdo,$vocabId,$termId);throw new RuntimeException('Expected term protection');}
+    catch(InvalidArgumentException $e){expect(true,'used term protected');}
+    try{field_term_require_deletable($pdo,$vocabId);throw new RuntimeException('Expected vocabulary protection');}
+    catch(InvalidArgumentException $e){expect(true,'used vocabulary protected');}
+    $pdo->exec("INSERT INTO cms_content_types(machine_name,label,description) VALUES('test_shared_340','Shared fields','')");
+    $otherType=(int)$pdo->lastInsertId();
+    field_display_save($pdo,$authorField,'header');
+    $otherField=field_shared_attach($pdo,$authorField,$otherType);
+    $settings=site_settings();$key=field_shared_key($settings,$authorField);
+    expect($key!==''&&$key===field_shared_key($settings,$otherField)&&field_display_position($settings,$otherField)==='header','shared field attachment preserves configuration');
+    field_shared_update($pdo,$otherField,'Author updated','Shared help');
+    expect(content_field($positionType,$authorField)['label']==='Author updated'&&content_field($otherType,$otherField)['help_text']==='Shared help','shared field metadata synchronized');
+    $types=type_json_decode(type_json_export($pdo));
+    expect($types['test_shared_340']['fields']['test_author_340']['shared_key']===$key,'shared group survives type export and decode');
+    $typePlan=type_json_preview($pdo,$types);
+    expect($typePlan['counts']['fields_new']===0,'shared type JSON compatible with existing data');
+    $portable=material_json_decode(material_json_export($pdo,$positionId),'2026-12-20');
+    $new=array_values($portable)[0];expect($new['fields']['test_author_340']===['Test Author 340'],'portable term path exported');
+    $new['key']='author_roundtrip_340';$new['data']['title']='Author round-trip 340';
+    $input=['author_roundtrip_340'=>$new];$plan=material_json_preview($pdo,$input);
+    material_json_apply($pdo,$input,$plan['hash'],$author);
+    $newId=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='author_roundtrip_340'")->fetchColumn();
+    expect(field_values($newId)[$authorField]===(string)$termId,'portable term path imported');
+
 }finally{
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }

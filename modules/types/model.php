@@ -40,6 +40,34 @@ function type_metadata_save(PDO $pdo,int $typeId,bool $showType,bool $showDate):
     theme_setting_set($pdo,'type_metadata_'.$typeId.'_date',$showDate?'1':'0');
 }
 
+// Explicit automatic positions are opt-in. Legacy fields retain their manual/template output.
+function field_display_positions(): array
+{
+    return ['legacy'=>'Как раньше (шаблон или блоки)','header'=>'Под заголовком','before'=>'Перед основным текстом','after'=>'После основного текста','sidebar'=>'В правой колонке материала'];
+}
+
+function field_display_position(array $settings,int $fieldId): string
+{
+    $position=$settings['field_display_'.$fieldId]??'legacy';
+    return is_string($position)&&isset(field_display_positions()[$position])?$position:'legacy';
+}
+
+function field_display_save(PDO $pdo,int $fieldId,string $position): void
+{
+    if($fieldId<1||!isset(field_display_positions()[$position])){throw new InvalidArgumentException('Выберите допустимое место отображения поля.');}
+    if($position==='legacy'){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['field_display_'.$fieldId]);}
+    else{theme_setting_set($pdo,'field_display_'.$fieldId,$position);}
+}
+
+function field_display_groups(array $fields,array $settings): array
+{
+    $groups=array_fill_keys(array_keys(field_display_positions()),[]);
+    foreach($fields as $field){
+        $groups[field_display_position($settings,(int)$field['id'])][]=$field;
+    }
+    return $groups;
+}
+
 function content_fields(int $typeId): array
 {
     $stmt = database()->prepare('SELECT * FROM cms_content_fields WHERE type_id=? ORDER BY weight,id');
@@ -63,7 +91,7 @@ function field_values(int $materialId): array
 
 function field_types(): array
 {
-    return ['text'=>'Короткий текст','textarea'=>'Длинный текст','integer'=>'Целое число','decimal'=>'Десятичное число','date'=>'Дата','url'=>'Ссылка','select'=>'Список значений','boolean'=>'Да / нет','entity_reference'=>'Ссылка на материал'];
+    return ['text'=>'Короткий текст','textarea'=>'Длинный текст','integer'=>'Целое число','decimal'=>'Десятичное число','date'=>'Дата','url'=>'Ссылка','select'=>'Список значений','boolean'=>'Да / нет','entity_reference'=>'Ссылка на материал','term_reference'=>'Термин словаря'];
 }
 
 function valid_machine_name(string $value): bool
@@ -107,6 +135,7 @@ function valid_field_value(array $field, string $value): bool
         'date' => valid_material_date($value),
         'url' => strlen($value)<=2048 && filter_var($value,FILTER_VALIDATE_URL)!==false && in_array(strtolower((string) parse_url($value,PHP_URL_SCHEME)),['http','https'],true),
         'select' => in_array($value,field_options($field),true),
+        'term_reference' => field_term_value($field,$value)!==null,
         'boolean' => in_array($value,['0','1'],true),
         default => false
     };
@@ -195,7 +224,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
 
 function public_field_values(int $materialId): array
 {
-    $stmt=database()->prepare('SELECT f.id,f.weight,f.label,f.machine_name,f.field_type,v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.public_flag=1 ORDER BY f.weight,f.id');
+    $stmt=database()->prepare('SELECT f.id,f.weight,f.label,f.machine_name,f.field_type,f.options_json,v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.public_flag=1 ORDER BY f.weight,f.id');
     $stmt->execute([$materialId]);
     $fields=$stmt->fetchAll();$groups=[];
     foreach(public_reference_rows([$materialId]) as $ref){
@@ -206,4 +235,84 @@ function public_field_values(int $materialId): array
     $fields=array_merge($fields,array_values($groups));
     usort($fields,fn($a,$b)=>[(int)$a['weight'],(int)$a['id']]<=>[(int)$b['weight'],(int)$b['id']]);
     return $fields;
+}
+
+// The vocabulary is identified by its portable machine name, not by a local ID.
+function field_term_vocabulary(array $field): ?array
+{
+    $name=field_options($field)[0]??'';
+    $q=database()->prepare('SELECT * FROM cms_vocabularies WHERE machine_name=?');
+    $q->execute([$name]);return $q->fetch()?:null;
+}
+function field_term_choices(array $field): array
+{
+    $v=field_term_vocabulary($field);$out=[];
+    if($v){foreach(taxonomy_tree(vocabulary_terms((int)$v['id'])) as $t){$out[(int)$t['id']]=str_repeat('— ',min(20,$t['depth'])).$t['label'];}}
+    return $out;
+}
+function field_term_value(array $field,string $value): ?array
+{
+    if(!preg_match('/\A[1-9][0-9]{0,18}\z/D',$value)||(string)(int)$value!==$value){return null;}
+    $v=field_term_vocabulary($field);$t=taxonomy_term((int)$value);
+    return $v&&$t&&(int)$t['vocabulary_id']===(int)$v['id']?$t:null;
+}
+// All type rows are locked first, like the structure importer, so a term
+// cannot disappear between validation and persisting a field value.
+function field_structure_lock(PDO $pdo): void
+{
+    $pdo->query('SELECT id FROM cms_content_types ORDER BY id FOR UPDATE')->fetchAll();
+}
+function field_term_require_deletable(PDO $pdo,int $vocabId,int $termId=0): void
+{
+    $v=vocabulary($vocabId);if(!$v){throw new InvalidArgumentException('Словарь не найден.');}
+    $q=$pdo->query("SELECT * FROM cms_content_fields WHERE field_type='term_reference'");
+    foreach($q->fetchAll() as $f){
+        if((field_options($f)[0]??null)!==$v['machine_name']){continue;}
+        if(!$termId){throw new InvalidArgumentException('Словарь используется полем «'.$f['label'].'».');}
+        $used=$pdo->prepare('SELECT 1 FROM cms_field_values WHERE field_id=? AND field_value=? LIMIT 1');
+        $used->execute([$f['id'],(string)$termId]);
+        if($used->fetchColumn()){throw new InvalidArgumentException('Термин используется полем «'.$f['label'].'».');}
+    }
+}
+function field_shared_key(array $settings,int $fieldId): string
+{
+    $key=$settings['field_shared_'.$fieldId]??'';
+    return is_string($key)&&preg_match('/\A[a-f0-9]{32}\z/D',$key)?$key:'';
+}
+function field_shared_save(PDO $pdo,int $fieldId,string $key): void
+{
+    if($key===''){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['field_shared_'.$fieldId]);}
+    else{theme_setting_set($pdo,'field_shared_'.$fieldId,$key);}
+}
+function field_shared_update(PDO $pdo,int $fieldId,string $label,string $help): void
+{
+    $key=field_shared_key(site_settings(),$fieldId);if($key===''){return;}
+    $q=$pdo->prepare("SELECT name FROM cms_settings WHERE name LIKE 'field_shared_%' AND value=?");$q->execute([$key]);
+    $update=$pdo->prepare('UPDATE cms_content_fields SET label=?,help_text=? WHERE id=?');
+    foreach($q->fetchAll(PDO::FETCH_COLUMN) as $name){if(preg_match('/\Afield_shared_([1-9][0-9]*)\z/D',$name,$m)){$update->execute([$label,$help,(int)$m[1]]);}}
+}
+function field_shared_attach(PDO $pdo,int $sourceId,int $targetTypeId): int
+{
+    $pdo->beginTransaction();
+    try{
+        field_structure_lock($pdo);
+        $q=$pdo->prepare('SELECT * FROM cms_content_fields WHERE id=?');$q->execute([$sourceId]);$source=$q->fetch();
+        if(!$source||!content_type($targetTypeId)){throw new InvalidArgumentException('Поле или тип не найден.');}
+        $weight=0;
+        foreach(content_fields($targetTypeId) as $f){
+            if($f['machine_name']===$source['machine_name']){throw new InvalidArgumentException('В этом типе уже есть поле с таким системным именем.');}
+            $weight=max($weight,(int)$f['weight']);
+        }
+        $settings=site_settings();$key=field_shared_key($settings,$sourceId);
+        if($key===''){$key=bin2hex(random_bytes(16));field_shared_save($pdo,$sourceId,$key);}
+        $pdo->prepare('INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?,?,?,?,?,?,?,?,?)')->execute([$targetTypeId,$source['machine_name'],$source['label'],$source['field_type'],0,$source['public_flag'],min(10000,$weight+10),$source['options_json'],$source['help_text']]);
+        $id=(int)$pdo->lastInsertId();
+        if($source['field_type']==='entity_reference'){
+            $r=reference_settings($sourceId);
+            if(!$r){throw new InvalidArgumentException('Нет настроек связи исходного поля.');}
+            $pdo->prepare('INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,?)')->execute([$id,$r['target_type_id'],$r['multiple_flag']]);
+        }
+        field_display_save($pdo,$id,field_display_position($settings,$sourceId));
+        field_shared_save($pdo,$id,$key);$pdo->commit();return $id;
+    }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }

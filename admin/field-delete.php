@@ -10,7 +10,12 @@ try{
  $deps=field_delete_dependencies($id);
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verify_csrf();
-  try{field_require_deletable($id);database()->prepare('DELETE FROM cms_content_fields WHERE id=? AND type_id=?')->execute([$id,$typeId]);redirect($back.(str_contains($back,'?')?'&':'?').'saved=1');}
+  try{
+   $pdo=database();$pdo->beginTransaction();
+   try{field_structure_lock($pdo);field_require_deletable($id);$pdo->prepare('DELETE FROM cms_content_fields WHERE id=? AND type_id=?')->execute([$id,$typeId]);field_display_save($pdo,$id,'legacy');field_shared_save($pdo,$id,'');$pdo->commit();}
+   catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
+   redirect($back.(str_contains($back,'?')?'&':'?').'saved=1');
+  }
   catch(InvalidArgumentException $error){$errorMessage=$error->getMessage();}
   catch(PDOException $error){if(($error->errorInfo[1]??null)==1451){$errorMessage='Поле содержит данные. Чтобы не потерять значения, его нельзя удалить. Можно скрыть поле в настройках отображения.';}else{throw $error;}}
  }

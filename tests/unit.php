@@ -277,3 +277,47 @@ check(!region_update_matches($regionExample,'footer',$regionSpecs,$regionBlocks)
 $regionBlocks[0]['body']='Original';
 $regionExample['items'][0]['weight']=15;
 check(!region_update_matches($regionExample,'footer',$regionSpecs,$regionBlocks),'region update preserves edited order');
+
+
+
+// Automatic public field positions: opt-in, ordered, isolated from legacy fields.
+require_once CMS_ROOT.'/modules/types/view.php';
+require_once CMS_ROOT.'/modules/blocks/view.php';
+require_once CMS_ROOT.'/modules/types/exchange.php';
+$positionFields=[];
+foreach([1,2,3,4,5,6] as $id){
+    $positionFields[]=['id'=>$id,'label'=>'Автор','machine_name'=>'author','field_type'=>'text','field_value'=>'<Имя>','weight'=>$id];
+}
+$positionSettings=['field_display_1'=>'header','field_display_2'=>'before','field_display_3'=>'after',
+    'field_display_4'=>'sidebar','field_display_6'=>'invalid'];
+$groups=field_display_groups($positionFields,$positionSettings);
+check(array_column($groups['legacy'],'id')===[5,6],'legacy or invalid position retains original output');
+check(array_column($groups['header'],'id')===[1]&&array_column($groups['before'],'id')===[2]&&
+    array_column($groups['after'],'id')===[3]&&array_column($groups['sidebar'],'id')===[4],'field groups contain each opted-in field once');
+$context=['scope'=>'material','key'=>'7','type_id'=>1,'layout_mode'=>'blocks','source'=>['kind'=>'material','row'=>['id'=>7,'status'=>'published']]];
+$rows=[];
+foreach([['material_title','page_header'],['material_metadata','page_header'],['material_text','content'],['material_fields','after_content']] as $i=>$spec){
+    $rows[]=array_replace(placement_defaults(),['id'=>$i+1,'kind'=>$spec[0],'region'=>$spec[1],'label'=>$spec[0],'block_enabled'=>1]);
+}
+[$planned,$automatic]=field_display_block_plan($rows,$context,$groups);
+check($automatic&&array_map(fn($r)=>$r['auto_position']??$r['kind'],$planned)===
+    ['material_title','material_metadata','header','before','material_text','after','material_fields','sidebar'],'virtual placements follow actual anchors');
+check($planned[2]['region']==='page_header'&&$planned[3]['region']==='content'&&$planned[7]['region']==='right','virtual regions');
+check(count($rows)===4&&$rows[0]['id']===1,'original layout untouched');
+$rows[1]['enabled']=false;
+[$planned,$automatic]=field_display_block_plan($rows,$context,$groups);
+check($automatic&&($planned[1]['auto_position']??'')==='header','header falls back to title when metadata disabled');
+$rows[2]['enabled']=false;
+check(field_display_block_plan($rows,$context,$groups)===[$rows,false],'no automatic placements without full material anchors');
+ob_start();render_positioned_fields($groups['header'],'header');$headerHtml=ob_get_clean();
+check(str_contains($headerHtml,'Автор:')&&str_contains($headerHtml,'&lt;Имя&gt;')&&!str_contains($headerHtml,'<Имя>'),'header label and escaped value');
+$positionJson=['format'=>'arzamas-content-types','version'=>1,'types'=>[['machine_name'=>'test','label'=>'Test','fields'=>[
+    ['machine_name'=>'author','label'=>'Author','field_type'=>'text','display_position'=>'header']]]]];
+$decoded=type_json_decode(json_encode($positionJson,JSON_THROW_ON_ERROR));
+check($decoded['test']['fields']['author']['display_position']==='header','type JSON retains field position');
+unset($positionJson['types'][0]['fields'][0]['display_position']);
+$decoded=type_json_decode(json_encode($positionJson,JSON_THROW_ON_ERROR));
+check($decoded['test']['fields']['author']['display_position']==='legacy','old type JSON is compatible');
+$positionJson['types'][0]['fields'][0]['display_position']='bad';
+try{type_json_decode(json_encode($positionJson,JSON_THROW_ON_ERROR));check(false,'invalid field position');}
+catch(InvalidArgumentException $e){check(true,'invalid field position rejected');}

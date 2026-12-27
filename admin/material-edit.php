@@ -102,7 +102,7 @@ page_start($id ? 'Редактирование материала' : 'Новый
 ?>
 <p><a href="<?= e(url('admin/materials.php')) ?>">Материалы</a> / <?= $id ? 'Редактирование' : 'Создание' ?></p>
 <section class="panel">
-<h1><?= $id ? 'Редактирование материала' : 'Новый материал' ?></h1><?php if($id&&is_superadmin($user)): ?><p><a href="<?= e(url(page_presentation_url('material','page',$id))) ?>">Индивидуальная компоновка</a></p><?php endif; ?><p class="muted">Тип: <?= e($type['label']) ?><?php if(!$id): ?> · <a href="<?= e(url('admin/material-create.php')) ?>">Выбрать другой</a><?php elseif(is_superadmin($user)): ?> · <a class="button secondary" href="<?= e(url('admin/material-type-change.php?id='.$id.($returnToPage?'&return=material':''))) ?>">Изменить тип материала</a><?php endif; ?></p>
+<h1><?= $id ? 'Редактирование материала' : 'Новый материал' ?></h1><?php if($id&&is_superadmin($user)): ?><p><a href="<?= e(url(page_presentation_url('material','page',$id))) ?>">Индивидуальная компоновка</a></p><?php endif; ?><p class="muted">Тип: <?= e($type['label']) ?><?php if($definitions): ?> · <a href="#additional-fields">Дополнительные поля (<?= count($definitions) ?>)</a><?php endif; ?><?php if(has_permission($user,'manage_types')): ?> · <a href="<?= e(url('admin/type-fields.php?id='.$typeId)) ?>">Настроить поля типа</a><?php endif; ?><?php if(!$id): ?> · <a href="<?= e(url('admin/material-create.php')) ?>">Выбрать другой</a><?php elseif(is_superadmin($user)): ?> · <a class="button secondary" href="<?= e(url('admin/material-type-change.php?id='.$id.($returnToPage?'&return=material':''))) ?>">Изменить тип материала</a><?php endif; ?></p>
 <?php if(($_GET['type_changed']??'')==='1'): ?>
 <p class="notice">Тип материала изменён. Прежние значения сохранены в архиве.</p>
 <?php $conversionReport=$_SESSION['type_conversion_report']??null;
@@ -130,7 +130,7 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <label for="sidebar_image">Фото, портрет или обложка</label><input type="file" id="sidebar_image" name="sidebar_image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
 <small>Необязательное изображение; его место задаётся компоновкой. JPEG, PNG, WebP, GIF; до 5 МБ. Основное изображение не изменяется.</small>
-<?php if($definitions): ?><h2 class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
+<?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
 <?php render_taxonomy_fields($groups,$selectedTerms); ?>
 <input type="hidden" name="form_complete" value="1">
 <div class="form-actions"><button>Сохранить</button><a href="<?= e(url($returnPath)) ?>">Отмена</a></div>

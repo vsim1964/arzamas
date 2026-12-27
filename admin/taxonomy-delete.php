@@ -12,10 +12,13 @@ try{
  if($_SERVER['REQUEST_METHOD']==='POST'){
   verify_csrf();
   try{
+   $pdo=database();$pdo->beginTransaction();
+   try{field_structure_lock($pdo);field_term_require_deletable($pdo,$vocabId,$termId);
    if($term){database()->prepare('DELETE FROM cms_terms WHERE id=? AND vocabulary_id=?')->execute([$termId,$vocabId]);}
    else{database()->prepare('DELETE FROM cms_vocabularies WHERE id=?')->execute([$vocabId]);}
+   $pdo->commit();}catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
    redirect($back.($term?'&':'?').'saved=1');
-  }catch(PDOException $error){if((int)($error->errorInfo[1]??0)===1451){$errorMessage=$term?'Термин используется материалами или имеет дочерние термины.':'Словарь содержит термины, подключён к типам материалов или используется блоками.';}else{throw $error;}}
+  }catch(InvalidArgumentException $error){$errorMessage=$error->getMessage();}catch(PDOException $error){if((int)($error->errorInfo[1]??0)===1451){$errorMessage=$term?'Термин используется материалами или имеет дочерние термины.':'Словарь содержит термины, подключён к типам материалов или используется блоками.';}else{throw $error;}}
  }
 }catch(Throwable $error){unavailable($error);}
 page_start('Удаление',true);
