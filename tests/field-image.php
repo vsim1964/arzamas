@@ -30,3 +30,5 @@ $row=['scope'=>'material','level'=>'scope','id'=>0,'stage'=>'active','placement'
 $pair=field_layout_usage_groups([$row,array_replace($row,['stage'=>'draft'])]);
 check344(count($pair)===1&&$pair[0]['active_count']===1&&$pair[0]['draft_count']===1,'identical placement grouped');
 check344(count(field_layout_usage_groups([$row,array_replace($row,['stage'=>'draft','placement'=>$b['items'][0]])]))===2,'changed placement distinct');
+
+check344(layout_target_usage_label('home','scope',0)==='Единственная страница','home label does not repeat page kind');

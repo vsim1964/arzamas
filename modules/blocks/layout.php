@@ -238,7 +238,8 @@ function layout_replaces_content(): bool
 function layout_target_usage_label(string $scope,string $level,int $id): string
 {
     if($level==='scope'){
-        return $scope==='material'?'Все материалы (если нет особой компоновки)':(page_type_labels()[$scope]??$scope);
+        if($scope==='material'){return 'Все материалы (если нет особой компоновки)';}
+        return page_registry()[$scope]['identity']===null?'Единственная страница':'Все страницы этого вида (если нет особой компоновки)';
     }
     $name=layout_target_label($scope,$level,$id)??('№'.$id);
     return $level==='type'?'Материалы типа «'.$name.'»':$name;

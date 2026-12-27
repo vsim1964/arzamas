@@ -256,7 +256,8 @@ try{
     $none=material_export($pdo,[$positionId],null,'none');
     expect(!str_contains($none['json'],'cover_344'),'no-images export drops optional custom image');
     $full=material_export($pdo,[$positionId],null,'zip');
-    expect(str_contains($full['json'],'cover_344')&&str_contains($full['json'],'data:image/png;base64,'),'ZIP includes custom image');
+    $exported=json_decode($full['json'],true,512,JSON_THROW_ON_ERROR);
+    expect(($exported['materials'][0]['fields']['cover_344']??null)===$cover,'ZIP includes exact custom image value');
     try{
         $archive=material_archive_read($full['zip'],'2026-12-27');
         $copy=reset($archive['input']);$copy['key']='cover_copy_344';$copy['data']['title']='Cover copy 344';
