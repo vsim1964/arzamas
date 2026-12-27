@@ -31,6 +31,7 @@ try{
 page_start('Представления страниц',true);
 ?>
 <div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a> / <a href="<?= e(url('admin/page-presentations.php')) ?>">Представления страниц</a></p><h1><?= $scope===''?'Представления страниц':e($registry[$scope]['label']) ?></h1></div><div class="actions"><a href="<?= e(url('admin/pages.php')) ?>">Реестр страниц</a> <a href="<?= e(url('admin/views.php')) ?>">Представления данных (Views)</a> <a href="<?= e(url('admin/block-library.php')) ?>">Библиотека блоков</a></div></div>
+<?php if($scope==='material'&&$level==='type'): ?><?php render_type_navigation($id,'layout'); ?><?php endif; ?>
 <?php if(isset($_GET['prepared'])): ?><p class="notice">Создано недостающих черновиков: <?= e(material_id($_GET['prepared'])) ?>. Публичный сайт не изменён.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <?php if($scope===''): ?>

@@ -168,10 +168,10 @@ pre.theme-code{white-space:pre-wrap;overflow-wrap:anywhere}
 .bulk-cell{width:38px;min-width:38px;text-align:center}
 .bulk-cell input[type=checkbox]{margin:0;cursor:pointer}
 .content-types-table th:nth-child(1){width:5%}
-.content-types-table th:nth-child(2){width:19%}
-.content-types-table th:nth-child(3){width:23%}
-.content-types-table th:nth-child(4){width:34%}
-.content-types-table th:nth-child(5){width:19%}
+.content-types-table th:nth-child(2){width:16%}
+.content-types-table th:nth-child(3){width:18%}
+.content-types-table th:nth-child(4){width:24%}
+.content-types-table th:nth-child(5){width:37%}
 .content-types-table td:nth-child(3) code{white-space:normal;overflow-wrap:anywhere}
 
 /* Internal regions of a material, independent of the site's outer sidebars. */

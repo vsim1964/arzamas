@@ -11,11 +11,11 @@ page_start('Поля типа',true);
 <div class="admin-header"><div><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><h1>Поля: <?= e($type['label']) ?></h1></div><div class="actions"><a class="button" href="<?= e(url('admin/field-edit.php?type='.$id)) ?>">Добавить поле</a> <a class="button secondary" href="<?= e(url('admin/field-library.php?type='.$id)) ?>">Подключить существующее поле</a></div></div>
 <?php render_type_navigation($id,'fields'); ?>
 <p><a href="<?= e(url('admin/fields.php')) ?>">Все поля сайта</a></p>
-<p>Добавленное поле сразу доступно в редакторе. Место вывода можно выбрать в настройках поля; отдельные блоки и компоновки нужны только для расширенного оформления.</p>
+<p>Добавленное поле сразу доступно в редакторе. Видимость, порядок и место вывода можно настроить в разделе «Представление полей»; отдельные блоки и компоновки нужны только для расширенного оформления.</p>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <section class="panel"><h2>Стандартные поля</h2><p>Эти поля общие для всех типов материалов. Их размещение на сайте задаётся представлением страницы, а не структурой базы.</p>
 <div class="table-wrap"><table><thead><tr><th>Название</th><th>Системное имя</th><th>Источник</th><th>Блок</th></tr></thead><tbody>
-<?php foreach(standard_field_registry() as $f): ?><tr><td><a href="<?= e(url('admin/fields.php?field='.$f['key'].'#usage')) ?>"><?= e($f['label']) ?></a></td><td><code><?= e($f['machine_name']) ?></code></td><td><?= e($f['source']) ?></td><td><?php if(has_permission(current_user(),'manage_blocks')): ?><a href="<?= e(url('admin/block-edit.php?kind='.$f['block_kind'])) ?>">Создать блок</a><?php endif; ?></td></tr><?php endforeach; ?>
+<?php foreach(standard_field_registry() as $f): ?><tr><td><a href="<?= e(url('admin/fields.php?field='.$f['key'].'#usage')) ?>"><?= e($f['label']) ?></a></td><td><code><?= e($f['machine_name']) ?></code></td><td><?= e($f['source']) ?></td><td><?php if(has_permission(current_user(),'manage_blocks')): ?><a href="<?= e(url('admin/block-edit.php?type='.$id.'&kind='.$f['block_kind'])) ?>">Создать блок</a><?php endif; ?></td></tr><?php endforeach; ?>
 </tbody></table></div></section>
 <section class="panel"><h2>Дополнительные поля</h2>
 <?php if(!$fields): ?><p>Дополнительных полей пока нет.</p><?php else: ?>

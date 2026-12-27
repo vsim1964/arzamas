@@ -22,6 +22,7 @@ try{
     catch(Throwable $e){$draft=$parent['layout']??layout_defaults();$error='Сохранённая конфигурация повреждена. Сохраните новый черновик, скопируйте родительскую или удалите собственные настройки.';}
     if(!$hasDraft&&!$active&&$parent){$draft=$parent['layout'];}
     $back=layout_target_url($scope,$level,$id);
+    $selectedBlock=material_id($_GET['block']??'');
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();$action=post_string('action');
         try{
@@ -80,6 +81,7 @@ try{
 page_start('Конструктор компоновок',true);
 ?>
 <div class="admin-header"><div><p><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">Представление страницы</a> / Компоновки</p><h1>Конструктор компоновок</h1></div><div class="actions"><?php if($preview!==null): ?><a class="button secondary" href="<?= e($preview) ?>">Предпросмотр сохранённого черновика</a><?php endif; ?><a href="<?= e(url('admin/block-library.php')) ?>">Библиотека блоков</a></div></div>
+<?php if($scope==='material'&&$level==='type'&&!$orphan): ?><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a> / <?= e($label) ?></p><?php render_type_navigation($id,'layout'); ?><?php endif; ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
 <section class="panel"><form method="get" class="filterbar"><label for="scope">Тип страницы</label><select id="scope" name="scope"><?php foreach($types as $k=>$scopeLabel): ?><option value="<?= e($k) ?>"<?= $scope===$k?' selected':'' ?>><?= e($scopeLabel) ?></option><?php endforeach; ?></select><button>Открыть</button></form>
@@ -116,7 +118,7 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,$group?b
 </section><?php endforeach; ?>
 </div></section>
 <section class="panel"><h2>Добавить блок из библиотеки</h2>
-<?php if($scope==='material'): ?><p><a href="<?= e(url('admin/fields.php')) ?>" target="_blank" rel="noopener">Создать блок из отдельного поля ↗</a>. Перед обновлением списка блоков сохраните черновик и перезагрузите страницу.</p><?php endif; ?><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
+<?php if($scope==='material'): ?><p><a href="<?= e(url('admin/fields.php')) ?>" target="_blank" rel="noopener">Создать блок из отдельного поля ↗</a>. Перед обновлением списка блоков сохраните черновик и перезагрузите страницу.</p><?php endif; ?><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
 <label for="add_region">Регион</label><select id="add_region" name="add_region"><?php foreach($regions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select><button name="action" value="add">Добавить в черновик</button></section>
 <input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить черновик</button><?php if($preview!==null): ?><a class="button secondary" href="<?= e($preview) ?>">Предпросмотр сохранённого черновика</a><?php endif; ?><button name="action" value="publish">Опубликовать собственную компоновку</button><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">К представлению</a></div></form>
 <?php block_options_assets(); page_end(); ?>

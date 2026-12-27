@@ -4,8 +4,12 @@ require __DIR__.'/../core/bootstrap.php';require_installation();
 $errorMessage='';$newImage=null;
 try{
     require_permission('manage_blocks');if(!materials_ready()){redirect('admin/');}
+    $typeId=material_id($_GET['type']??'');$contextType=$typeId?content_type($typeId):null;
+    if(isset($_GET['type'])&&!$contextType){not_found();}
+    $back=$contextType?'admin/type-blocks.php?id='.$typeId:'admin/block-library.php';
     $id=material_id($_GET['id']??'');$row=$id?block_find($id):null;if(isset($_GET['id'])&&!$row){not_found();}
     $registry=block_registry();$views=views_list();$vocabs=vocabularies();$menus=menu_list();$publicFields=database()->query('SELECT f.id,f.label,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 ORDER BY t.label,f.weight,f.id')->fetchAll();
+    $contextFields=$contextType?array_column(content_fields($typeId),null,'id'):[];
     $data=$row??block_definition_defaults();
     if(!$row){$kind=$_GET['kind']??'';if(is_string($kind)&&isset($registry[$kind])){$data['kind']=$kind;$data['label']=$registry[$kind]['label'];$data['show_title']=(in_array($registry[$kind]['category'],['Системные','Источники страниц','Расширения'],true)||block_context_kind($kind)!==null?0:1);}}
     if(!$row&&$data['kind']==='material_field'){
@@ -29,6 +33,7 @@ try{
                 $raw['body']=$newImage??(($row['kind']??'')==='image_block'?$row['body']:'');
             }
             $normalized=block_definition_normalize($raw,$views,$vocabs);
+            if($contextType&&!$id&&!type_block_compatible($normalized,$contextFields)){throw new InvalidArgumentException('Выберите блок, совместимый с этим типом материала.');}
             if($id&&$row['kind']!==$normalized['kind']){
                 foreach(blocks_list() as $placement){
                     if((int)$placement['id']===$id&&!block_context_scope_compatible($normalized['kind'],$placement['page_scope'])){
@@ -38,19 +43,22 @@ try{
             }
             $saved=block_save($id,$normalized);
             image_report_flash(['Изображение блока'=>$report??null]);
-            redirect(post_string('action')==='place'?'admin/block-placement.php?block='.$saved:'admin/block-library.php?saved=1');
+            redirect($contextType
+                ?(post_string('action')==='place'&&is_superadmin(current_user())?layout_target_url('material','type',$typeId).'&block='.$saved:$back.'&saved=1')
+                :(post_string('action')==='place'?'admin/block-placement.php?block='.$saved:'admin/block-library.php?saved=1'));
         }catch(InvalidArgumentException $e){if($newImage){remove_image($newImage);}$errorMessage=$e->getMessage();}catch(Throwable $e){if($newImage){remove_image($newImage);}throw $e;}
     }
     $placements=$id?array_filter(blocks_list(),static fn($p)=>(int)$p['id']===$id):[];
 }catch(Throwable $e){unavailable($e);}
 page_start($id?'Настройка блока':'Новый блок',true);
 ?>
-<p><a href="<?= e(url('admin/block-library.php')) ?>">Библиотека блоков</a></p><h1><?= $id?'Настройка блока':'Новый блок' ?></h1>
+<p><a href="<?= e(url($back)) ?>"><?= $contextType?'Блоки: '.e($contextType['label']):'Библиотека блоков' ?></a></p><h1><?= $id?'Настройка блока':'Новый блок' ?></h1>
 <?php if($errorMessage): ?><p class="notice error" role="alert"><?= e($errorMessage) ?></p><?php endif; ?>
+<?php if($contextType): ?><p class="notice">Блок хранится в общей библиотеке. Изменение существующего блока затронет все его размещения.</p><?php endif; ?>
 <form method="post" enctype="multipart/form-data" id="block-editor"><?= csrf_field() ?>
 <section class="panel"><h2>Содержимое блока</h2>
 <label for="label">Название блока</label><input id="label" name="label" required maxlength="160" value="<?= e($data['label']) ?>">
-<label for="kind">Тип блока</label><select name="kind" id="kind"><?php foreach(block_categories() as $category): ?><optgroup label="<?= e($category) ?>"><?php foreach($registry as $key=>$def): if($def['category']!==$category){continue;} ?><option value="<?= e($key) ?>"<?= $data['kind']===$key?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select>
+<label for="kind">Тип блока</label><select name="kind" id="kind"><?php foreach(block_categories() as $category): ?><optgroup label="<?= e($category) ?>"><?php foreach($registry as $key=>$def): if($def['category']!==$category||($contextType&&!$id&&!block_context_scope_compatible($key,'material'))){continue;} ?><option value="<?= e($key) ?>"<?= $data['kind']===$key?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select>
 <div data-block-kind="text"><label for="body">Текст</label><textarea id="body" name="body" rows="6"><?= e($data['kind']==='text'?$data['body']:'') ?></textarea><small>Обычный текст; HTML не исполняется.</small></div>
 <div data-block-kind="html"><label for="html_body">HTML</label><textarea id="html_body" name="html_body" rows="10"><?= e($data['kind']==='html'?$data['body']:'') ?></textarea><small>Разрешены безопасные элементы форматирования и ссылки. Скрипты и формы удаляются. До 60 000 байт.</small></div>
 <div data-block-kind="site_footer"><label for="footer_body">Содержимое подвала (необязательно)</label><textarea id="footer_body" name="footer_body" rows="7"><?= e($data['kind']==='site_footer'?$data['body']:'') ?></textarea><small>Без текста выводятся год и название сайта. Допустим безопасный HTML, {{year}} заменяется текущим годом.</small></div>
@@ -61,11 +69,11 @@ page_start($id?'Настройка блока':'Новый блок',true);
 <p>Выберите поля, порядок и подписи. Изменения в библиотеке затронут все размещения без собственной настройки.</p>
 <?php block_options_editor('group_options',($data['kind']==='material_fields'&&is_array(json_decode($data['body'],true)))?json_decode($data['body'],true):[],true,true); ?>
 </div>
-<div data-block-kind="material_field"><label for="field_id">Публичное поле</label><select id="field_id" name="field_id"><option value="">— Выберите —</option><?php foreach($publicFields as $f): ?><option value="<?= e($f['id']) ?>"<?= $data['kind']==='material_field'&&(int)$data['body']===(int)$f['id']?' selected':'' ?>><?= e($f['type_label'].' — '.$f['label']) ?></option><?php endforeach; ?></select><small>Выводится только на материалах, которым принадлежит поле. Название блока и его показ можно настроить отдельно. Чтобы избежать повторения, исключите поле из общего блока через «Состав полей».</small></div>
+<div data-block-kind="material_field"><label for="field_id">Публичное поле</label><select id="field_id" name="field_id"><option value="">— Выберите —</option><?php foreach($publicFields as $f): if($contextType&&!$id&&!isset($contextFields[(int)$f['id']])){continue;} ?><option value="<?= e($f['id']) ?>"<?= $data['kind']==='material_field'&&(int)$data['body']===(int)$f['id']?' selected':'' ?>><?= e($f['type_label'].' — '.$f['label']) ?></option><?php endforeach; ?></select><small>Выводится только на материалах, которым принадлежит поле. Название блока и его показ можно настроить отдельно. Чтобы избежать повторения, исключите поле из общего блока через «Состав полей».</small></div>
 <div data-block-kind="menu"><label for="menu_id">Меню</label><select id="menu_id" name="menu_id"><option value="">— Выберите —</option><?php foreach($menus as $m): ?><option value="<?= e($m['id']) ?>"<?= $data['kind']==='menu'&&(int)$data['body']===(int)$m['id']?' selected':'' ?>><?= e($m['label']) ?></option><?php endforeach; ?></select><small>Чтобы выводить меню только через блок, выберите в настройках меню регион «Только через блок».</small></div>
 <label class="checkbox-label"><input type="checkbox" name="enabled" value="1"<?= $data['enabled']?' checked':'' ?>> Блок включён во всех размещениях</label>
 <label class="checkbox-label"><input type="checkbox" name="show_title" value="1"<?= $data['show_title']?' checked':'' ?>> Показывать название по умолчанию в новых размещениях</label>
 <p class="muted">Контекстный блок автоматически получает данные текущего объекта. Вне подходящей страницы он не отображается. Заголовок самого блока можно скрыть. Регион, порядок, видимость и показ названия настраиваются в каждом размещении отдельно.</p></section>
-<input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить блок</button><button name="action" value="place">Сохранить и разместить</button><a href="<?= e(url('admin/block-library.php')) ?>">Отмена</a></div></form>
+<input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить блок</button><?php if(!$contextType||is_superadmin(current_user())): ?><button name="action" value="place"><?= $contextType?'Сохранить и открыть компоновку':'Сохранить и разместить' ?></button><?php endif; ?><a href="<?= e(url($back)) ?>">Отмена</a></div></form>
 <?php if($id): ?><section class="panel"><h2>Размещения блока</h2><?php if(!$placements): ?><p>Пока не размещён.</p><?php else: ?><ul><?php foreach($placements as $p): ?><li><a href="<?= e(url('admin/block-placement.php?id='.$p['placement_id'])) ?>"><?= e(block_regions()[$p['region']]??$p['region']) ?> · <?= e(block_scopes()[$p['page_scope']]??$p['page_scope']) ?><?= $p['page_key']!==''?' · '.e($p['page_key']):'' ?></a></li><?php endforeach; ?></ul><?php endif; ?><a href="<?= e(url('admin/block-placement.php?block='.$id)) ?>">Добавить размещение</a></section><?php endif; ?>
 <script src="<?= e(url('assets/js/blocks.js?v='.CMS_VERSION)) ?>" defer></script><?php block_options_assets(); page_end(); ?>

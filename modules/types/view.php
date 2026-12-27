@@ -125,13 +125,61 @@ function render_term_reference(array $field,string $value): void
         echo '<a href="'.e(url('term.php?id='.$term['id'])).'">'.e($term['label']).'</a>';
     }
 }
+function type_navigation_links(int $id,?array $user): array
+{
+    $links=[];
+    if(has_permission($user,'manage_types')){
+        $links['fields']=['Поля','admin/type-fields.php?id='.$id];
+        $links['presentation']=['Представление полей','admin/type-presentation.php?id='.$id];
+    }
+    if(has_permission($user,'manage_blocks')){
+        $links['blocks']=['Блоки','admin/type-blocks.php?id='.$id];
+    }
+    if(is_superadmin($user)){
+        $links['layout']=['Компоновка блоков',layout_target_url('material','type',$id)];
+    }
+    if(has_permission($user,'manage_types')){
+        $links['taxonomy']=['Словари','admin/type-taxonomy.php?id='.$id];
+        $links['settings']=['Изменить','admin/type-edit.php?id='.$id];
+    }
+    return $links;
+}
+
 function render_type_navigation(int $id,string $active): void
 {
-    $links=['settings'=>['Основные настройки','admin/type-edit.php?id='],'fields'=>['Поля','admin/type-fields.php?id='],'taxonomy'=>['Словари','admin/type-taxonomy.php?id=']];
     echo '<nav class="form-actions" aria-label="Настройки типа материала">';
-    foreach($links as $key=>[$label,$path]){
-        echo '<a class="button'.($active===$key?'':' secondary').'"'.($active===$key?' aria-current="page"':'').' href="'.e(url($path.$id)).'">'.e($label).'</a> ';
+    foreach(type_navigation_links($id,current_user()) as $key=>[$label,$path]){
+        echo '<a class="button'.($active===$key?'':' secondary').'"'.($active===$key?' aria-current="page"':'').' href="'.e(url($path)).'">'.e($label).'</a> ';
     }
-    if(is_superadmin(current_user())){echo '<a class="button secondary" href="'.e(url(page_presentation_url('material','type',$id))).'">Расширенная компоновка</a>';}
     echo '</nav>';
+}
+
+// Contextual inventory is a read-only projection of existing block and layout data.
+function type_block_compatible(array $block,array $fields): bool
+{
+    return block_context_scope_compatible($block['kind'],'material')
+        &&($block['kind']!=='material_field'||isset($fields[(int)$block['body']]));
+}
+function type_block_placement_matches(array $placement,int $typeId): bool
+{
+    return in_array($placement['page_scope'],['all','material'],true)
+        &&($placement['material_type_id']===null||(int)$placement['material_type_id']===$typeId)
+        &&block_context_scope_compatible($placement['kind'],'material')
+        &&$placement['page_key']==='';
+}
+function type_block_usage(int $typeId,array $settings,array $library,array $placements): array
+{
+    $usage=[];
+    foreach(['draft'=>'Черновик типа','active'=>'Публикация типа'] as $stage=>$label){
+        $json=$settings[layout_key('material',$stage,'type',$typeId)]??'';
+        if($json===''){continue;}
+        try{$layout=layout_decode($json);}catch(Throwable $e){continue;}
+        foreach($layout['items'] as $item){$usage[$item['block_id']][]=$label;}
+    }
+    $inherited=layout_candidates('material',[['level'=>'scope','id'=>0]],$settings,$library)[0]??null;
+    foreach($inherited['layout']['items']??[] as $item){$usage[$item['block_id']][]='Общая опубликованная компоновка';}
+    foreach($placements as $p){
+        if(type_block_placement_matches($p,$typeId)){$usage[(int)$p['id']][]=$p['material_type_id']===null?'Общее размещение':'Размещение типа';}
+    }
+    return array_map(static fn($labels)=>array_values(array_unique($labels)),$usage);
 }

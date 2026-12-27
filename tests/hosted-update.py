@@ -160,6 +160,29 @@ def run():
                     check(request("/")[0] == 200, "public page available after update")
                     check(request("/index.php")[0] == 301, "legacy home URL redirects")
                     check(list((site/"site/config").glob("cms-backup-before-" + source_version + "-*.json")), "automatic pre-update backup")
+                    # Type settings: read routes, preserve schema, isolate field updates and enforce CSRF.
+                    type_fixture = """require 'core/bootstrap.php';$p=database();$type=default_content_type_id();$p->exec("INSERT INTO cms_content_types(machine_name,label,description) VALUES('nav_test','Nav test','')");$other=(int)$p->lastInsertId();$q=$p->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?, 'nav_field','Nav field','text',0,1,10,'[]','')");$q->execute([$type]);$field=(int)$p->lastInsertId();$q->execute([$other]);echo json_encode([$type,$field,(int)$p->lastInsertId()]);"""
+                    tid, fid, other_fid = json.loads(php("-r", type_fixture, env=env, cwd=site))
+                    types_path = "/admin/types.php"
+                    status, type_list, _ = request(types_path)
+                    check(status == 200 and all(label in type_list for label in ("Представление полей", "Компоновка блоков", "Блоки")), "type actions visible")
+                    field_path = f"/admin/type-presentation.php?id={tid}"
+                    status, field_page, _ = request(field_path)
+                    check(status == 200 and "Nav field" in field_page, "field presentation opened")
+                    check(request(f"/admin/type-blocks.php?id={tid}")[0] == 200, "context block list opened")
+                    check(request(f"/admin/layout.php?scope=material&level=type&id={tid}")[0] == 200, "direct layout opened")
+                    check(request("/admin/type-presentation.php?id=0")[0] == 404, "invalid type rejected")
+                    field_token = re.search(r'name="csrf" value="([a-f0-9]+)"', field_page)[1]
+                    def save_field(**overrides):
+                        form = dict(csrf=field_token, action="field", form_complete="1", field_id=fid, public_flag="1", display_position="header", weight="42")
+                        form.update(overrides)
+                        return request(field_path, urllib.parse.urlencode(form), "application/x-www-form-urlencoded")
+                    check(save_field(csrf="invalid")[0] == 403, "field presentation CSRF")
+                    check("Проверьте поле" in save_field(field_id=other_fid)[1], "cross-type field update rejected")
+                    check("Проверьте поле" in save_field(display_position="invalid")[1], "invalid position rejected")
+                    check(save_field()[0] == 303, "field presentation saves")
+                    state = php("-r", f"require 'core/bootstrap.php';echo json_encode([content_field({tid},{fid})['weight'],field_display_position(site_settings(),{fid}),field_display_position(site_settings(),{other_fid})]);", env=env, cwd=site)
+                    check(json.loads(state) == [42, "header", "legacy"] or json.loads(state) == ["42", "header", "legacy"], "field presentation isolated and persisted")
                     status, import_page, _ = request("/admin/materials-import.php")
                     check(status == 200 and 'name="materials_json[]" accept=".json,.zip,application/json,application/zip" multiple' in import_page, "batch importer available on updated site")
                     import_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', import_page)[1]
@@ -238,6 +261,8 @@ def run():
                     check(status == 303, "member login")
                     check(request("/admin/security.php")[0] == 403, "member cannot open diagnostics")
                     check(request("/admin/core-update.php")[0] == 403, "member cannot access updater")
+                    check(request(field_path)[0] == 403, "member cannot manage field presentation")
+                    check(request(f"/admin/type-blocks.php?id={tid}")[0] == 403, "member cannot manage contextual blocks")
                     check(request("/admin/seo.php")[0] == 403, "member cannot access SEO settings")
                     for name in ("maintenance", "users", "user-edit", "roles", "role-edit", "modules", "module-install", "site", "layout", "menus", "materials-export", "materials-import", "types", "taxonomy", "views", "blocks", "themes", "materials"):
                         check(request("/admin/" + name + ".php")[0] == 403, "member without grants denied: " + name)
