@@ -22,6 +22,7 @@ import tarfile
 import tempfile
 import time
 import urllib.parse
+import zipfile
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,7 +92,7 @@ def run():
                 server = subprocess.Popen(["php", "-d", f"session.save_path={sessions}", "-S", f"127.0.0.1:{port}", str(router)], cwd=site, env=env, stdout=log, stderr=log)
                 try:
                     cookie = ""
-                    def request(path, body=None, content_type=None, extra_headers=None):
+                    def request(path, body=None, content_type=None, extra_headers=None, binary=False):
                         nonlocal cookie
                         headers = {"Cookie": cookie} if cookie else {}
                         headers.update(extra_headers or {})
@@ -104,7 +105,8 @@ def run():
                             for name, value in resp.getheaders():
                                 if name.lower() == "set-cookie":
                                     cookie = value.split(";", 1)[0]
-                            return resp.status, resp.read().decode("utf-8"), resp.getheader("Location")
+                            data = resp.read()
+                            return resp.status, data if binary else data.decode("utf-8"), resp.getheader("Location")
                         finally:
                             conn.close()
                     for _ in range(60):
@@ -167,6 +169,39 @@ def run():
                     check(request("/")[0] == 200, "public page available after update")
                     check(request("/index.php")[0] == 301, "legacy home URL redirects")
                     check(list((site/"site/config").glob("cms-backup-before-" + source_version + "-*.json")), "automatic pre-update backup")
+                    # Theme packages: actual admin HTTP upload, password confirmation and round trip.
+                    theme_path = "/admin/themes.php"
+                    status, theme_page, _ = request(theme_path)
+                    check(status == 200 and "Установить тему из ZIP" in theme_page, "theme upload is in Appearance")
+                    theme_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', theme_page)[1]
+                    def theme_archive(css):
+                        out = io.BytesIO()
+                        with zipfile.ZipFile(out, "w") as z:
+                            z.writestr("site/themes/test_theme/theme.json", json.dumps({"label":"Theme test"}))
+                            z.writestr("site/themes/test_theme/style.css", css)
+                        return out.getvalue()
+                    theme_zip = theme_archive(".panel {}")
+                    def theme_upload(payload=theme_zip, **overrides):
+                        form = dict(csrf=theme_csrf, action="theme_install", form_complete="1", theme_password=PASSWORD, theme_trusted="1")
+                        form.update(overrides)
+                        boundary = "theme-" + secrets.token_hex(12)
+                        chunks = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k,v in form.items()]
+                        chunks += [f'--{boundary}\r\nContent-Disposition: form-data; name="theme_zip"; filename="theme.zip"\r\nContent-Type: application/zip\r\n\r\n'.encode(), payload, f'\r\n--{boundary}--\r\n'.encode()]
+                        return request(theme_path, b"".join(chunks), "multipart/form-data; boundary=" + boundary)
+                    installed_theme = site / "site/themes/test_theme"
+                    check(theme_upload(csrf="bad")[0] == 403, "theme installation CSRF")
+                    check("Проверена тема" in theme_upload(action="theme_inspect", theme_password="")[1] and not installed_theme.exists(), "inspection does not install")
+                    check("Неверный пароль" in theme_upload(theme_password="wrong")[1] and not installed_theme.exists(), "theme password required")
+                    check("SHA-256 не совпадает" in theme_upload(theme_sha256="0"*64)[1], "theme hash mismatch")
+                    check(theme_upload()[0] == 303 and installed_theme.is_dir(), "theme installation without separate key")
+                    check("Тема уже установлена" in theme_upload()[1], "explicit replacement required")
+                    check(theme_upload(theme_archive(".panel {color:red}"), theme_replace="1")[0] == 303, "theme update")
+                    check((installed_theme/"style.css").read_text()==".panel {color:red}", "updated bytes")
+                    form = dict(csrf=theme_csrf, action="theme_export", form_complete="1", package_key="test_theme")
+                    status, exported, _ = request(theme_path, urllib.parse.urlencode(form), "application/x-www-form-urlencoded", binary=True)
+                    check(status == 200 and zipfile.ZipFile(io.BytesIO(exported)).read("site/themes/test_theme/style.css")==b".panel {color:red}", "theme ZIP export")
+                    form.update(action="theme_delete", theme_password=PASSWORD, theme_trusted="1")
+                    check(request(theme_path, urllib.parse.urlencode(form), "application/x-www-form-urlencoded")[0] == 303 and not installed_theme.exists(), "inactive theme deletion")
                     # Type settings: read routes, preserve schema, isolate field updates and enforce CSRF.
                     type_fixture = """require 'core/bootstrap.php';$p=database();$type=default_content_type_id();$p->exec("INSERT INTO cms_content_types(machine_name,label,description) VALUES('nav_test','Nav test','')");$other=(int)$p->lastInsertId();$q=$p->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?, 'nav_field','Nav field','text',0,1,10,'[]','')");$q->execute([$type]);$field=(int)$p->lastInsertId();$q->execute([$other]);echo json_encode([$type,$field,(int)$p->lastInsertId()]);"""
                     tid, fid, other_fid = json.loads(php("-r", type_fixture, env=env, cwd=site))

@@ -21,7 +21,7 @@ protected = [
     "uploads/probe.phtml", "core/probe.php", "database/probe.sql", "tools/probe.php",
     "tests/probe.php", "config/local.php", "extensions/probe.php", ".git/config",
     ".env", "cms-backup-test.json", "db.sql", "error.log", "index.php.bak",
-    "site/themes/probe.php.jpg", "site/extensions/probe.php",
+    "site/themes/probe.php.jpg", "site/themes/test_theme/templates/material.php", "site/themes/test_theme/theme.json", "site/config/.theme-backup-test_theme/probe.php", "site/extensions/probe.php",
 ]
 with tempfile.TemporaryDirectory(prefix="arz-apache-") as d:
     tmp = Path(d)

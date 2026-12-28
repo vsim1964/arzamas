@@ -82,6 +82,7 @@ jobs:
           php tests/core-update-web.php
           php tests/update-package.php
           php tests/package-installers.php
+          php tests/theme-package.php
           python3 tests/update-builder.py
 
   material-import:
