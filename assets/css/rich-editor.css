@@ -183,3 +183,36 @@ html.cms-image-viewer-open{overflow:hidden}
 
 .cms-image-viewer [hidden]{display:none!important}
 .cms-image-viewer-bar .cms-image-viewer-size:nth-of-type(2){margin-right:0}
+
+/* Imported semantic formatting: no inline CSS or document-provided class names. */
+.rich-content h1,.rich-content h5,.rich-content h6{margin:1.2em 0 .5em;line-height:1.3}
+.rich-content .rich-font-georgia{font-family:Georgia,serif}
+.rich-content .rich-font-times{font-family:"Times New Roman",serif}
+.rich-content .rich-font-arial{font-family:Arial,sans-serif}
+.rich-content .rich-font-calibri{font-family:Calibri,Arial,sans-serif}
+.rich-content .rich-font-cambria{font-family:Cambria,Georgia,serif}
+.rich-content .rich-font-verdana{font-family:Verdana,sans-serif}
+.rich-content .rich-font-tahoma{font-family:Tahoma,sans-serif}
+.rich-content .rich-rule-after{border-bottom:1px solid currentColor;padding-bottom:.4em}
+.rich-content pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.rich-content .rich-highlight-ffff00{background:#ffff00}
+.rich-content .rich-highlight-00ff00{background:#00ff00}
+.rich-content .rich-highlight-00ffff{background:#00ffff}
+.rich-content .rich-highlight-ff00ff{background:#ff00ff}
+.rich-content .rich-highlight-0000ff{background:#0000ff}
+.rich-content .rich-highlight-ff0000{background:#ff0000}
+.rich-content .rich-highlight-000080{background:#000080}
+.rich-content .rich-highlight-008080{background:#008080}
+.rich-content .rich-highlight-008000{background:#008000}
+.rich-content .rich-highlight-800080{background:#800080}
+.rich-content .rich-highlight-800000{background:#800000}
+.rich-content .rich-highlight-808000{background:#808000}
+.rich-content .rich-highlight-808080{background:#808080}
+.rich-content .rich-highlight-c0c0c0{background:#c0c0c0}
+.rich-content .rich-highlight-000000{background:#000000}
+.rich-content .rich-highlight-ffffff{background:#ffffff}
+.rich-content .rich-highlight-f4cccc{background:#f4cccc}
+.rich-content .rich-highlight-d9ead3{background:#d9ead3}
+.rich-content .rich-highlight-cfe2f3{background:#cfe2f3}
+.rich-content .rich-highlight-fff2cc{background:#fff2cc}
+.rich-import-dialog{width:min(760px,calc(100% - 32px))}
