@@ -68,6 +68,8 @@ jobs:
           python3 tests/longread-browser.py
           php tests/type-navigation.php
           php tests/layouts.php
+          php tests/layout-appearance.php
+          python3 tests/layout-appearance-browser.py
           php tests/field-registry.php
           php tests/field-settings.php
           php tests/field-image.php

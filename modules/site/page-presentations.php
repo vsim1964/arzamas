@@ -110,5 +110,5 @@ function page_presentation_complete(string $scope,array $draft,array $library): 
     }
     $items[]=['block_id'=>$id,'region'=>'content','weight'=>min(10000,$weight+10),'enabled'=>true,'show_title'=>false];
     if(count($items)>100){throw new InvalidArgumentException('Превышен предел размещений.');}
-    return ['mode'=>'blocks','items'=>$items];
+    return layout_with_appearance(['mode'=>'blocks','items'=>$items],layout_appearance($draft));
 }

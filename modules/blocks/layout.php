@@ -10,6 +10,31 @@ function layout_modes(string $scope): array
 {
     return isset(page_registry()[$scope])?['native'=>'Основное содержимое + блоки (совместимость)','blocks'=>'Только блоки (источник страницы в регионе)']:[];
 }
+// Missing appearance in an older saved layout means the theme's existing behavior.
+function layout_appearances(): array
+{
+    return ['theme'=>'Как задано темой (прежнее оформление)','unified'=>'Единая область содержимого','cards'=>'Отдельные карточки блоков'];
+}
+function layout_appearance(array $layout): string
+{
+    $value=array_key_exists('appearance',$layout)?$layout['appearance']:'theme';
+    if(!is_string($value)||!isset(layout_appearances()[$value])){throw new InvalidArgumentException('Неизвестное оформление компоновки.');}
+    return $value;
+}
+function layout_with_appearance(array $layout,string $appearance): array
+{
+    layout_appearance(['appearance'=>$appearance]);
+    if($appearance==='theme'){unset($layout['appearance']);}else{$layout['appearance']=$appearance;}
+    return $layout;
+}
+function layout_body_template(string $phase,string $appearance): string
+{
+    if(!in_array($phase,['start','end'],true)){throw new InvalidArgumentException('Неизвестный шаблон компоновки.');}
+    layout_appearance(['appearance'=>$appearance]);
+    if($appearance==='unified'){return CMS_ROOT.'/themes/base/templates/layout-unified-'.$phase.'.php';}
+    if($appearance==='cards'){return CMS_ROOT.'/themes/base/templates/layout-body-'.$phase.'.php';}
+    return theme_template('layout-body-'.$phase);
+}
 // The original keys remain valid. New keys use stable numeric object identities.
 function layout_key(string $scope,string $stage,string $level='scope',int $id=0): string
 {
@@ -93,13 +118,14 @@ function layout_decode(string $json): array
     if($json===''){return layout_defaults();}
     $data=json_decode($json,true,16,JSON_THROW_ON_ERROR);
     if(!is_array($data)||!is_string($data['mode']??null)||!is_array($data['items']??null)||!array_is_list($data['items'])||count($data['items'])>100){throw new InvalidArgumentException('Некорректная компоновка.');}
+    layout_appearance($data);
     foreach($data['items'] as $item){
         if(isset($item['options'])){block_options($item['options']);}
         if(!is_array($item)||!is_int($item['block_id']??null)||$item['block_id']<1||!is_string($item['region']??null)||!isset(layout_regions()[$item['region']])||!is_int($item['weight']??null)||abs($item['weight'])>10000||!is_bool($item['enabled']??null)||!is_bool($item['show_title']??null)){throw new InvalidArgumentException('Некорректное размещение компоновки.');}
     }
     return $data;
 }
-function layout_normalize(string $scope,string $mode,array $raw,array $library): array
+function layout_normalize(string $scope,string $mode,array $raw,array $library,string $appearance='theme'): array
 {
     if(!isset(layout_modes($scope)[$mode])||count($raw)>100){throw new InvalidArgumentException('Проверьте режим и число размещений (до 100).');}
     $byId=array_column($library,null,'id');$items=[];
@@ -113,7 +139,7 @@ function layout_normalize(string $scope,string $mode,array $raw,array $library):
         $options=block_options($r['options']??[]);
         $items[]=($options?['options'=>$options]:[])+['block_id'=>$id,'region'=>$region,'weight'=>$weight,'enabled'=>in_array($r['enabled']??null,['1',1,true],true),'show_title'=>in_array($r['show_title']??null,['1',1,true],true)];
     }
-    return ['mode'=>$mode,'items'=>$items];
+    return layout_with_appearance(['mode'=>$mode,'items'=>$items],$appearance);
 }
 function layout_required(string $scope): array
 {
@@ -131,6 +157,7 @@ function layout_required_for_counts(string $scope,array $counts): array
 }
 function layout_validate_active(string $scope,array $layout,array $library): void
 {
+    layout_appearance($layout);
     if(!isset(layout_modes($scope)[$layout['mode']])){throw new InvalidArgumentException('Режим компоновки недоступен.');}
     $byId=array_column($library,null,'id');$counts=[];
     foreach($layout['items'] as $r){
@@ -210,7 +237,7 @@ function layout_candidate_rows(array $candidate,array $library): array
         $rows[]=array_replace($b,placement_defaults(),$r,['id'=>$b['id'],'block_enabled'=>$b['enabled'],'placement_id'=>0,'layout_position'=>$i+1]);
     }
     usort($rows,static fn($a,$b)=>[$a['weight'],$a['layout_position']]<=>[$b['weight'],$b['layout_position']]);
-    return ['mode'=>$layout['mode'],'rows'=>$rows,'level'=>$candidate['level'],'id'=>$candidate['id']];
+    return ['mode'=>$layout['mode'],'appearance'=>layout_appearance($layout),'rows'=>$rows,'level'=>$candidate['level'],'id'=>$candidate['id']];
 }
 function layout_resolve_candidates(array $context): array
 {

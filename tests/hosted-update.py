@@ -165,9 +165,9 @@ def run():
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_EX)
-                        check(request("/index.php")[0] == 503, "public requests blocked during exclusive update")
+                        check(request("/")[0] == 503, "public requests blocked during exclusive update")
                     check(request("/")[0] == 200, "public page available after update")
-                    check(request("/index.php")[0] == 301, "legacy home URL redirects")
+                    check(request("/")[0] == 301, "legacy home URL redirects")
                     check(list((site/"site/config").glob("cms-backup-before-" + source_version + "-*.json")), "automatic pre-update backup")
                     # Theme packages: actual admin HTTP upload, password confirmation and round trip.
                     theme_path = "/admin/themes.php"
@@ -238,9 +238,17 @@ def run():
                     check(status == 200 and "345 group fixture" in added and "главная страница не выводит отдельный материал" in added, "context explanation and add without saving")
                     check(php("-r", layout_snapshot, env=env, cwd=site) == original_layouts, "add does not change current or archived layout")
                     item = {"items[0][block_id]":layout_bid,"items[0][region]":"content","items[0][weight]":"10","items[0][enabled]":"1"}
-                    check(layout_post("save", **item)[0] == 303, "layout save applies immediately")
+                    check(layout_post("save", appearance="invalid", **item)[0] == 200, "invalid appearance rejected")
+                    check(php("-r", layout_snapshot, env=env, cwd=site) == original_layouts, "invalid appearance does not mutate settings")
+                    check(layout_post("save", appearance="unified", **item)[0] == 303, "layout save applies immediately")
                     new_layouts = json.loads(php("-r", layout_snapshot, env=env, cwd=site))
                     check(json.loads(new_layouts[0])["items"][0]["weight"] == 10 and new_layouts[1] == json.loads(original_layouts)[1], "active updated and archive untouched")
+                    check(json.loads(new_layouts[0])["appearance"] == "unified", "appearance saved independently")
+                    status, unified_html, _ = request("/")
+                    check(status == 200 and 'data-layout-appearance="unified"' in unified_html and "cms-composition-surface" in unified_html, "unified public home")
+                    check(layout_post("save", appearance="cards", **item)[0] == 303, "card appearance save")
+                    status, cards_html, _ = request("/")
+                    check(status == 200 and 'data-layout-appearance="cards"' in cards_html and "cms-composition-surface" not in cards_html, "separate public home")
                     status, registry_page, _ = request(f"/admin/fields.php?field=f_{fid}")
                     check(status == 200 and "главная страница не выводит отдельный материал" in registry_page, "field registry explains unavailable home placement")
                     check(layout_post("reset", confirm_reset="1")[0] == 303, "reset active layout")

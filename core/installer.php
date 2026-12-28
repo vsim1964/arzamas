@@ -39,7 +39,7 @@ function seed_starter_site(PDO $pdo): void
         elseif(($main=page_main_block_kind($scope))!==null){$spec[]=[$main,'content',10,false];}
         $items=[];
         foreach($spec as [$kind,$region,$weight,$show]){$items[]=['block_id'=>$get($kind),'region'=>$region,'weight'=>$weight,'enabled'=>true,'show_title'=>$show];}
-        $layout=['mode'=>'blocks','items'=>$items];
+        $layout=layout_with_appearance(['mode'=>'blocks','items'=>$items],in_array($scope,['home','material'],true)?'unified':'theme');
         layout_validate_active($scope,$layout,$library);
         layout_save($pdo,$scope,'draft',$layout);layout_save($pdo,$scope,'active',$layout);
     }

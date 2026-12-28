@@ -49,7 +49,7 @@ page_start($scope===''?'Компоновки страниц':'Настройки
 </section>
 <?php foreach(['Действующая компоновка'=>$published??$parent['layout']??null] as $heading=>$layout): ?>
 <section class="panel"><h2><?= e($heading) ?></h2><?php if($layout===null): ?><p>Действует штатный шаблон.</p><?php else: ?>
-<p>Режим: <?= e(layout_modes($scope)[$layout['mode']]??$layout['mode']) ?> · размещений: <?= count($layout['items']) ?></p>
+<p>Режим: <?= e(layout_modes($scope)[$layout['mode']]??$layout['mode']) ?> · Оформление: <?= e(layout_appearances()[layout_appearance($layout)]) ?> · размещений: <?= count($layout['items']) ?></p>
 <div class="layout-editor-grid">
 <?php foreach(layout_regions() as $region=>$def): ?><section class="layout-editor-region layout-editor-<?= e($region) ?>"><h3><?= e($def['label']) ?></h3><?php $items=array_values(array_filter($layout['items'],static fn($r)=>$r['region']===$region));usort($items,static fn($a,$b)=>$a['weight']<=>$b['weight']);foreach($items as $r):$b=$byId[$r['block_id']]??null; ?><div class="layout-editor-item"><?= e($b['label']??('Удалённый блок №'.$r['block_id'])) ?><?php if($b): ?><small><?= e(layout_placement_explanation($scope,$level,$id,$r,$b,$settings)) ?></small><?php endif; ?><small> · <?= e($r['weight']) ?></small></div><?php endforeach; ?><?php if(!$items): ?><p class="muted">Нет блоков.</p><?php endif; ?><?php if($region==='content'&&$layout['mode']==='native'): ?><p class="layout-native-marker">Штатный вывод основного источника</p><?php endif; ?></section><?php endforeach; ?></div><?php endif; ?></section><?php endforeach; ?>
 <?php endif; ?><?php page_end(); ?>

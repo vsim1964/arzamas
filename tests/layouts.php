@@ -65,3 +65,14 @@ verify_layout(layout_render_complete('home',['material_title'=>1,'material_text'
 verify_layout(layout_render_complete('home',['page_home_main'=>1]),'home listing uses main block');
 verify_layout(!layout_render_complete('home',['material_title'=>1]),'incomplete home material falls back');
 verify_layout(!block_context_available('page_home_main',['scope'=>'home','layout_mode'=>'blocks','material_page'=>true,'layout_has_material_parts'=>true,'main_renderer'=>static function(){}]),'no duplicate main block on material home');
+
+verify_layout(layout_appearance($d)==='theme','old configuration retains theme');
+foreach(['unified','cards','theme'] as $appearance){
+    $styled=layout_with_appearance($d,$appearance);
+    verify_layout(layout_appearance(layout_decode(json_encode($styled)))===$appearance&&$styled['items']===$d['items']&&$styled['mode']===$d['mode'],'independent appearance '.$appearance);
+    verify_layout(layout_candidate_rows(['layout'=>$styled,'level'=>'type','id'=>2],$library)['appearance']===$appearance,'resolved appearance '.$appearance);
+    verify_layout(layout_appearance(layout_normalize('material','blocks',array_slice($raw,0,2),$library,$appearance))===$appearance,'editor normalization '.$appearance);
+}
+foreach([null,false,[], 'invalid','../../bad'] as $invalid){
+    try{layout_decode(json_encode(array_replace($d,['appearance'=>$invalid])));verify_layout(false,'invalid appearance');}catch(InvalidArgumentException $e){verify_layout(true,'invalid appearance rejected');}
+}

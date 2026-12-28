@@ -49,7 +49,8 @@ try{
                 $weight=0;foreach($raw as $r){if(is_array($r)&&($r['region']??'')===$region){$weight=max($weight,(int)($r['weight']??0));}}
                 $raw[]=['block_id'=>$blockId,'region'=>$region,'weight'=>min(10000,$weight+10),'enabled'=>'1','show_title'=>$b['show_title']?'1':'0'];
             }
-            $draft=layout_normalize($scope,post_string('mode'),$raw,$library);
+            $appearance=array_key_exists('appearance',$_POST)?layout_appearance(['appearance'=>$_POST['appearance']]):layout_appearance($draft);
+            $draft=layout_normalize($scope,post_string('mode'),$raw,$library,$appearance);
             if($action==='save'){
                 layout_save_current(database(),$scope,$draft,$library,$level,$id);
                 redirect($back.'&saved=1');
@@ -57,7 +58,7 @@ try{
             if($action==='copy_parent'){$draft=$parent['layout']??layout_defaults();}
             if(in_array($action,['preset','complete'],true)){
                 $pdo=database();$pdo->beginTransaction();
-                try{$draft=$action==='preset'?layout_preset($scope,$library):page_presentation_complete($scope,$draft,$library);$pdo->commit();}
+                try{$draft=$action==='preset'?layout_with_appearance(layout_preset($scope,$library),layout_appearance($draft)):page_presentation_complete($scope,$draft,$library);$pdo->commit();}
                 catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
                 $library=block_library_list();
             }
@@ -84,6 +85,8 @@ page_start('Конструктор компоновок',true);
 <form method="post" id="layout-editor"><?= csrf_field() ?>
 <div class="form-actions"><button class="secondary" name="action" value="preset">Начальная компоновка</button><?php if(page_main_block_kind($scope)!==null&&$draft['mode']==='native'): ?><button class="secondary" name="action" value="complete">Перенести основной источник в блок</button><?php endif; ?><?php if($parent): ?><button class="secondary" name="action" value="copy_parent">Копировать общую компоновку</button><?php endif; ?></div><p class="muted">Эти действия меняют форму; размещения на сайте изменятся только после сохранения. Начальная компоновка может создать недостающие блоки в библиотеке.</p>
 <section class="panel"><h2><?= e($label) ?> — изменение компоновки</h2><label for="mode">Режим содержимого</label><select id="mode" name="mode"><?php foreach($modes as $k=>$modeLabel): ?><option value="<?= e($k) ?>"<?= $draft['mode']===$k?' selected':'' ?>><?= e($modeLabel) ?></option><?php endforeach; ?></select>
+<label for="appearance">Оформление компоновки</label><select id="appearance" name="appearance"><?php foreach(layout_appearances() as $appearance=>$appearanceLabel): ?><option value="<?= e($appearance) ?>"<?= layout_appearance($draft)===$appearance?' selected':'' ?>><?= e($appearanceLabel) ?></option><?php endforeach; ?></select>
+<p class="muted">Единая область объединяет заголовок, центральную и боковые колонки и блоки после содержимого. Шапка, навигация, область под колонками и подвал остаются отдельно. Режим содержимого, места и индивидуальные стили блоков не меняются. Самостоятельный полноэкранный лонгрид сохраняет собственное оформление.</p>
 <p>Переместите блок, выбрав другой регион. Порядок задаётся числом: меньшее значение выводится раньше. Отметка «Удалить» убирает только размещение из компоновки при сохранении.</p>
 <div class="layout-editor-grid">
 <?php foreach($regions as $code=>$region): ?>

@@ -66,7 +66,7 @@ function region_update_apply(array $patch,?string $updateKey=null): array
         $library=block_library_list();$prepared=site_profile_state($settings);
         foreach($matches as [$t,$layout,$key,$old]){
             $items=array_values(array_filter($layout['items'],static fn($r)=>$r['region']!==$region));
-            $layout=layout_normalize($t['scope'],$layout['mode'],array_merge($items,$new),$library);
+            $layout=layout_normalize($t['scope'],$layout['mode'],array_merge($items,$new),$library,layout_appearance($layout));
             layout_validate_active($t['scope'],$layout,$library);
             // Keep the previous layout in a separate setting; old block definitions are retained.
             if($updateKey!==null){theme_setting_set($pdo,'layout_backup_'.substr(hash('sha256',$updateKey.'|'.$key),0,32),$old);}

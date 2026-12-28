@@ -1,0 +1,49 @@
+/* Independent of content mode. Explicit placement styles (nonce CSS) have priority. */
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-main{
+    width:100%;min-width:0;flex:1 0 auto;padding-block:clamp(18px,3vw,40px);
+}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-surface{
+    min-width:0;box-sizing:border-box;padding:clamp(18px,3.6vw,40px);margin:0;
+    background:var(--cms-surface);border:1px solid color-mix(in srgb,var(--cms-text) 14%,var(--cms-surface));
+    border-radius:var(--cms-radius);box-shadow:0 2px 12px color-mix(in srgb,var(--cms-text) 4%,transparent);
+}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-header{
+    min-width:0;padding-bottom:16px;margin-bottom:22px;border-bottom:1px solid color-mix(in srgb,var(--cms-text) 15%,var(--cms-surface));
+}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-columns{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(14px,2.2vw,28px);align-items:start;
+}
+.public-theme.composed-page[data-layout-appearance="unified"] :is(.cms-composition-content,.cms-composition-side){min-width:0;overflow-wrap:anywhere}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-side{
+    padding:clamp(10px,1.3vw,16px);background:color-mix(in srgb,var(--cms-background) 58%,var(--cms-surface));
+    border:1px solid color-mix(in srgb,var(--cms-text) 12%,var(--cms-surface));border-radius:var(--cms-radius);
+}
+@media(min-width:821px){
+    .public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-columns.has-left{grid-template-columns:minmax(0,min(27%,var(--cms-sidebar-width))) minmax(0,1fr)}
+    .public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-columns.has-right{grid-template-columns:minmax(0,1fr) minmax(0,min(31%,var(--cms-sidebar-width)))}
+    .public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-columns.has-left.has-right{grid-template-columns:minmax(0,min(23%,var(--cms-sidebar-width))) minmax(0,1fr) minmax(0,min(27%,var(--cms-sidebar-width)))}
+}
+.public-theme.composed-page[data-layout-appearance="unified"] :is(.cms-composition-header,.cms-composition-content,.cms-composition-side,.cms-composition-after)>.site-block{
+    min-width:0;background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 0 16px;
+}
+.public-theme.composed-page[data-layout-appearance="unified"] :is(.cms-composition-header,.cms-composition-content,.cms-composition-side,.cms-composition-after)>.site-block:last-child{margin-bottom:0}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-header .context-object-title{
+    font-size:clamp(1.8rem,4.5vw,3.3rem);line-height:1.13;margin:0;overflow-wrap:anywhere;
+}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-content>article.material-article{
+    background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 0 16px;
+}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-after{margin-top:20px;min-width:0}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-alphabet .site-block{
+    background:transparent;border:0;box-shadow:none;margin:0;padding-block:8px;
+}
+/* Explicit cards: no theme-created common body surface, including Postmo. */
+.public-theme.composed-page[data-layout-appearance="cards"] :is(.region-content,.region-after-content,.region-page-header,.region-left,.region-right){
+    background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+.public-theme.composed-page[data-layout-appearance="cards"] :is(.region-content,.region-after-content,.region-left,.region-right){padding:0}
+.public-theme.composed-page[data-layout-appearance="cards"] :is(.region-content,.region-after-content,.region-page-header,.region-left,.region-right)>.site-block{
+    background:var(--cms-surface);border:1px solid color-mix(in srgb,var(--cms-text) 14%,var(--cms-surface));
+    border-radius:var(--cms-radius);box-shadow:0 1px 4px color-mix(in srgb,var(--cms-text) 5%,transparent);
+    padding:16px;margin:0 0 16px;min-width:0;
+}
