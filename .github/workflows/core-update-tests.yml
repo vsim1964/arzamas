@@ -61,6 +61,9 @@ jobs:
           find admin core install modules tests tools -name "*.php" -print0 | xargs -0 -n1 php -l
           php tests/image-optimization.php
           php tests/unit.php
+          php tests/rich-import.php
+          node tests/rich-markdown.js
+          python3 tests/rich-editor-browser.py
           php tests/type-navigation.php
           php tests/layouts.php
           php tests/field-registry.php

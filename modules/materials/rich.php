@@ -56,7 +56,30 @@ function rich_color(string $value): ?string
     if(preg_match('/\Argb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)\z/D',$value,$m)){
         if(max((int)$m[1],(int)$m[2],(int)$m[3])<=255){return sprintf('#%02x%02x%02x',(int)$m[1],(int)$m[2],(int)$m[3]);}
     }
-    return null;
+    return ['black'=>'#000000','white'=>'#ffffff','red'=>'#ff0000','blue'=>'#0000ff','green'=>'#008000','yellow'=>'#ffff00','gray'=>'#808080','grey'=>'#808080','purple'=>'#800080','orange'=>'#ffa500','navy'=>'#000080','teal'=>'#008080','lime'=>'#00ff00','aqua'=>'#00ffff','fuchsia'=>'#ff00ff','silver'=>'#c0c0c0','maroon'=>'#800000','olive'=>'#808000'][$value]??null;
+}
+
+function rich_style(DOMElement $node): array
+{
+    $out=[];
+    foreach(explode(';',$node->getAttribute('style')) as $declaration){
+        $parts=explode(':',$declaration,2);
+        if(count($parts)===2){$out[strtolower(trim($parts[0]))]=strtolower(trim(preg_replace('/\s*!important\s*$/i','',$parts[1])??''));}
+    }
+    return $out;
+}
+
+function rich_highlight(string $value): ?string
+{
+    $color=rich_color($value);
+    if($color===null){return null;}
+    $palette=['ffff00','00ff00','00ffff','ff00ff','0000ff','ff0000','000080','008080','008000','800080','800000','808000','808080','c0c0c0','000000','ffffff','f4cccc','d9ead3','cfe2f3','fff2cc'];
+    $hex=substr($color,1);
+    if(in_array($hex,$palette,true)){return $hex;}
+    $rgb=fn(string $h): array=>[hexdec(substr($h,0,2)),hexdec(substr($h,2,2)),hexdec(substr($h,4,2))];
+    $source=$rgb($hex);$best=null;$distance=PHP_INT_MAX;
+    foreach($palette as $candidate){$c=$rgb($candidate);$d=($source[0]-$c[0])**2+($source[1]-$c[1])**2+($source[2]-$c[2])**2;if($d<$distance){$best=$candidate;$distance=$d;}}
+    return $best;
 }
 
 function rich_node_color(DOMElement $node): ?string
@@ -71,8 +94,21 @@ function rich_node_color(DOMElement $node): ?string
 
 function rich_classes(DOMElement $node,string $tag): array
 {
-    $valid=['rich-left','rich-center','rich-right','rich-justify','rich-epigraph','rich-gallery','rich-gallery-horizontal','rich-gallery-vertical','rich-img-left','rich-img-center','rich-img-right','rich-w25','rich-w50','rich-w75','rich-w100','rich-font-serif','rich-font-sans','rich-font-mono','rich-size-1','rich-size-2','rich-size-3','rich-size-4','rich-size-5','rich-size-6','rich-size-7'];
+    $valid=['rich-left','rich-center','rich-right','rich-justify','rich-epigraph','rich-gallery','rich-gallery-horizontal','rich-gallery-vertical','rich-img-left','rich-img-center','rich-img-right','rich-w25','rich-w50','rich-w75','rich-w100','rich-font-serif','rich-font-sans','rich-font-mono','rich-size-1','rich-size-2','rich-size-3','rich-size-4','rich-size-5','rich-size-6','rich-size-7','rich-font-georgia','rich-font-times','rich-font-arial','rich-font-calibri','rich-font-cambria','rich-font-verdana','rich-font-tahoma','rich-rule-after','rich-highlight-ffff00','rich-highlight-00ff00','rich-highlight-00ffff','rich-highlight-ff00ff','rich-highlight-0000ff','rich-highlight-ff0000','rich-highlight-000080','rich-highlight-008080','rich-highlight-008000','rich-highlight-800080','rich-highlight-800000','rich-highlight-808000','rich-highlight-808080','rich-highlight-c0c0c0','rich-highlight-000000','rich-highlight-ffffff','rich-highlight-f4cccc','rich-highlight-d9ead3','rich-highlight-cfe2f3','rich-highlight-fff2cc'];
     $classes=array_values(array_intersect(preg_split('/\s+/',$node->getAttribute('class'),-1,PREG_SPLIT_NO_EMPTY)?:[],$valid));
+    $style=rich_style($node);
+    foreach(['background-color','mso-highlight','background'] as $key){
+        if(isset($style[$key])&&($hex=rich_highlight($style[$key]))!==null){$classes[]='rich-highlight-'.$hex;break;}
+    }
+    if(isset($style['font-size'])&&preg_match('/\A(\d{1,3}(?:\.\d{1,3})?)(pt|px|em|rem|%)\z/D',$style['font-size'],$size)){
+        $n=(float)$size[1];$px=match($size[2]){'pt'=>$n*4/3,'em','rem'=>$n*16,'%'=>$n*.16,default=>$n};
+        if($px>0){$classes[]='rich-size-'.($px<12?1:($px<15?2:($px<18?3:($px<21?4:($px<26?5:($px<30?6:7))))));}
+    }
+    if(isset($style['font-family'])){
+        $face=trim(explode(',',$style['font-family'])[0]," \"'");
+        $font=match($face){'georgia'=>'georgia','times new roman','times'=>'times','arial'=>'arial','calibri'=>'calibri','cambria'=>'cambria','verdana'=>'verdana','tahoma'=>'tahoma','courier new'=>'mono','serif'=>'serif','helvetica','sans-serif','aptos'=>'sans','monospace'=>'mono',default=>''};
+        if($font!==''){$classes[]='rich-font-'.$font;}
+    }
     // Browser editing commands may generate inline styles. Convert only known values.
     foreach(explode(';',$node->getAttribute('style')) as $declaration){
         $parts=explode(':',$declaration,2);
@@ -103,8 +139,8 @@ function rich_node(DOMNode $node,int $depth,int &$count,int &$images,bool $publi
     $original=strtolower($node->tagName);
     // Never preserve children of executable, foreign or raw-text elements.
     if(in_array($original,['script','style','iframe','object','embed','svg','math','template','noscript','textarea','xmp','plaintext','head','title','link','meta','form','input','button','select','video','audio','canvas'],true)){return '';}
-    $tag=match($original){'b'=>'strong','i'=>'em','strike'=>'s','font'=>'span','center'=>'div',default=>$original};
-    $allowed=['p','div','br','h2','h3','h4','strong','em','u','s','sub','sup','span','blockquote','pre','code','ul','ol','li','hr','a','table','thead','tbody','tfoot','tr','td','th','caption','figure','figcaption','img','font'];
+    $tag=match($original){'b'=>'strong','i'=>'em','strike','del'=>'s','font'=>'span','center'=>'div',default=>$original};
+    $allowed=['p','div','br','h1','h2','h3','h4','h5','h6','strong','em','u','s','sub','sup','span','mark','blockquote','pre','code','ul','ol','li','hr','a','table','thead','tbody','tfoot','tr','td','th','caption','figure','figcaption','img','font'];
     $attrs='';
     if($tag==='img'){
         $srcValue=$node->getAttribute('src');
@@ -134,6 +170,10 @@ function rich_node(DOMNode $node,int $depth,int &$count,int &$images,bool $publi
             if(preg_match('/\A(?:[1-9]|[12][0-9]|30)\z/D',$v)){$attrs.=' '.$attribute.'="'.$v.'"';}
         }
     }
+    if($tag==='ol'||$tag==='li'){
+        $attribute=$tag==='ol'?'start':'value';$number=$node->getAttribute($attribute);
+        if(preg_match('/\A-?\d{1,6}\z/D',$number)){$attrs.=' '.$attribute.'="'.(int)$number.'"';}
+    }
     $color=rich_node_color($node);
     // A strict hexadecimal presentational attribute works without allowing arbitrary inline CSS.
     if($tag==='span'&&$color!==null){$tag='font';$attrs.=' color="'.$color.'"';}
@@ -144,6 +184,17 @@ function rich_node(DOMNode $node,int $depth,int &$count,int &$images,bool $publi
     $children='';
     foreach($node->childNodes as $child){$children.=rich_node($child,$depth+1,$count,$images,$public,$sourceImages);}
     if(!in_array($tag,$allowed,true)){return $children;}
+    $style=rich_style($node);
+    $decor=$style['text-decoration-line']??$style['text-decoration']??'';
+    $format=[
+        'strong'=>preg_match('/\A(?:bold|[6-9]00|bolder)\z/D',$style['font-weight']??'')===1,
+        'em'=>in_array($style['font-style']??'',['italic','oblique'],true),
+        'u'=>preg_match('/(?:^|\s)underline(?:\s|$)/',$decor)===1,
+        's'=>preg_match('/(?:^|\s)line-through(?:\s|$)/',$decor)===1,
+        'sup'=>($style['vertical-align']??'')==='super',
+        'sub'=>($style['vertical-align']??'')==='sub'
+    ];
+    foreach($format as $wrapper=>$enabled){if($enabled&&$tag!==$wrapper&&$children!==''){$children='<'.$wrapper.'>'.$children.'</'.$wrapper.'>';}}
     if($color!==null&&$tag!=='font'){$children='<font color="'.$color.'">'.$children.'</font>';}
     return '<'.$tag.$attrs.'>'.$children.'</'.$tag.'>';
 }
@@ -184,7 +235,7 @@ function rich_text_node(DOMNode $node,int $depth=0,bool $omitImages=false): stri
     $text='';
     foreach($node->childNodes as $child){$text.=rich_text_node($child,$depth+1,$omitImages);}
     if(in_array($tag,['td','th'],true)){return $text.' ';}
-    return $text.(in_array($tag,['p','div','h2','h3','h4','blockquote','li','tr','figure','figcaption','pre','hr'],true)?"\n":'');
+    return $text.(in_array($tag,['p','div','h1','h2','h3','h4','h5','h6','blockquote','li','tr','figure','figcaption','pre','hr'],true)?"\n":'');
 }
 
 function rich_plain(string $clean): string

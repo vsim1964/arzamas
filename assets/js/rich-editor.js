@@ -3,14 +3,14 @@
 const box=document.querySelector("[data-rich-editor]");
 if(!box)return;
 const surface=box.querySelector("[data-rich-surface]"),status=box.querySelector("[data-rich-status]"),file=box.querySelector("[data-rich-file]"),html=box.querySelector("[data-rich-html]"),mode=box.querySelector("[data-rich-mode]"),plain=document.getElementById("body"),form=box.closest("form");
-let range=null,selected=null,busy=false,imagePosition=null;
+let range=null,selected=null,busy=false,imagePosition=null,importPosition=null,plainPaste=false,applyingImport=false;
 const tell=s=>{status.textContent=s;};
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const inside=node=>node&&surface.contains(node.nodeType===1?node:node.parentNode);
 function validRange(r){return !!r&&inside(r.startContainer)&&inside(r.endContainer);}
 function remember(){
   // Focus changes in the file picker or a modal must not overwrite the editor selection.
-  if(busy||imagePosition||!inside(document.activeElement))return;
+  if(busy||imagePosition||importPosition||!inside(document.activeElement))return;
   const s=getSelection();if(s&&s.rangeCount&&inside(s.anchorNode)&&inside(s.focusNode))range=s.getRangeAt(0).cloneRange();
 }
 function restore(){
@@ -70,10 +70,11 @@ function insertImageAtPosition(src,opts){
 }
 function command(cmd,value=null){
   restore();
+  if(cmd==="removeFormat"){clearFormatting();return;}
   const alignment={justifyLeft:"left",justifyCenter:"center",justifyRight:"right",justifyFull:"justify"}[cmd];
   if(alignment){
     let r=getSelection().getRangeAt(0);
-    const selector="p,div,h2,h3,h4,li,td,th,blockquote,pre,figcaption";
+    const selector="p,div,h1,h2,h3,h4,h5,h6,li,td,th,blockquote,pre,figcaption";
     let blocks=Array.from(surface.querySelectorAll(selector)).filter(b=>r.intersectsNode(b));
     if(!blocks.length){document.execCommand("formatBlock",false,"p");r=getSelection().getRangeAt(0);blocks=Array.from(surface.querySelectorAll(selector)).filter(b=>r.intersectsNode(b));}
     for(const b of blocks){if(blocks.some(c=>c!==b&&b.contains(c)))continue;b.classList.remove("rich-left","rich-center","rich-right","rich-justify");b.removeAttribute("align");b.style.removeProperty("text-align");b.classList.add("rich-"+alignment);}
@@ -87,13 +88,162 @@ function selectionElement(){const n=getSelection()?.anchorNode;return n?.nodeTyp
 function pickFigure(fig){if(selected)selected.classList.remove("rich-selected");selected=fig&&inside(fig)?fig:null;if(selected)selected.classList.add("rich-selected");}
 surface.addEventListener("click",e=>pickFigure(e.target.closest("figure")));
 document.addEventListener("selectionchange",remember);
-surface.addEventListener("keyup",remember);
+surface.addEventListener("keyup",e=>{remember();if(e.key.toLowerCase()==="v")plainPaste=false;});
 surface.addEventListener("mouseup",remember);
-surface.addEventListener("paste",e=>{e.preventDefault();if(busy)return;const text=e.clipboardData?.getData("text/plain")||"";command("insertText",text);});
+// The browser's clipboard HTML is untrusted. Submit it to the authenticated server
+// before inserting it into the live contenteditable DOM.
+surface.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="v"){plainPaste=e.shiftKey;}
+});
+surface.addEventListener("paste",e=>{
+  e.preventDefault();if(busy||importPosition)return;
+  const data=e.clipboardData, text=data?.getData("text/plain")||"", markup=data?.getData("text/html")||"";
+  const plainOnly=plainPaste;plainPaste=false;
+  if(plainOnly||!markup){remember();if(text)command("insertText",text);else if(!text)tell("В буфере нет текста. Изображения вставляйте через меню «Изображения».");return;}
+  markImportPosition();void runImport("html",markup);
+});
 surface.addEventListener("drop",e=>e.preventDefault());
-surface.addEventListener("beforeinput",e=>{if(busy)e.preventDefault();});
+surface.addEventListener("beforeinput",e=>{if((busy||importPosition)&&!applyingImport)e.preventDefault();});
+// Split the inline formatting at selection boundaries on a detached copy. Clear
+// just the selected spans; the containing paragraph's alignment is a block property.
+function clearFormatting(){
+  const original=getSelection().getRangeAt(0);
+  if(original.collapsed){tell("Выделите текст, форматирование которого нужно снять.");return;}
+  const copy=surface.cloneNode(true);
+  const map=node=>{const path=[];while(node!==surface){path.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes,node));node=node.parentNode;}return path.reduce((n,i)=>n.childNodes[i],copy);};
+  const r=document.createRange();r.setStart(map(original.startContainer),original.startOffset);r.setEnd(map(original.endContainer),original.endOffset);
+  const start=document.createComment("start"),end=document.createComment("end");
+  const a=r.cloneRange(),b=r.cloneRange();b.collapse(false);b.insertNode(end);a.collapse(true);a.insertNode(start);
+  const inline="b,strong,i,em,u,s,strike,sub,sup,font,span,mark,a,code";
+  function split(marker){
+    while(marker.parentElement!==copy&&marker.parentElement.matches(inline)){
+      const left=marker.parentElement,right=left.cloneNode(false);
+      while(marker.nextSibling)right.append(marker.nextSibling);
+      left.after(marker,right);
+      if(!left.textContent&&!left.querySelector("img,br"))left.remove();if(!right.textContent&&!right.querySelector("img,br"))right.remove();
+    }
+  }
+  split(start);split(end);r.setStartAfter(start);r.setEndBefore(end);
+  const blocks="p,div,h1,h2,h3,h4,h5,h6,li,td,th,blockquote,pre,figcaption";
+  const nodes=Array.from(copy.querySelectorAll(inline+","+blocks)).filter(n=>r.intersectsNode(n));
+  // Traverse children first so replacing a heading or a wrapper cannot detach pending children.
+  for(const n of nodes.reverse()){
+    if(n.matches("div.rich-gallery"))continue;
+    if(n.matches(inline)){
+      if(n.matches("a,code")){n.removeAttribute("class");n.removeAttribute("style");n.removeAttribute("color");}
+      else n.replaceWith(...Array.from(n.childNodes));
+      continue;
+    }
+    for(const c of Array.from(n.classList)){if(/^rich-(?:left$|center$|right$|justify$|font-|size-|highlight-|rule-after$|epigraph$)/.test(c))n.classList.remove(c);}
+    if(!n.classList.length)n.removeAttribute("class");
+    n.removeAttribute("align");n.removeAttribute("style");
+    if(/^H[1-6]$/.test(n.tagName)){const p=document.createElement("p");p.append(...n.childNodes);n.replaceWith(p);}
+  }
+  start.remove();end.remove();
+  // Use the editing command for the replacement to participate in native undo.
+  // Do not replace via innerHTML: that would erase the undo history.
+  const all=document.createRange();all.selectNodeContents(surface);
+  const sel=getSelection();sel.removeAllRanges();sel.addRange(all);
+  const markup=copy.innerHTML;
+  if(document.execCommand("insertHTML",false,markup)){remember();tell("Форматирование выделения снято. Ссылки, списки, таблицы и изображения сохранены.");}
+  else{range=original.cloneRange();restore();tell("Браузер не выполнил очистку форматирования.");}
+}
 const toolbar=box.querySelector(".rich-toolbar");
 const sourcePanel=box.querySelector("[data-rich-source-panel]"),sourceText=box.querySelector("[data-rich-source]"),sourceButton=toolbar.querySelector('[data-action="source"]');
+let pendingImportFile=null;
+const importDialog=box.querySelector("[data-rich-import-dialog]"),markdownText=importDialog.querySelector("[data-rich-markdown]"),
+  docxFile=box.querySelector("[data-rich-docx-file]"),mdFile=box.querySelector("[data-rich-md-file]");
+function markImportPosition(){
+  remember();importPosition=validRange(range)?range.cloneRange():document.createRange();
+  if(!validRange(range)){importPosition.selectNodeContents(surface);importPosition.collapse(false);}
+}
+function cancelImport(){
+  if(validRange(importPosition)){range=importPosition.cloneRange();}
+  importPosition=null;restore();remember();
+}
+function markdownHTML(source){
+  if(typeof window.marked?.parse!=="function")throw Error("Не удалось загрузить преобразователь Markdown.");
+  if(new Blob([source]).size>4*1024*1024)throw Error("Markdown превышает 4 МБ.");
+  return window.marked.parse(source,{gfm:true,async:false});
+}
+async function runImport(format,source){
+  if(busy)return;
+  busy=true;surface.setAttribute("aria-busy","true");tell("Преобразование и проверка текста…");
+  let inserted=false;
+  try{
+    if(!validRange(importPosition))throw Error("Место вставки утрачено. Повторите команду.");
+    const payload=new FormData();
+    payload.append("csrf",form.querySelector('input[name="csrf"]').value);
+    if(format==="docx"){
+      if(source.size>8*1024*1024)throw Error("Документ Word превышает 8 МБ.");
+      payload.append("format","docx");payload.append("document",source);
+    }else{
+      const markup=format==="markdown"?markdownHTML(source):source;
+      if(new Blob([markup]).size>4*1024*1024)throw Error("Импортируемый HTML превышает 4 МБ. Разделите текст на части.");
+      payload.append("format","html");payload.append("source",markup);
+    }
+    const response=await fetch(box.dataset.importUrl,{method:"POST",credentials:"same-origin",cache:"no-store",body:payload});
+    let data;try{data=await response.json();}catch{throw Error("Сервер не принял документ. Проверьте размер запроса и сеанс входа.");}
+    if(!response.ok||typeof data.html!=="string")throw Error(data.error||"Не удалось импортировать документ.");
+    if(!validRange(importPosition))throw Error("Место вставки утрачено. Повторите команду.");
+    if(!data.html.trim())throw Error("В документе не найдено содержимое.");
+    // Only approved HTML is parsed on the client. Check total size/image limits
+    // including the existing article before changing it.
+    const removed=document.createElement("div");removed.append(importPosition.cloneContents());
+    const approved=document.createElement("template");approved.innerHTML=data.html;
+    if(surface.querySelectorAll("img").length-removed.querySelectorAll("img").length+approved.content.querySelectorAll("img").length>12)throw Error("В сумме получилось больше 12 изображений. Импорт отменён.");
+    if(new Blob([surface.innerHTML,data.html]).size-new Blob([removed.innerHTML]).size>4*1024*1024)throw Error("Материал превысит 4 МБ. Импорт отменён.");
+    range=importPosition.cloneRange();importPosition=null;
+    restore();applyingImport=true;try{if(!document.execCommand("insertHTML",false,data.html))throw Error("Браузер не смог вставить преобразованный текст.");}finally{applyingImport=false;}
+    inserted=true;
+    const warnings=Array.isArray(data.warnings)?data.warnings.filter(w=>typeof w==="string"):[];
+    tell("Текст вставлен. Сохраните материал."+(warnings.length?" "+warnings.join(" "):""));
+  }catch(e){tell(e.message||"Не удалось импортировать текст. Существующий текст не изменён.");}
+  finally{
+    busy=false;surface.removeAttribute("aria-busy");
+    if(!inserted&&importPosition)cancelImport();else remember();
+  }
+  return inserted;
+}
+function selectImportFile(control){markImportPosition();pendingImportFile=control;control.value="";control.click();}
+window.addEventListener("focus",()=>{const control=pendingImportFile;if(!control)return;setTimeout(()=>{if(pendingImportFile===control&&!control.files.length){pendingImportFile=null;if(importPosition&&!busy)cancelImport();}},400);});
+for(const control of [docxFile,mdFile]){
+  control.addEventListener("cancel",()=>{pendingImportFile=null;if(importPosition&&!busy)cancelImport();});
+  control.addEventListener("change",async()=>{
+    pendingImportFile=null;const f=control.files[0];control.value="";
+    if(!f){if(importPosition)cancelImport();return;}
+    if(control===docxFile){await runImport("docx",f);return;}
+    try{
+      if(f.size>4*1024*1024)throw Error("Markdown превышает 4 МБ.");
+      const source=new TextDecoder("utf-8",{fatal:true}).decode(await f.arrayBuffer());
+      await runImport("markdown",source);
+    }catch(e){tell(e.message||"Файл Markdown должен быть в UTF-8.");cancelImport();}
+  });
+}
+function pasteMarkdown(){
+  markImportPosition();importDialog.showModal();markdownText.focus();
+}
+importDialog.querySelector("[data-rich-import-ok]").addEventListener("click",()=>{
+  const text=markdownText.value;if(!text.trim()){tell("Вставьте исходный Markdown.");return;}
+  importDialog.close("ok");void runImport("markdown",text).then(ok=>{if(ok)markdownText.value="";});
+});
+importDialog.querySelector("[data-rich-import-cancel]").addEventListener("click",()=>importDialog.close("cancel"));
+importDialog.addEventListener("close",()=>{if(importDialog.returnValue!=="ok"&&importPosition)cancelImport();importDialog.returnValue="";});
+async function clipboardImport(plainOnly){
+  // Clipboard read permission is optional. Keyboard shortcuts remain usable.
+  markImportPosition();
+  try{
+    if(plainOnly){
+      const value=await navigator.clipboard.readText();if(!value)throw Error("Пустой буфер.");
+      cancelImport();command("insertText",value);tell("Вставлен обычный текст.");return;
+    }
+    if(typeof navigator.clipboard?.read!=="function")throw Error("Нет доступа.");
+    const items=await navigator.clipboard.read();
+    for(const item of items){if(item.types.includes("text/html")){await runImport("html",await (await item.getType("text/html")).text());return;}}
+    for(const item of items){if(item.types.includes("text/plain")){const value=await (await item.getType("text/plain")).text();cancelImport();command("insertText",value);return;}}
+    throw Error("В буфере нет текста.");
+  }catch{cancelImport();tell(plainOnly?"Нажмите Ctrl+Shift+V, чтобы вставить обычный текст.":"Нажмите Ctrl+V, чтобы вставить текст с форматированием.");}
+}
 let sourceOriginal="",sourceApproved=null,sourceImages={};
 // Short image references exist only in this HTML editing session.
 function compactSource(){
@@ -443,7 +593,7 @@ function applyLink(){
   }else{
     if(!linkRange||!inside(linkRange.commonAncestorContainer)){linkMessage("Выделение утрачено. Закройте окно и выделите текст снова.");return;}
     const r=linkRange;
-    const block=n=>{const el=n.nodeType===1?n:n.parentElement;return el.closest("p,div,h2,h3,h4,li,td,th,blockquote,pre,figcaption")||surface;};
+    const block=n=>{const el=n.nodeType===1?n:n.parentElement;return el.closest("p,div,h1,h2,h3,h4,h5,h6,li,td,th,blockquote,pre,figcaption")||surface;};
     if(!r.collapsed&&(block(r.startContainer)!==block(r.endContainer)||Array.from(surface.querySelectorAll("a,figure,table")).some(n=>r.intersectsNode(n)&&!(n.matches("table,figure")&&n.contains(r.startContainer)&&n.contains(r.endContainer))))){
       linkMessage("Выделите текст одного абзаца, не захватывая другие ссылки, изображения или таблицы.");return;
     }
@@ -593,7 +743,7 @@ galleryOK.addEventListener("click",()=>{
 
 box.querySelector(".rich-toolbar").addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(busy){tell("Дождитесь завершения текущей операции.");return;}
+  if(busy||importPosition){tell("Дождитесь завершения текущей операции.");return;}
   if(b.dataset.action==="source"){await toggleSource();return;}
   if(sourceActive()&&b.dataset.action!=="expand")return;
   if(b.dataset.menuToggle){remember();toggleMenu(b);return;}
@@ -602,7 +752,11 @@ box.querySelector(".rich-toolbar").addEventListener("click",async e=>{
   if(chosenColor&&/^#[0-9a-f]{6}$/i.test(chosenColor)){command("foreColor",chosenColor);return;}
   if(b.dataset.command){command(b.dataset.command,b.dataset.value||null);return;}
   const a=b.dataset.action;
-  if(a==="quote"||a==="epigraph"){quote(a==="epigraph");}
+  if(a==="import-docx"){selectImportFile(docxFile);}
+  else if(a==="import-md"){selectImportFile(mdFile);}
+  else if(a==="paste-md"){pasteMarkdown();}
+  else if(a==="paste-formatted"||a==="paste-plain"){await clipboardImport(a==="paste-plain");}
+  else if(a==="quote"||a==="epigraph"){quote(a==="epigraph");}
   else if(a==="link-internal"||a==="link-external"||a==="link-edit"){openLink(a.slice(5));}
   else if(a==="link-remove"){removeLink();}
   else if(a==="table")dimensions();
@@ -630,7 +784,7 @@ box.querySelector(".rich-toolbar").addEventListener("click",async e=>{
 });
 surface.addEventListener("keydown",e=>{if(e.key==="Escape"&&box.classList.contains("rich-expanded"))box.querySelector('[data-action="expand"]').click();});
 form.addEventListener("submit",e=>{
-  if(busy||box.querySelector("[data-rich-photo-dialog]").open||linkDialog.open||svgDialog.open||galleryDialog.open||remoteDialog.open){e.preventDefault();tell("Сначала завершите текущую операцию редактора.");return;}
+  if(busy||importPosition||importDialog.open||box.querySelector("[data-rich-photo-dialog]").open||linkDialog.open||svgDialog.open||galleryDialog.open||remoteDialog.open){e.preventDefault();tell("Сначала завершите текущую операцию редактора.");return;}
   if(sourceActive()){
     if(sourceApproved===null||sourceApproved.source!==sourceText.value){
       e.preventDefault();void prepareSourceSubmit(e.submitter);return;
