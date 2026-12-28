@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__."/field-image.php";
+require_once __DIR__."/group-display.php";
 
 function content_types(): array
 {

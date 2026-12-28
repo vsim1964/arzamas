@@ -65,7 +65,7 @@ function type_json_decode(string $raw): array
             $shared=$f->shared_key??'';if(!is_string($shared)||($shared!==''&&!preg_match('/\A[a-f0-9]{32}\z/D',$shared))){throw new InvalidArgumentException('Некорректный ключ общего поля.');}
             $fields[$key]=['machine_name'=>$key,'label'=>type_json_text($f->label??null,true),'field_type'=>$kind,
                 'required'=>type_json_bool($f,'required',false),'public'=>type_json_bool($f,'public',true),'weight'=>$weight,
-                'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple,'display_position'=>$position,'shared_key'=>$shared];
+                'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple,'display_position'=>$position,'shared_key'=>$shared,'group_included'=>type_json_bool($f,'group_included',true)];
         }
         $vocabs=[];
         foreach(type_json_list($row->vocabularies??[],'vocabularies',200) as $v){
@@ -77,7 +77,7 @@ function type_json_decode(string $raw): array
         if(!($display instanceof stdClass)){throw new InvalidArgumentException('Некорректные настройки отображения.');}
         $out[$name]=['machine_name'=>$name,'label'=>type_json_text($row->label??null,true),
             'description'=>type_json_text($row->description??''),
-            'display'=>['show_type'=>type_json_bool($display,'show_type',false),'show_date'=>type_json_bool($display,'show_date',false)],
+            'display'=>['show_type'=>type_json_bool($display,'show_type',false),'show_date'=>type_json_bool($display,'show_date',false),'group_standard'=>isset($display->group_standard)?type_group_standard_normalize($display->group_standard):null],
             'fields'=>$fields,'vocabularies'=>array_values($vocabs)];
     }
     return $out;
@@ -92,7 +92,7 @@ function type_json_snapshot(PDO $pdo,bool $lock=false): array
     $fields=$pdo->query('SELECT * FROM cms_content_fields ORDER BY id'.$suffix)->fetchAll();
     $refs=$pdo->query('SELECT * FROM cms_reference_fields ORDER BY field_id'.$suffix)->fetchAll();
     $bindings=$pdo->query('SELECT * FROM cms_type_vocabularies ORDER BY type_id,vocabulary_id'.$suffix)->fetchAll();
-    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' OR name LIKE 'field_shared_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' OR name LIKE 'field_shared_%' OR name LIKE 'field_group_hidden_%' OR name LIKE 'type_group_standard_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
     return compact('types','vocabs','fields','refs','bindings','settings');
 }
 function type_json_catalog(array $snapshot): array
@@ -101,7 +101,7 @@ function type_json_catalog(array $snapshot): array
     foreach($snapshot['types'] as $t){
         $id=(int)$t['id'];$name=$t['machine_name'];$byId[$id]=$name;
         $types[$name]=['id'=>$id,'machine_name'=>$name,'label'=>$t['label'],'description'=>$t['description'],
-            'display'=>type_metadata_options($snapshot['settings'],$id),'fields'=>[],'vocabularies'=>[]];
+            'display'=>type_metadata_options($snapshot['settings'],$id)+['group_standard'=>type_group_standard_config($snapshot['settings'],$id)],'fields'=>[],'vocabularies'=>[]];
     }
     foreach($snapshot['vocabs'] as $v){$vocabs[$v['machine_name']]=(int)$v['id'];$vById[(int)$v['id']]=$v['machine_name'];}
     foreach($snapshot['refs'] as $r){$refs[(int)$r['field_id']]=$r;}
@@ -111,7 +111,7 @@ function type_json_catalog(array $snapshot): array
             'required'=>(bool)$f['required_flag'],'public'=>(bool)$f['public_flag'],'weight'=>(int)$f['weight'],
             'options'=>field_options($f),'help_text'=>$f['help_text'],
             'target_type'=>$r?($byId[(int)$r['target_type_id']]??null):null,'multiple'=>$r?(bool)$r['multiple_flag']:false,
-            'display_position'=>field_display_position($snapshot['settings'],$id),'shared_key'=>field_shared_key($snapshot['settings'],$id)];
+            'display_position'=>field_display_position($snapshot['settings'],$id),'shared_key'=>field_shared_key($snapshot['settings'],$id),'group_included'=>field_group_included($snapshot['settings'],$id)];
     }
     foreach($snapshot['bindings'] as $b){$types[$byId[(int)$b['type_id']]]['vocabularies'][]=$vById[(int)$b['vocabulary_id']];}
     return ['types'=>$types,'vocabs'=>$vocabs];
@@ -179,7 +179,8 @@ function type_json_apply(PDO $pdo,array $input,string $expected): array
         foreach($input as $name=>$row){
             if(isset($ids[$name])){continue;}
             $create->execute([$name,$row['label'],$row['description']]);$ids[$name]=(int)$pdo->lastInsertId();
-            type_metadata_save($pdo,$ids[$name],$row['display']['show_type'],$row['display']['show_date']);
+            if(is_array($row['display']['group_standard']??null)){type_group_standard_save($pdo,$ids[$name],$row['display']['group_standard']);}
+            else{type_metadata_save($pdo,$ids[$name],$row['display']['show_type'],$row['display']['show_date']);}
         }
         $insert=$pdo->prepare('INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?,?,?,?,?,?,?,?,?)');
         $ref=$pdo->prepare('INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,?)');
@@ -192,6 +193,7 @@ function type_json_apply(PDO $pdo,array $input,string $expected): array
                     json_encode($f['options'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR),$f['help_text']]);
                 $fieldId=(int)$pdo->lastInsertId();
                 field_display_save($pdo,$fieldId,$f['display_position']??'legacy');
+                field_group_save($pdo,$fieldId,$f['group_included']??true);
                 field_shared_save($pdo,$fieldId,$f['shared_key']??'');
                 if($f['target_type']!==null){$ref->execute([$fieldId,$ids[$f['target_type']],(int)$f['multiple']]);}
             }

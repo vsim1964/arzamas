@@ -297,15 +297,22 @@ function layout_placement_explanation(string $scope,string $level,int $id,array 
             return 'Не отображается: на главной материал другого типа';
         }
     }
+    if($block['kind']==='material_fields'&&$field&&(int)$field['id']>0){
+        $group=$placement['options']['group']??block_options($block['body']??'')['group']??null;
+        if($group===null&&!field_group_included($settings,(int)$field['id'])){return 'Не отображается: поле исключено из группового вывода типа материала';}
+    }
     $materialId=$scope==='home'&&$required==='material'?$mid:($scope==='material'&&$level==='page'?$id:0);
     if($materialId&&in_array($block['kind'],['material_fields','material_field'],true)){
         $values=public_field_values($materialId);
         if($block['kind']==='material_fields'){
             $group=$placement['options']['group']??block_options($block['body']??'')['group']??null;
-            $values=block_group_fields($values,$group);
+            $values=block_group_fields($group===null?field_group_filter($values,$settings):$values,$group);
         }else{$values=array_filter($values,static fn($f)=>(int)$f['id']===(int)($block['body']??0));}
         if($field&&(int)$field['id']>0){$values=array_filter($values,static fn($f)=>(int)$f['id']===(int)$field['id']);}
-        if(!$values){return 'Не отображается: у выбранного материала нет публичных значений для этого блока';}
+        if(!$values){
+            if(!$field&&$block['kind']==='material_fields'&&$group===null&&type_group_standard_config($settings,(int)(content_type_for_material($materialId)['id']??0))!==null){return 'Условный вывод: зависит от состава стандартных полей и действующей компоновки';}
+            return 'Не отображается: у выбранного материала нет публичных значений для этого блока';
+        }
     }
     if($field&&(int)$field['type_id']>0&&$scope==='material'){
         $type=$level==='type'?$id:($level==='page'?(int)(content_type_for_material($id)['id']??0):0);

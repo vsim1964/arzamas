@@ -12,7 +12,7 @@ try{
   verify_csrf();
   try{
    $pdo=database();$pdo->beginTransaction();
-   try{field_structure_lock($pdo);field_require_deletable($id);$pdo->prepare('DELETE FROM cms_content_fields WHERE id=? AND type_id=?')->execute([$id,$typeId]);field_display_save($pdo,$id,'legacy');field_shared_save($pdo,$id,'');$pdo->commit();}
+   try{field_structure_lock($pdo);field_require_deletable($id);$pdo->prepare('DELETE FROM cms_content_fields WHERE id=? AND type_id=?')->execute([$id,$typeId]);field_display_save($pdo,$id,'legacy');field_group_save($pdo,$id,true);field_shared_save($pdo,$id,'');$pdo->commit();}
    catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
    redirect($back.(str_contains($back,'?')?'&':'?').'saved=1');
   }

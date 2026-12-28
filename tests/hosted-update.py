@@ -224,6 +224,21 @@ def run():
                     check(save_field()[0] == 303, "field presentation saves")
                     state = php("-r", f"require 'core/bootstrap.php';echo json_encode([content_field({tid},{fid})['weight'],field_display_position(site_settings(),{fid}),field_display_position(site_settings(),{other_fid})]);", env=env, cwd=site)
                     check(json.loads(state) == [42, "header", "legacy"] or json.loads(state) == ["42", "header", "legacy"], "field presentation isolated and persisted")
+                    status, group_page, _ = request(field_path)
+                    check(status == 200 and "Сохранить состав группы" in group_page and "Выбрать все публичные" in group_page, "central group selection UI")
+                    revision = re.search(r'name="group_revision" value="([a-f0-9]+)"', group_page)[1]
+                    def group_post(fields=(), standard=("title", "body"), **overrides):
+                        form = dict(csrf=field_token, action="group", form_complete="1", group_revision=revision)
+                        form.update(overrides)
+                        pairs = list(form.items()) + [("group_fields[]", f) for f in fields] + [("standard[]", f) for f in standard]
+                        return request(field_path, urllib.parse.urlencode(pairs), "application/x-www-form-urlencoded")
+                    check(group_post(csrf="bad")[0] == 403, "group selection CSRF")
+                    check("Выбрано недоступное поле" in group_post(fields=[other_fid])[1], "group selection rejects cross-type field")
+                    check("Неизвестное стандартное поле" in group_post(standard=["unknown"])[1], "group selection rejects unknown standard")
+                    check(group_post()[0] == 303, "group selection saved")
+                    state = json.loads(php("-r", f"require 'core/bootstrap.php';$s=site_settings();echo json_encode([field_group_included($s,{fid}),field_group_included($s,{other_fid}),(int)content_field({tid},{fid})['public_flag'],field_display_position($s,{fid}),type_group_standard_config($s,{tid})]);", env=env, cwd=site))
+                    check(state == [False, True, 1, "header", ["title","body"]], "group selection independent of public access, order and other types")
+                    check(group_post(fields=[fid])[0] == 303, "group selection restored")
                     # Bulk field settings are scoped to one type and never modify data or field structures.
                     field_list_path = f"/admin/type-fields.php?id={tid}"
                     status, fields_page, _ = request(field_list_path)

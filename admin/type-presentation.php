@@ -16,8 +16,20 @@ try{
             try{
                 field_structure_lock($pdo);
                 if(!content_type($id)){throw new InvalidArgumentException('Тип материала удалён.');}
-                if(post_string('action')==='metadata'){
-                    type_metadata_save($pdo,$id,post_string('show_type')==='1',post_string('show_date')==='1');
+                if(post_string('action')==='group'){
+                    $standard=type_group_standard_normalize($_POST['standard']??[]);
+                    $selection=type_group_selection(content_fields($id),$_POST['group_fields']??[],post_string('group_revision'));
+                    type_group_standard_save($pdo,$id,$standard);
+                    foreach($selection as $fieldId=>$included){field_group_save($pdo,$fieldId,$included);}
+                }elseif(post_string('action')==='metadata'){
+                    $chosen=type_group_standard_config(site_settings(),$id);
+                    if($chosen===null){type_metadata_save($pdo,$id,post_string('show_type')==='1',post_string('show_date')==='1');}
+                    else{
+                        $chosen=array_values(array_diff($chosen,['type_label','material_date']));
+                        if(post_string('show_type')==='1'){$chosen[]='type_label';}
+                        if(post_string('show_date')==='1'){$chosen[]='material_date';}
+                        type_group_standard_save($pdo,$id,$chosen);
+                    }
                 }elseif(post_string('action')==='field'){
                     $fieldId=material_id(post_string('field_id'));
                     $position=post_string('display_position');
@@ -33,7 +45,9 @@ try{
             redirect($back.'&saved=1');
         }catch(InvalidArgumentException $e){$error=$e->getMessage();}
     }
-    $settings=site_settings();$fields=content_fields($id);$display=type_metadata_options($settings,$id);
+    $settings=site_settings();$fields=content_fields($id);$display=type_group_standard_options($settings,$id);
+    $publicIds=type_group_public_ids($fields);sort($publicIds);
+    $revision=hash('sha256',json_encode($publicIds,JSON_THROW_ON_ERROR));
 }catch(Throwable $e){unavailable($e);}
 page_start('Настройка группового вывода полей',true);
 ?>
@@ -41,22 +55,32 @@ page_start('Настройка группового вывода полей',tru
 <?php render_type_navigation($id,'presentation'); ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
-<p>Здесь задаются общие правила вывода полей материалов этого типа: видимость, место и порядок. Поле, скрытое на сайте, недоступно и для отдельных блоков и массивов. Размещение и оформление отдельного блока задаются в компоновке страницы.</p>
-<section class="panel"><h2>Стандартные поля</h2>
-<form method="post"><?= csrf_field() ?>
-<label class="checkbox-label"><input type="checkbox" name="show_type" value="1"<?= $display['show_type']?' checked':'' ?>> Показывать название типа под заголовком</label>
-<label class="checkbox-label"><input type="checkbox" name="show_date" value="1"<?= $display['show_date']?' checked':'' ?>> Показывать дату материала под заголовком</label>
-<input type="hidden" name="form_complete" value="1"><button name="action" value="metadata">Сохранить</button></form>
-<p>Заголовок, текст, изображения и другие стандартные поля выводятся штатным шаблоном или блоками. <?php if(is_superadmin(current_user())): ?><a href="<?= e(url(layout_target_url('material','type',$id))) ?>">Настроить компоновку страницы</a>.<?php endif; ?></p></section>
-<section class="panel"><h2>Дополнительные поля</h2>
-<p>Изменения вступают в силу сразу. Порядок действует внутри позиции и также используется в редакторе. Режим «Штатный вывод или блоки» сохраняет прежний способ вывода. В компоновке группа отображаемых полей может выводить такие поля. Явная автоматическая позиция исключает повторный вывод через обычные блоки. Для отдельных ручных блоков без автоматической позиции исключайте поле из группы, если оно повторяется. Настройки общих полей здесь относятся только к этому типу.</p>
+<p>Выберите поля для обычного группового вывода. Исключённое из группы публичное поле можно по-прежнему вывести самостоятельным блоком или в массиве данных. Флажок «На сайте» — отдельное разрешение публичного доступа к дополнительному полю.</p>
+<form id="type-group-form" method="post"><?= csrf_field() ?><input type="hidden" name="group_revision" value="<?= e($revision) ?>"></form>
+<section class="panel" data-field-group="standard"><h2>Стандартные поля</h2>
+<p>В штатном шаблоне действует выбранный состав. В собственной компоновке отдельные блоки остаются самостоятельными; общая группа без собственного состава может дополнять их выбранными полями.</p>
+<div class="form-actions"><button type="button" class="secondary" data-group-choice="all">Выбрать все</button><button type="button" class="secondary" data-group-choice="none">Снять все</button></div>
+<div class="table-wrap"><table><thead><tr><th>Поле</th><th>В группе</th></tr></thead><tbody>
+<?php foreach(standard_field_registry() as $field):$key=substr($field['key'],2); ?>
+<tr><td><?= e($field['label']) ?></td><td><input type="checkbox" form="type-group-form" name="standard[]" value="<?= e($key) ?>" aria-label="<?= e('В группе: '.$field['label']) ?>"<?= $display[$key]?' checked':'' ?>></td></tr>
+<?php endforeach; ?>
+<tr><td>Название типа материала</td><td><input type="checkbox" form="type-group-form" name="standard[]" value="type_label" aria-label="В группе: название типа материала"<?= $display['type_label']?' checked':'' ?>></td></tr>
+</tbody></table></div>
+</section>
+<section class="panel" data-field-group="additional"><h2>Дополнительные поля</h2>
+<p>Публичные поля можно включать и исключать из группы. Поля с запрещённым публичным выводом недоступны читателю. Порядок и место сохраняются отдельной кнопкой в строке; состав группы — общей кнопкой ниже. Если у блока задан собственный состав, он сохраняется.</p>
 <?php if(!$fields): ?><p>Дополнительных полей пока нет. <a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Добавить новое поле</a>.</p><?php else: ?>
-<div class="table-wrap"><table><thead><tr><th>Поле</th><th>На сайте</th><th>Автоматическое отображение</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
+<div class="form-actions"><button type="button" class="secondary" data-group-choice="all">Выбрать все публичные</button><button type="button" class="secondary" data-group-choice="none">Снять все</button></div>
+<div class="table-wrap"><table><thead><tr><th>Поле</th><th>В группе</th><th>На сайте</th><th>Автоматическое отображение</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
 <?php foreach($fields as $field): $fid=(int)$field['id'];$form='field-display-'.$fid; ?>
 <tr><td><?= e($field['label']) ?> <small><?= e($field['machine_name']) ?></small></td>
-<td><input type="checkbox" form="<?= e($form) ?>" name="public_flag" value="1" aria-label="<?= e('Показывать: '.$field['label']) ?>"<?= $field['public_flag']?' checked':'' ?>></td>
+<td><input type="checkbox" form="type-group-form" name="group_fields[]" value="<?= e($fid) ?>" aria-label="<?= e('В группе: '.$field['label']) ?>"<?= $field['public_flag']&&field_group_included($settings,$fid)?' checked':'' ?><?= !$field['public_flag']?' disabled':'' ?>></td>
+<td><input type="checkbox" form="<?= e($form) ?>" name="public_flag" value="1" aria-label="<?= e('Публичное поле: '.$field['label']) ?>"<?= $field['public_flag']?' checked':'' ?>></td>
 <td><select form="<?= e($form) ?>" name="display_position" aria-label="<?= e('Место: '.$field['label']) ?>"><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>"<?= field_display_position($settings,$fid)===$key?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></td>
 <td><input form="<?= e($form) ?>" type="number" name="weight" min="-10000" max="10000" required value="<?= e($field['weight']) ?>" aria-label="<?= e('Порядок: '.$field['label']) ?>"></td>
-<td><form method="post" id="<?= e($form) ?>"><?= csrf_field() ?><input type="hidden" name="field_id" value="<?= e($fid) ?>"><input type="hidden" name="form_complete" value="1"><button name="action" value="field">Сохранить</button></form></td></tr>
+<td><form method="post" id="<?= e($form) ?>"><?= csrf_field() ?><input type="hidden" name="field_id" value="<?= e($fid) ?>"><input type="hidden" name="form_complete" value="1"><button name="action" value="field">Сохранить строку</button></form></td></tr>
 <?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+<input type="hidden" form="type-group-form" name="form_complete" value="1">
+<div class="form-actions"><button form="type-group-form" name="action" value="group">Сохранить состав группы</button></div>
+<script src="<?= e(url('assets/js/type-presentation.js?v='.CMS_VERSION)) ?>" defer></script>
 <?php page_end(); ?>

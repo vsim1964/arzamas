@@ -49,12 +49,21 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
     }catch(Throwable $error){error_log('CMS blocks: '.get_class($error));return $regions;}
     $fieldContext=$context;
     if(($context['source']['kind']??null)==='material'){
-        $groups=field_display_groups($context['source']['fields']??[],$fieldSettings);
-        if(count($groups['legacy'])!==count($context['source']['fields']??[])){
+        $allFields=$context['source']['fields']??[];
+        $included=field_group_filter($allFields,$fieldSettings);
+        $groups=field_display_groups($included,$fieldSettings);
+        if(count($groups['legacy'])!==count($included)){
             $auto=($context['layout_mode']??'native')!=='blocks';
             if(!$auto){[$blocks,$auto]=field_display_block_plan($blocks,$context,$groups);}
-            if($auto){$fieldContext['source']['fields']=$groups['legacy'];}
+            if($auto){
+                $automatic=array_column(array_merge($groups['header'],$groups['before'],$groups['after'],$groups['sidebar']),null,'id');
+                // Excluded fields are still available to their independent blocks.
+                $fieldContext['source']['fields']=array_values(array_filter($allFields,static fn($f)=>!isset($automatic[$f['id']])));
+            }
         }
+        $fieldContext['group_settings']=$fieldSettings;
+        $fieldContext['group_standard_placed']=array_values(array_map(static fn($b)=>$b['kind'],array_filter($blocks,static fn($b)=>block_matches($b,$context))));
+
     }
     $catalog=null;$types=null;
     foreach($blocks as $block){

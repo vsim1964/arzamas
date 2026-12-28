@@ -212,6 +212,18 @@ if(class_exists('DOMDocument')){
     check(str_contains(rich_clean($source),'data-source-url="https://example.com/photo.png"'),'source provenance retained');
     check(!str_contains(rich_clean($source,true),'data-source-url'),'source provenance not exposed publicly');
 }
+$groupSettings=['type_group_standard_7'=>'["summary","author_id"]','field_group_hidden_9'=>'1'];
+check(type_group_standard_options([],7)['title']&&!type_group_standard_options([],7)['author_id'],'legacy standard group defaults');
+check(!type_group_standard_options($groupSettings,7)['title']&&type_group_standard_options($groupSettings,7)['author_id']&&type_group_standard_options($groupSettings,8)['title'],'standard group per type');
+check(type_group_standard_block_kinds($groupSettings,7,['material_summary'],true)===['material_author'],'standard independent blocks avoid duplicates');
+check(type_group_standard_block_kinds($groupSettings,7,[],false)===[]&&type_group_standard_block_kinds([],7,[],true)===[],'native and legacy blocks stay unchanged');
+check(array_column(field_group_filter([['id'=>9],['id'=>8],['id'=>10]],$groupSettings),'id')===[8,10],'group selection preserves order and independent fields');
+$fixtureFields=[['id'=>9,'public_flag'=>1],['id'=>10,'public_flag'=>0],['id'=>8,'public_flag'=>1]];
+$groupRevision=hash('sha256','[8,9]');
+check(type_group_selection($fixtureFields,['9'],$groupRevision)===[8=>false,9=>true],'group selection scoped to public fields');
+foreach([['10'],['99'],['09']] as $invalid){try{type_group_selection($fixtureFields,$invalid,$groupRevision);check(false,'invalid group selection');}catch(InvalidArgumentException $e){check(true,'invalid group selection rejected');}}
+try{type_group_selection($fixtureFields,[],'stale');check(false,'stale group selection');}catch(InvalidArgumentException $e){check(true,'stale group selection rejected');}
+try{type_group_standard_normalize(['unknown']);check(false,'unknown standard field');}catch(InvalidArgumentException $e){check(true,'unknown standard field rejected');}
 echo "All unit checks passed.\n";
 
 check(managed_filter_ids(['2','2','0','-1','5',[]])===[2,5],'catalog filter IDs');

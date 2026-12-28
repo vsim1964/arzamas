@@ -44,7 +44,19 @@ function render_context_block(array $block,array $context): void
             if(material_sidebar_image($id)!==null){echo '<img class="article-image" src="'.e(url('image.php?id='.$id.'&slot=sidebar')).'" alt="'.e($row['title']).'">';}break;
         case 'material_fields':
             $group=$block['options']['group']??block_options($block['body']??'')['group']??null;
-            $fields=block_group_fields($source['fields']??[],$group);
+            $fields=$source['fields']??[];
+            // An explicit block composition retains its own selection and formatting.
+            if($group===null){
+                $settings=$context['group_settings']??site_settings();
+                $fields=field_group_filter($fields,$settings);
+                $typeId=(int)($source['type']['id']??0);
+                foreach(type_group_standard_block_kinds($settings,$typeId,$context['group_standard_placed']??[],($context['layout_mode']??'native')==='blocks') as $standardKind){
+                    if($standardKind==='material_type_label'){
+                        if(!empty($source['type']['label'])){echo '<p class="muted">'.e($source['type']['label']).'</p>';}
+                    }else{render_context_block(array_replace($block,['kind'=>$standardKind]),$context);}
+                }
+            }
+            $fields=block_group_fields($fields,$group);
             render_public_fields($fields,theme_render_option('field_paragraphs'));break;
         case 'material_terms':
             render_material_terms($source['terms']??[]);break;

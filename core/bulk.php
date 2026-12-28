@@ -111,7 +111,7 @@ function bulk_one(string $section,array $c,int $scope,string $action,int $id,arr
             $where=' WHERE id=?'.(isset($c[6])?' AND '.$c[6].'=?':'');$params=isset($c[6])?[$id,$scope]:[$id];
             if($action==='delete'){
                 if(in_array($section,['blocks','block_placements'],true)){placement_options_delete($pdo,$id,$section==='blocks');}
-                if($section==='terms'){field_term_require_deletable($pdo,$scope,$id);}if($section==='vocabularies'){field_term_require_deletable($pdo,$id);}if($section==='fields'){field_require_deletable($id);}$pdo->prepare('DELETE FROM '.$c[3].$where)->execute($params);if($section==='fields'){field_display_save($pdo,$id,'legacy');field_shared_save($pdo,$id,'');}}
+                if($section==='terms'){field_term_require_deletable($pdo,$scope,$id);}if($section==='vocabularies'){field_term_require_deletable($pdo,$id);}if($section==='fields'){field_require_deletable($id);}$pdo->prepare('DELETE FROM '.$c[3].$where)->execute($params);if($section==='fields'){field_display_save($pdo,$id,'legacy');field_group_save($pdo,$id,true);field_shared_save($pdo,$id,'');}}
             else{
                 $column=in_array($action,['show','hide'],true)?'public_flag':'enabled';
                 $value=in_array($action,['show','enable'],true)?1:0;
