@@ -79,9 +79,18 @@ try{
     $sidebar=image_store_raster(material_exchange_raster($png,'png'));
     $pdo->prepare('UPDATE cms_materials SET image_name=? WHERE id=?')->execute([$image,$one]);
     material_sidebar_save($pdo,$one,$sidebar);
-    rich_save($pdo,$one,'<p>One</p><img src="data:image/png;base64,'.base64_encode($png).'" alt="Illustration">');
+    $longread=['mode'=>'embedded','source'=>"<!doctype html><p>Longread searchable prose</p><script>let value='NOT-INDEXED';</script>"];
+    rich_save($pdo,$one,'<p>One</p><img src="data:image/png;base64,'.base64_encode($png).'" alt="Illustration">',$longread);
+    $snapshotFile=tempnam(sys_get_temp_dir(),'arz-longread-snapshot-');
+    try{
+        file_put_contents($snapshotFile,backup_create());
+        $restored=backup_read($snapshotFile);
+        $rows=array_column($restored['tables']['cms_rich_materials'],'html','material_id');
+        expect(longread_unpack($rows[$one])['longread']===$longread,'snapshot validation preserves exact longread source');
+    }finally{@unlink($snapshotFile);}
     $none=material_export($pdo,[$one],null,'none');
     expect($none['count']===1&&!str_contains($none['json'],'data:image'),'single export with images omitted');
+    expect(material_json_decode($none['json'],'2026-12-28')['one']['longread']===$longread,'JSON export preserves longread');
     $linked=material_export($pdo,[$one,$two],null,'links','https://example.org/');
     expect($linked['count']===2&&str_contains($linked['json'],'slot=main')&&str_contains($linked['json'],'slot=sidebar'),'selected export with image links');
     expect(material_export($pdo,null,$type,'none')['count']>=3,'type export');
@@ -101,6 +110,7 @@ try{
         $mainName=material_find($copyId)['image_name'];$sideName=material_sidebar_image($copyId);
         expect($mainName!==$image&&$sideName!==$sidebar&&file_get_contents(image_path($mainName))===$png&&file_get_contents(image_path($sideName))===$png,'round-trip ZIP with fresh protected image names');
         expect(str_contains(rich_load($copyId),'data:image/png;base64,'),'round-trip inline image');
+        expect(rich_record($copyId)['longread']===$longread&&str_contains(material_find($copyId)['body'],'Longread searchable prose')&&!str_contains(material_find($copyId)['body'],'NOT-INDEXED'),'ZIP round-trip longread and searchable body');
         foreach([$mainName,$sideName,$image,$sidebar] as $name){remove_image($name);}
     }finally{@unlink($zip['zip']);}
     $stale=batch(row('four','Four'),row('five','Five'));

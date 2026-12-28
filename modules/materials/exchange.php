@@ -34,7 +34,7 @@ function material_json_decode(string $raw,string $today): array
     if(!$rows){throw new InvalidArgumentException('Файл не содержит материалов.');}
     foreach($rows as $r){
         $r=material_json_object($r,'material');
-        if(array_diff(array_keys($r),['key','type','title','status','body','body_format','material_date','summary','fields','taxonomy'])){
+        if(array_diff(array_keys($r),['key','type','title','status','body','body_format','material_date','summary','fields','taxonomy','longread'])){
             throw new InvalidArgumentException('Неизвестное свойство материала; изображения обложки пока не импортируются.');
         }
         $key=material_json_key($r['key']??null);
@@ -50,6 +50,12 @@ function material_json_decode(string $raw,string $today): array
         // Imported HTML goes through exactly the same filter as the editor.
         $html=$format==='html'?rich_clean($body):null;
         $plain=$html===null?$body:rich_plain($html);
+        $longread=array_key_exists('longread',$r)?longread_validate(material_json_object($r['longread'],'longread')):null;
+        if($longread!==null){
+            if(strlen($plain)>1000000){throw new InvalidArgumentException('Текст материала превышает 1 МБ: '.$key);}
+            $html=$html??plain_to_rich($plain);
+            $plain=longread_index_text($plain,$longread);
+        }
         $data=['title'=>trim($title),'body'=>$plain,'summary'=>$r['summary']??'','material_date'=>$date,'status'=>'draft'];
         if($errors=validate_material($data)){throw new InvalidArgumentException($key.': '.implode(' ',$errors));}
         $fields=material_json_object($r['fields']??new stdClass(),'fields');$taxonomy=material_json_object($r['taxonomy']??new stdClass(),'taxonomy');
@@ -61,7 +67,7 @@ function material_json_decode(string $raw,string $today): array
                 foreach($path as $part){if(!is_string($part)||!valid_label($part)){throw new InvalidArgumentException('Некорректное название термина.');}}
             }
         }
-        $out[$key]=['key'=>$key,'type'=>$type,'data'=>$data,'html'=>$html,'fields'=>$fields,'taxonomy'=>$taxonomy,'requested_status'=>$status];
+        $out[$key]=['key'=>$key,'type'=>$type,'data'=>$data,'html'=>$html,'longread'=>$longread,'fields'=>$fields,'taxonomy'=>$taxonomy,'requested_status'=>$status];
     }
     return $out;
 }
@@ -284,7 +290,7 @@ function material_json_apply(PDO $pdo,array $input,string $expected,int $author,
             $id=material_save(0,$r['data'],$media['main']??null,$author);$ids[$key]=$id;
             if(isset($media['sidebar'])){material_sidebar_save($pdo,$id,$media['sidebar']);}
             $map->execute([$id,$p['type_id']]);$keyInsert->execute([$id,$key]);
-            if($r['html']!==null){rich_save($pdo,$id,$r['html']);}
+            if($r['html']!==null){rich_save($pdo,$id,$r['html'],$r['longread']??null);}
         }
         $insert=$pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)');
         foreach($input as $key=>$r){
@@ -375,7 +381,7 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
                 foreach($g['terms'] as $term){if(isset($selected[(int)$term['id']])){$taxonomy[$g['machine_name']][]=material_json_term_names($g['terms'],(int)$term['id']);unset($selected[(int)$term['id']]);}}
             }
             if($selected){throw new InvalidArgumentException('Не удалось экспортировать часть терминов: '.$r['title']);}
-            $html=rich_load($id);
+            $record=rich_record($id);$html=$record['html']??null;
             if($html!==null){$html=material_exchange_html($html,$mode,$base,$id);}
             if($fieldImageLinks){$html=($html??plain_to_rich($r['body'])).implode('',$fieldImageLinks);}
             if($mode!=='none'){
@@ -395,6 +401,7 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
             }
             $out[]=['key'=>$key,'type'=>$r['type_name'],'title'=>$r['title'],'status'=>$r['status'],'material_date'=>$r['material_date'],
                 'summary'=>$r['summary']??'','body'=>$html??$r['body'],'body_format'=>$html===null?'text':'html','fields'=>(object)$fields,'taxonomy'=>(object)$taxonomy];
+            if(($record['longread']??null)!==null){$out[array_key_last($out)]['longread']=$record['longread'];}
         }
         $json=json_encode(['format'=>'arzamas-materials','version'=>1,'materials'=>$out],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";
         material_json_decode($json,date('Y-m-d'));

@@ -19,7 +19,13 @@ try {
     $alias=$id?material_alias($id):null;
     $oldImage = $row['image_name'] ?? null;
     $oldSidebar = material_sidebar_image($id);
-    $richHtml = $id ? rich_load($id) : null;
+    $record=$id?rich_record($id):null;
+    $richHtml=$record['html']??null;
+    $longread=$record['longread']??null;
+    $longreadDraft=is_superadmin($user)?$longread:null;
+    $longreadVersion=longread_version($longread);
+    $longreadRemove=false;
+    if($longread!==null&&class_exists('DOMDocument')){$data['body']=rich_plain($richHtml);}
     if (!$id && !isset($_GET['type'])) { redirect('admin/material-create.php'); }
     $type = $id ? content_type_for_material($id) : content_type(material_id($_GET['type'] ?? ''));
     if (!$type) { not_found(); }
@@ -56,6 +62,17 @@ try {
                 }catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }elseif($richHtml!==null){
                 $errors[]='Для изменения форматированного материала нужен работающий визуальный редактор. Включите JavaScript и PHP DOM.';
+            }
+            if(is_superadmin($user)&&post_string('longread_form')==='1'){
+                $longreadRemove=post_string('longread_remove')==='1';
+                // Preserve entered code on validation failure, but bound its size.
+                $longreadDraft=['mode'=>post_string('longread_mode'),'source'=>strlen(post_string('longread_source'))<=LONGREAD_LIMIT?post_string('longread_source'):''];
+                if($longreadDraft['source']===''&&$longread===null&&!$longreadRemove){$longreadDraft=null;}
+                try{
+                    $data['longread']=longread_submission($_POST,$longread);
+                    $data['longread_version']=post_string('longread_version');
+                    $longreadVersion=$data['longread_version'];
+                }catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }
             $errors = array_merge($errors,validate_material($data));
             [$values,$fieldErrors] = submitted_fields($definitions,$_POST['custom'] ?? [],$id);
@@ -117,7 +134,7 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <label for="title">Заголовок</label><input id="title" name="title" required maxlength="255" value="<?= e($data['title']) ?>">
 <?php if($alias!==null): ?><p class="muted">Адрес материала: <?= e(url($alias)) ?><?php if(is_superadmin($user)): ?> · <a href="<?= e(url('admin/site.php')) ?>">Изменить адрес</a><?php endif; ?></p><?php else: ?><small>Короткий адрес будет создан автоматически при сохранении.</small><?php endif; ?>
 <label for="summary">Анонс</label><textarea id="summary" name="summary" rows="4" maxlength="5000"><?= e($data['summary']??'') ?></textarea><small>Краткое описание для списков материалов и поисковых систем. Если пусто, оно строится из текста.</small>
-<?php render_rich_editor($data['body'],$richHtml); ?>
+<?php render_rich_editor($data['body'],$richHtml,is_superadmin($user)); if(is_superadmin($user)){render_longread_editor($longreadDraft,$longreadVersion,$longreadRemove);}elseif($longread!==null){ ?><p class="muted">К материалу прикреплён интерактивный лонгрид. Изменить его может администратор.</p><?php } ?>
 <div class="fields"><div><label for="material_date">Дата публикации (задаётся редактором)</label><input id="material_date" name="material_date" type="date" required value="<?= e($data['material_date']) ?>"></div>
 <div><label for="status">Статус</label><select id="status" name="status"><?php foreach($statusOptions as $status=>$label): ?><option value="<?= e($status) ?>" <?= $data['status']===$status?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div></div>
 <label for="image">Основное изображение</label><?php if($oldImage&&is_file(image_path($oldImage)??'')): ?><small>Текущий файл: <?= e((string)ceil(filesize(image_path($oldImage))/1024)) ?> КБ</small><?php endif; ?>

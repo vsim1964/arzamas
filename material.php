@@ -7,6 +7,14 @@ try {
     if (!$row) {
         not_found();
     }
+    if(($_GET['longread_frame']??'')==='1'){
+        if(!in_array($_SERVER['REQUEST_METHOD']??'GET',['GET','HEAD'],true)){http_response_code(405);exit;}
+        if(site_maintenance_active()){http_response_code(503);header('Retry-After: 300');exit;}
+        $document=rich_record((int)$row['id'])['longread']??null;
+        if($document===null){not_found();}
+        longread_frame_output($document);
+    }
+    $document=rich_record((int)$row['id'])['longread']??null;
     $type = content_type_for_material((int)$row['id']);
     $fields = public_field_values((int)$row['id']);
     $terms = material_terms((int)$row['id']);
@@ -19,6 +27,15 @@ try {
 $context=!empty($GLOBALS['cms_home_dispatch'])?page_target_context('home')+['material_page'=>true]:page_target_context('material',(int)$row['id'])+['type_id'=>(int)($type['id']??0)];
 $context['source']=['kind'=>'material','row'=>$row,'type'=>$type,'fields'=>$fields,'terms'=>$terms,'related'=>$related,'related_page'=>$relatedPage];
 if($context['scope']==='home'){$context['main_renderer']=page_main_renderer('material',compact('row','type','fields','terms','related','relatedPage','pageUser'));}
+$full=($_GET['longread_full']??'')==='1';
+if($document!==null&&($full||$document['mode']==='standalone')&&$context['scope']!=='home'&&!page_presentation_is_preview()&&!site_maintenance_active()){
+    $settings=seo_settings();
+    if(!$full){seo_redirect_duplicate($context,$settings);}
+    $meta=seo_metadata($row['title'],theme_public_state()['site_name'],$context,$settings,true);
+    if($full){$meta['noindex']=true;header('X-Robots-Tag: noindex, follow');}
+    if(!$full&&($_SERVER['REQUEST_METHOD']??'GET')==='GET'){material_record_view((int)$row['id']);}
+    render_longread_full($row,$meta,false,$pageUser);
+}
 page_start($row['title'],false,$context);
 if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'&&!page_presentation_is_preview()){material_record_view((int)$row['id']);}
 if(!layout_replaces_content()){require theme_template('material');}

@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
         $_SERVER['SERVER_NAME']='cms.example'; $_SERVER['HTTPS']='on';
         $p=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
         $p=match($p){'/'=>'/index.php','/install/'=>'/install/index.php',default=>$p};
-        if(!in_array($p,['/index.php','/install/index.php','/admin/login.php'],true)){http_response_code(404);exit;}
+        if(!in_array($p,['/index.php','/install/index.php','/admin/login.php','/admin/material-edit.php','/admin/material-preview.php','/admin/longread-preview.php','/material.php'],true)){http_response_code(404);exit;}
         $_SERVER['SCRIPT_NAME']=$p; require getcwd().$p;
     """)
     sessions=tmp/'sessions'; sessions.mkdir()
@@ -58,14 +58,16 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
             proc=subprocess.Popen(['php','-d',f'session.save_path={sessions}','-S',f'127.0.0.1:{port}',str(router)],cwd=site,env=env,stdout=log,stderr=log)
             try:
                 cookie=''
+                last_headers={}
                 def request(path, form=None):
-                    global cookie
+                    global cookie,last_headers
                     headers={'Cookie': cookie} if cookie else {}
                     if form is not None: headers['Content-Type']='application/x-www-form-urlencoded'
                     conn=http.client.HTTPConnection('127.0.0.1',port,timeout=20)
                     try:
                         conn.request('POST' if form is not None else 'GET',path,urllib.parse.urlencode(form) if form is not None else None,headers)
                         res=conn.getresponse()
+                        last_headers=dict(res.getheaders())
                         if res.getheader('Set-Cookie'): cookie=res.getheader('Set-Cookie').split(';',1)[0]
                         return res.status,res.read().decode(),res.getheader('Location')
                     finally: conn.close()
@@ -98,6 +100,51 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                 check(request('/')[0]==200,'installed homepage')
                 digest=hashlib.sha256(config.read_bytes()).hexdigest()
                 check(request('/install/',form)[0]==303 and hashlib.sha256(config.read_bytes()).hexdigest()==digest,'repeat installation blocked')
+                # End-to-end: the real admin form, preview, storage and publication routes.
+                status,body,_=request('/admin/login.php')
+                csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',body)[1]
+                check(request('/admin/login.php',dict(csrf=csrf,username='testadmin',password='Test-only-password-2026'))[0]==303,'administrator login for longread')
+                type_id=sql("""echo $pdo->query("SELECT id FROM `$name`.cms_content_types WHERE machine_name='page'")->fetchColumn();""").strip()
+                status,body,_=request('/admin/material-edit.php?type='+type_id)
+                check(status==200 and 'Импорт HTML-лонгрида' in body and '7S Longread' in body,'longread import in real editor')
+                csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',body)[1]
+                version=re.search(r'name="longread_version" value="([a-f0-9]+)"',body)[1]
+                source='<!doctype html><html><style>p{color:red}</style><p>LONGREAD-VISIBLE</p><script>let marker="LONGREAD-JS-ONLY";</script></html>'
+                preview=dict(csrf=csrf,mode='embedded',source=source)
+                check(request('/admin/longread-preview.php',dict(preview,csrf='invalid'))[0]==403,'preview requires valid CSRF')
+                status,body,_=request('/admin/longread-preview.php',preview)
+                check(status==200 and body==source and last_headers['Content-Security-Policy'].startswith('sandbox allow-scripts;'),'authenticated unsaved source is sandboxed')
+                data=dict(csrf=csrf,title='Longread test',body='INTRO',summary='',status='draft',material_date='2026-12-28',rich_mode='1',rich_html='<p>INTRO</p>',form_complete='1',longread_form='1',longread_version=version,longread_mode='embedded',longread_source=source)
+                check(request('/admin/material-edit.php?type='+type_id,data)[0]==303,'save longread with ordinary article')
+                mid=sql("""echo $pdo->query("SELECT id FROM `$name`.cms_materials WHERE title='Longread test'")->fetchColumn();""").strip()
+                frame='/material.php?id='+mid+'&longread_frame=1'
+                edit='/admin/material-edit.php?id='+mid
+                draft='/admin/material-preview.php?id='+mid+'&longread_frame=1'
+                check(request(frame)[0]==404,'draft source unavailable at public frame URL even for admin')
+                check(request(draft)[1]==source,'authorized draft preview uses exact source')
+                status,body,_=request(edit)
+                version=re.search(r'name="longread_version" value="([a-f0-9]+)"',body)[1]
+                data.update(longread_version=version,status='review')
+                check(request(edit,data)[0]==303,'send longread to review')
+                check(request(edit,dict(data,status='published'))[0]==303,'publish longread')
+                status,body,_=request('/material.php?id='+mid+'&related_page=1')
+                check(status==200 and 'sandbox="allow-scripts"' in body and 'INTRO' in body and 'LONGREAD-JS-ONLY' not in body,'embedded parent has intro and isolated frame')
+                status,body,_=request(frame)
+                check(status==200 and body==source and last_headers['X-Frame-Options']=='SAMEORIGIN' and last_headers['X-Robots-Tag']=='noindex, nofollow','public raw frame headers and source')
+                status,body,_=request('/material.php?id='+mid+'&longread_full=1')
+                check(status==200 and 'class="longread-full"' in body and '<p>INTRO</p>' not in body and 'LONGREAD-JS-ONLY' not in body,'full-page wrapper without source in parent')
+                data.update(status='published',longread_mode='standalone')
+                check(request(edit,data)[0]==303,'change to standalone mode')
+                check('class="longread-full"' in request('/material.php?id='+mid+'&related_page=1')[1],'standalone normal public URL')
+                check(request(edit,data)[0]==200,'stale longread edit refused')
+                status,body,_=request(edit)
+                data.update(longread_version=re.search(r'name="longread_version" value="([a-f0-9]+)"',body)[1])
+                check(request(edit,dict(data,longread_source=''))[0]==200 and request(frame)[1]==source,'empty source does not silently remove attachment')
+                check(request(edit,dict(data,longread_remove='1'))[0]==303 and request(frame)[0]==404,'explicit removal with ordinary material preserved')
+                check('INTRO' in request('/material.php?id='+mid+'&related_page=1')[1],'ordinary text remains after removing longread')
+                cookie=''
+                check(request('/admin/longread-preview.php',preview)[0]==403,'anonymous preview denied')
+                check(request(draft)[0]==303,'anonymous draft source denied')
                 backup=config.read_bytes()
                 config.write_text("<?php return ['database'=>['host'=>'127.0.0.1','port'=>1,'name'=>'invalid','user'=>'fake','password'=>'secret-fixture']];")
                 status,body,_=request('/')

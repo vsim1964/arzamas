@@ -12,6 +12,7 @@ declare(strict_types=1);
 <link rel="stylesheet" href="<?= e(url(theme_stylesheet_versioned_path($state['key']))) ?>">
 <link rel="stylesheet" href="<?= e(url('theme-css.php')) ?>"><?php endif; ?>
 <link rel="stylesheet" href="<?= e(url('assets/css/rich-editor.css?v='.CMS_VERSION)) ?>">
+<link rel="stylesheet" href="<?= e(url('assets/css/longread.css?v='.CMS_VERSION)) ?>">
 <?php if($themed){render_extension_assets();} ?>
 <script src="<?= e(url('assets/js/taxonomy-map.js?v='.substr(hash_file('sha256',CMS_ROOT.'/assets/js/taxonomy-map.js'),0,16))) ?>" defer></script>
 <?php if($admin&&$navUser): ?><script src="<?= e(url('assets/js/admin-navigation.js?v='.CMS_VERSION)) ?>" defer></script><?php endif; ?>

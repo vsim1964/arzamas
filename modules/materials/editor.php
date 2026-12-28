@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-function render_rich_editor(string $body,?string $html): void
+function render_rich_editor(string $body,?string $html,bool $canLongread=false): void
 {
     $enabled=class_exists('DOMDocument');
     $initial='';
@@ -42,6 +42,7 @@ function render_rich_editor(string $body,?string $html): void
             <button type="button" class="rich-menu-item" data-action="import-docx">Импорт Word (.docx)</button>
             <button type="button" class="rich-menu-item" data-action="import-md">Импорт Markdown (.md)</button>
             <button type="button" class="rich-menu-item" data-action="paste-md">Вставить исходный текст Markdown</button>
+            <?php if($canLongread){ ?><button type="button" class="rich-menu-item" data-action="import-longread">Импорт HTML-лонгрида</button><?php } ?>
           </div>
         </div>
         <button type="button" class="rich-tool" data-command="removeFormat" title="Снять форматирование выделенного текста" aria-label="Снять форматирование" ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 15 10-11 7 7-9 10H8zm5-6 8 8M12 21h9"/></svg></button>
@@ -119,4 +120,38 @@ function render_rich_editor(string $body,?string $html): void
       <textarea name="rich_html" data-rich-html hidden></textarea>
     </div>
     <?php endif;
+}
+
+function render_longread_editor(?array $document,string $version,bool $remove=false): void
+{
+    ?>
+    <details id="longread-editor" class="longread-editor" data-longread-editor data-preview-url="<?= e(url('admin/longread-preview.php')) ?>" <?= $document!==null?'open':'' ?>>
+        <summary>7S Longread — интерактивный HTML</summary>
+        <input type="hidden" name="longread_form" value="1">
+        <input type="hidden" name="longread_version" value="<?= e($version) ?>">
+        <p>Импортируйте самостоятельный HTML-документ (до 4 МиБ, UTF-8). Его CSS и JavaScript работают в изолированном окне. Подключение внешних ресурсов и сетевые запросы заблокированы. Используйте только доверенные документы.</p>
+        <label for="longread-file">HTML-файл</label>
+        <input id="longread-file" type="file" accept=".html,.htm,text/html" data-longread-file>
+        <label for="longread-mode">Режим показа</label>
+        <select id="longread-mode" name="longread_mode">
+            <option value="embedded" <?= ($document['mode']??'embedded')==='embedded'?'selected':'' ?>>Внутри материала, с оформлением сайта</option>
+            <option value="standalone" <?= ($document['mode']??'')==='standalone'?'selected':'' ?>>Самостоятельная страница (собственное оформление)</option>
+        </select>
+        <label for="longread-source">Исходный HTML, CSS и JavaScript</label>
+        <textarea id="longread-source" name="longread_source" rows="14" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Вставьте полный HTML-документ или выберите файл">
+<?= e($document['source']??'') ?></textarea>
+        <div class="form-actions longread-actions">
+            <button type="button" data-longread-preview>Предпросмотр</button>
+            <button type="button" class="secondary" data-longread-export>Скачать HTML</button>
+        </div>
+        <p role="status" data-longread-status class="muted"></p>
+        <label class="checkbox-label"><input type="checkbox" name="longread_remove" value="1" <?= $remove?'checked':'' ?>> Удалить лонгрид при сохранении материала</label>
+        <small>Обычный текст материала сохраняется отдельно. В самостоятельном режиме он не показывается, но не удаляется.</small>
+        <dialog class="longread-dialog" data-longread-dialog aria-label="Предпросмотр лонгрида">
+            <div class="longread-dialog-bar"><strong>Предпросмотр 7S Longread</strong><button type="button" class="secondary" data-longread-close>Закрыть</button></div>
+            <iframe title="Предпросмотр лонгрида" name="arzamas_longread_preview" sandbox="allow-scripts" referrerpolicy="no-referrer" data-longread-preview-frame></iframe>
+        </dialog>
+    </details>
+    <script src="<?= e(url('assets/js/longread-editor.js?v='.CMS_VERSION)) ?>" defer></script>
+    <?php
 }
