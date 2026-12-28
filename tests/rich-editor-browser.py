@@ -12,7 +12,7 @@ if not chrome:
     raise SystemExit("Chromium is required for this browser test")
 template = (root / "modules/materials/editor.php").read_text()
 start = template.index('<div class="rich-editor"')
-end = template.index('<?php endif; ?>', start)
+end = template.index('<?php endif;', start)
 template = re.sub(r'<\?[\s\S]*?\?>', '', template[start:end])
 script = r"""
 (async()=>{
@@ -25,6 +25,8 @@ script = r"""
  all();clear.click();
  check(!s.querySelector('h2,strong,em,.rich-center,.rich-highlight-ffff00,.rich-font-georgia'),'clear heading, inline styles and alignment');
  check(s.querySelector('ul li')&&s.querySelector('a')&&s.querySelector('hr')&&s.querySelector('td')&&s.textContent.includes('Заголовок'),'clear preserves structure');
+ document.querySelector('[data-command=undo]').click();check(s.querySelector('h2.rich-center')&&s.querySelector('strong'),'undo structural clear');
+ document.querySelector('[data-command=redo]').click();check(!s.querySelector('h2,strong')&&s.querySelector('hr'),'redo structural clear');
  s.innerHTML='<p><strong>abcde</strong> tail</p>';
  const t=s.querySelector('strong').firstChild;selection(t,1,t,4);clear.click();
  check(s.textContent==='abcde tail','partial selection preserves all text');
@@ -37,6 +39,9 @@ script = r"""
  await new Promise(resolve=>setTimeout(resolve,100));
  check(sent?.get('source').includes('<script>bad</script>'),'source passes through server check');
  check(s.querySelector('h2')&&s.querySelector('strong,b')&&s.querySelector('hr')&&s.textContent.includes('Существующий'),'formatted paste and insertion position');
+ // Pasting a block into an existing heading must not create nested blocks.
+ s.innerHTML='<h3>ДоПосле</h3>';const heading=s.querySelector('h3').firstChild;selection(heading,2,heading,2);paste();await new Promise(resolve=>setTimeout(resolve,100));
+ check(s.textContent.includes('До')&&s.textContent.includes('После')&&s.querySelector('h2')&&!s.querySelector('h3 h2,h3 p,h3 hr'),'block insertion inside heading preserves structure');
  s.innerHTML='<p>Существующий</p>';selection(s,s.childNodes.length,s,s.childNodes.length);
  s.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,shiftKey:true,bubbles:true}));sent=null;paste();
  check(!sent&&!s.querySelector('h2')&&s.textContent.includes('Жирный'),'plain paste');

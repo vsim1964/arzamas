@@ -17,7 +17,8 @@ function rich_import_blocks(array $blocks): string
         if(count($stack)===$depth&&($stack[$depth-1]['key']!==$list['key']||$stack[$depth-1]['tag']!==$list['tag'])){$close($depth-1);}
         if(count($stack)<$depth){
             $tag=$list['tag']==='ol'?'ol':'ul';$start=(int)($list['start']??1);
-            $out.='<'.$tag.($tag==='ol'&&$start!==1?' start="'.$start.'"':'').'><li>';
+            $type=$list['type']??'1';
+            $out.='<'.$tag.($tag==='ol'&&$start!==1?' start="'.$start.'"':'').($tag==='ol'&&in_array($type,['a','A','i','I'],true)?' type="'.$type.'"':'').'><li>';
             $stack[]=['key'=>$list['key'],'tag'=>$tag];
         }else{$out.='</li><li>';}
         $out.=$block['html'];
@@ -105,7 +106,7 @@ final class RichDocxImport
     private const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     private const A='http://schemas.openxmlformats.org/drawingml/2006/main';
     private ZipArchive $zip;
-    private array $styles=[],$numbers=[],$abstract=[],$relations=[],$warnings=[];
+    private array $styles=[],$numbers=[],$abstract=[],$relations=[],$warnings=[],$listValues=[];
     private int $images=0,$imageBytes=0,$nodes=0;
     private function warn(string $key,string $text):void{$this->warnings[$key]=$text;}
     private function children(DOMNode $node,string $name=''):array
@@ -187,7 +188,8 @@ final class RichDocxImport
             foreach($this->children($root,'abstractNum') as $a){
                 $id=$this->val($a,'abstractNumId');foreach($this->children($a,'lvl') as $l){
                     $level=(int)$this->val($l,'ilvl');
-                    $this->abstract[$id][$level]=['tag'=>$this->val($this->child($l,'numFmt'))==='bullet'?'ul':'ol','start'=>(int)($this->val($this->child($l,'start'))?:1)];
+                    $fmt=$this->val($this->child($l,'numFmt'));
+                    $this->abstract[$id][$level]=['tag'=>$fmt==='bullet'?'ul':'ol','type'=>match($fmt){'lowerLetter'=>'a','upperLetter'=>'A','lowerRoman'=>'i','upperRoman'=>'I',default=>'1'},'start'=>(int)($this->val($this->child($l,'start'))?:1)];
                 }
             }
             foreach($this->children($root,'num') as $n){
@@ -259,7 +261,11 @@ final class RichDocxImport
         $id=$format['num']??'';if($id!==''&&$id!=='0'){
             $level=max(0,min(8,(int)($format['level']??0)));$number=$this->numbers[$id]??null;
             $definition=$number?($this->abstract[$number['abstract']][$level]??[]):[];
-            return ['html'=>$html,'list'=>['level'=>$level+1,'key'=>$id,'tag'=>$definition['tag']??'ol','start'=>$number['overrides'][$level]??$definition['start']??1]];
+            $initial=$number['overrides'][$level]??$definition['start']??1;
+            $value=$this->listValues[$id][$level]??($initial-1);$value++;
+            $this->listValues[$id][$level]=$value;
+            foreach(array_keys($this->listValues[$id]) as $deeper){if($deeper>$level){unset($this->listValues[$id][$deeper]);}}
+            return ['html'=>$html,'list'=>['level'=>$level+1,'key'=>$id,'tag'=>$definition['tag']??'ol','type'=>$definition['type']??'1','start'=>$value]];
         }
         return ['html'=>$html];
     }
@@ -274,6 +280,8 @@ final class RichDocxImport
                 $merge=$this->child($p,'vMerge');$continue=$merge&&$this->val($merge)!=='restart';
                 if($continue&&isset($active[$column])){
                     [$r,$c]=$active[$column];$rows[$r][$c]['rowspan']=min(30,$rows[$r][$c]['rowspan']+1);$next[$column]=[$r,$c];
+                    $content=$this->blocks($cell,$depth+1);
+                    if(trim(strip_tags($content))!==''||str_contains($content,'<img')||str_contains($content,'<table')){$rows[$r][$c]['html'].=$content;}
                 }else{
                     if($merge){$next[$column]=[$index,count($cells)];}
                     $cells[]=['tag'=>$header?'th':'td','colspan'=>$span,'rowspan'=>1,'html'=>$this->blocks($cell,$depth+1)];

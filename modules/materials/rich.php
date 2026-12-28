@@ -173,6 +173,7 @@ function rich_node(DOMNode $node,int $depth,int &$count,int &$images,bool $publi
     if($tag==='ol'||$tag==='li'){
         $attribute=$tag==='ol'?'start':'value';$number=$node->getAttribute($attribute);
         if(preg_match('/\A-?\d{1,6}\z/D',$number)){$attrs.=' '.$attribute.'="'.(int)$number.'"';}
+        if($tag==='ol'&&in_array($node->getAttribute('type'),['1','a','A','i','I'],true)){$attrs.=' type="'.$node->getAttribute('type').'"';}
     }
     $color=rich_node_color($node);
     // A strict hexadecimal presentational attribute works without allowing arbitrary inline CSS.

@@ -4,6 +4,7 @@ const box=document.querySelector("[data-rich-editor]");
 if(!box)return;
 const surface=box.querySelector("[data-rich-surface]"),status=box.querySelector("[data-rich-status]"),file=box.querySelector("[data-rich-file]"),html=box.querySelector("[data-rich-html]"),mode=box.querySelector("[data-rich-mode]"),plain=document.getElementById("body"),form=box.closest("form");
 let range=null,selected=null,busy=false,imagePosition=null,importPosition=null,plainPaste=false,applyingImport=false;
+const formatUndo=[],formatRedo=[];
 const tell=s=>{status.textContent=s;};
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const inside=node=>node&&surface.contains(node.nodeType===1?node:node.parentNode);
@@ -71,6 +72,7 @@ function insertImageAtPosition(src,opts){
 function command(cmd,value=null){
   restore();
   if(cmd==="removeFormat"){clearFormatting();return;}
+  if((cmd==="undo"||cmd==="redo")&&formatHistory(cmd))return;
   const alignment={justifyLeft:"left",justifyCenter:"center",justifyRight:"right",justifyFull:"justify"}[cmd];
   if(alignment){
     let r=getSelection().getRangeAt(0);
@@ -93,7 +95,10 @@ surface.addEventListener("mouseup",remember);
 // The browser's clipboard HTML is untrusted. Submit it to the authenticated server
 // before inserting it into the live contenteditable DOM.
 surface.addEventListener("keydown",e=>{
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="v"){plainPaste=e.shiftKey;}
+  if(!(e.ctrlKey||e.metaKey))return;
+  const key=e.key.toLowerCase();
+  if(key==="v"){plainPaste=e.shiftKey;}
+  else if(!busy&&!importPosition&&(key==="z"||key==="y")&&formatHistory(key==="y"||e.shiftKey?"redo":"undo")){e.preventDefault();}
 });
 surface.addEventListener("paste",e=>{
   e.preventDefault();if(busy||importPosition)return;
@@ -110,6 +115,7 @@ function clearFormatting(){
   const original=getSelection().getRangeAt(0);
   if(original.collapsed){tell("Выделите текст, форматирование которого нужно снять.");return;}
   const copy=surface.cloneNode(true);
+  for(const fig of copy.querySelectorAll(".rich-selected"))fig.classList.remove("rich-selected");
   const map=node=>{const path=[];while(node!==surface){path.unshift(Array.prototype.indexOf.call(node.parentNode.childNodes,node));node=node.parentNode;}return path.reduce((n,i)=>n.childNodes[i],copy);};
   const r=document.createRange();r.setStart(map(original.startContainer),original.startOffset);r.setEnd(map(original.endContainer),original.endOffset);
   const start=document.createComment("start"),end=document.createComment("end");
@@ -139,14 +145,28 @@ function clearFormatting(){
     n.removeAttribute("align");n.removeAttribute("style");
     if(/^H[1-6]$/.test(n.tagName)){const p=document.createElement("p");p.append(...n.childNodes);n.replaceWith(p);}
   }
+  // Chromium's insertHTML can keep the initial heading as a wrapper around
+  // the whole replacement. Apply the exact detached DOM instead, and provide
+  // a reversible snapshot for this structural editing operation.
+  const before=surface.innerHTML;
+  pickFigure(null);surface.replaceChildren(...copy.childNodes);
+  const cleanedRange=document.createRange();cleanedRange.setStartAfter(start);cleanedRange.setEndBefore(end);
   start.remove();end.remove();
-  // Use the editing command for the replacement to participate in native undo.
-  // Do not replace via innerHTML: that would erase the undo history.
-  const all=document.createRange();all.selectNodeContents(surface);
-  const sel=getSelection();sel.removeAllRanges();sel.addRange(all);
-  const markup=copy.innerHTML;
-  if(document.execCommand("insertHTML",false,markup)){remember();tell("Форматирование выделения снято. Ссылки, списки, таблицы и изображения сохранены.");}
-  else{range=original.cloneRange();restore();tell("Браузер не выполнил очистку форматирования.");}
+  const sel=getSelection();sel.removeAllRanges();sel.addRange(cleanedRange);range=cleanedRange.cloneRange();
+  const after=surface.innerHTML;
+  if(before!==after){
+    formatUndo.push({before,after});formatRedo.length=0;
+    while(formatUndo.length>4||formatUndo.reduce((n,item)=>n+item.before.length+item.after.length,0)>12*1024*1024&&formatUndo.length>1)formatUndo.shift();
+  }
+  tell("Форматирование выделения снято. Ссылки, списки, таблицы и изображения сохранены.");
+
+}
+function formatHistory(command){
+  const undo=command==="undo",from=undo?formatUndo:formatRedo,to=undo?formatRedo:formatUndo;
+  const entry=from[from.length-1];if(!entry||surface.innerHTML!==(undo?entry.after:entry.before))return false;
+  // The snapshot is exclusively from this editor, not from an external document.
+  pickFigure(null);surface.innerHTML=undo?entry.before:entry.after;from.pop();to.push(entry);
+  range=null;restore();remember();tell(undo?"Очистка форматирования отменена.":"Очистка форматирования повторена.");return true;
 }
 const toolbar=box.querySelector(".rich-toolbar");
 const sourcePanel=box.querySelector("[data-rich-source-panel]"),sourceText=box.querySelector("[data-rich-source]"),sourceButton=toolbar.querySelector('[data-action="source"]');

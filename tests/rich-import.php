@@ -12,6 +12,7 @@ $r=rich_import_html($html);$clean=$r['html'];
 foreach(['<h1>Заголовок</h1>','<h6>Малый</h6>','rich-center','<strong>','<em>','<u>','<s>','<sup>','color="#123456"','rich-highlight-ffff00','rich-font-georgia','rich-size-4','<hr>','<blockquote>','<ol start="4">','<ul>','colspan="2"','<s>Зачёркнуто</s>','[Изображение: Фото]','☑'] as $part){check(str_contains($clean,$part),'office HTML '.$part);}
 check(!preg_match('/<script|onclick|javascript:|style=|file:\/\//i',$clean),'unsafe HTML removed');
 check(count($r['warnings'])===1&&rich_clean($clean)===$clean,'warning and saved HTML round trip');
+check(rich_clean('<ol start="2" type="A"><li>Letter</li></ol>')==='<ol start="2" type="A"><li>Letter</li></ol>','alphabetic list type persists');
 check(str_contains(rich_plain($clean),"Заголовок\nМалый\n"),'all heading levels included in search text');
 $office='<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">3. </span>Первый</p><p style="mso-list:l0 level2 lfo1"><span style="mso-list:Ignore">• </span>Вложенный</p><p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">4. </span>Второй</p><p>После</p>';
 $converted=rich_import_html($office)['html'];
