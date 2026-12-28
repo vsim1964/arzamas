@@ -190,7 +190,8 @@ function backup_read(string $filename): array
     }
     foreach($data['tables']['cms_rich_materials'] as &$richRow){
         if(!is_string($richRow['html']??null)){throw new InvalidArgumentException('Некорректный форматированный материал в копии.');}
-        $richRow['html']=rich_clean($richRow['html']);
+        $record=longread_unpack($richRow['html']);
+        $richRow['html']=longread_pack(rich_clean($record['html']),$record['longread']);
     }
     unset($richRow);
     foreach($data['tables']['cms_blocks'] as &$blockRow){

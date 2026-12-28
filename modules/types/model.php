@@ -200,13 +200,29 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         if(!$id&&$data['status']!=='draft'){throw new InvalidArgumentException('Новый материал сначала сохраняется как черновик.');}
         if($data['status']!==$from&&!material_status_transition_allowed($from,$data['status'])){throw new InvalidArgumentException('Недопустимый переход между статусами.');}
         if($data['status']==='published'&&!has_permission($actor,'publish',$typeId)){throw new InvalidArgumentException('Нет разрешения на публикацию.');}
+        $record=$id?rich_record($id,true):null;$longread=$record['longread']??null;
+        $changeLongread=array_key_exists('longread',$data);
+        if($changeLongread){
+            if(!is_superadmin($actor)){throw new InvalidArgumentException('Управление лонгридом доступно только администратору.');}
+            if(!is_string($data['longread_version']??null)||!hash_equals(longread_version($longread),$data['longread_version'])){
+                throw new InvalidArgumentException('Лонгрид изменён в другом сеансе. Скопируйте свои правки, обновите страницу и повторите сохранение.');
+            }
+            $longread=$data['longread']===null?null:longread_validate($data['longread']);
+        }
+        $saveRich=array_key_exists('rich_html',$data)||($changeLongread&&($longread!==null||($record['longread']??null)!==null))||$longread!==null;
+        if($saveRich){
+            $html=$data['rich_html']??($record['html']??plain_to_rich($data['body']));
+            $ordinary=rich_plain($html);
+            if(strlen($ordinary)>1000000){throw new InvalidArgumentException('Текст материала превышает 1 МБ.');}
+            $data['body']=longread_index_text($ordinary,$longread);
+        }
         $saved=material_save($id,$data,$image,$author);
         if(array_key_exists('sidebar_image',$data)){
             $oldSidebar=material_sidebar_image($saved);
             $changeSidebar=$oldSidebar!==$data['sidebar_image'];
             if($changeSidebar){material_sidebar_save($pdo,$saved,$data['sidebar_image']);}
         }
-        if(array_key_exists('rich_html',$data)){rich_save($pdo,$saved,$data['rich_html']);}
+        if($saveRich){rich_save($pdo,$saved,$html,$longread);}
         if (!$id) {
             $pdo->prepare('INSERT INTO cms_material_type_map (material_id,type_id) VALUES (?,?)')->execute([$saved,$typeId]);
         }

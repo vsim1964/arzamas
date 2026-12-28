@@ -775,6 +775,10 @@ box.querySelector(".rich-toolbar").addEventListener("click",async e=>{
   if(a==="import-docx"){selectImportFile(docxFile);}
   else if(a==="import-md"){selectImportFile(mdFile);}
   else if(a==="paste-md"){pasteMarkdown();}
+  else if(a==="import-longread"){
+    const editor=document.querySelector("[data-longread-editor]");
+    if(editor){editor.open=true;editor.scrollIntoView({block:"start"});editor.querySelector("[data-longread-file]")?.focus();}
+  }
   else if(a==="paste-formatted"||a==="paste-plain"){await clipboardImport(a==="paste-plain");}
   else if(a==="quote"||a==="epigraph"){quote(a==="epigraph");}
   else if(a==="link-internal"||a==="link-external"||a==="link-edit"){openLink(a.slice(5));}

@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/longread.php';
 
 function rich_limit(): int { return 4 * 1024 * 1024; }
 
@@ -276,7 +277,9 @@ function material_excerpts(array $rows): array
         $q=database()->prepare('SELECT material_id,html FROM cms_rich_materials WHERE material_id IN ('.$marks.')');
         $q->execute($ids);
         while($rich=$q->fetch()){
-            $excerpt=rich_excerpt($rich['html']);
+            $record=longread_unpack($rich['html']);
+            $excerpt=rich_excerpt($record['html']);
+            if($excerpt===''&&$record['longread']!==null){continue;}
             foreach($positions[(int)$rich['material_id']] as $i){$rows[$i]['excerpt']=$excerpt;}
         }
         $q->closeCursor();
@@ -289,26 +292,37 @@ function plain_to_rich(string $text): string
     return $text===''?'':'<p>'.str_replace("\n",'<br>',e(str_replace(["\r\n","\r"],"\n",$text))).'</p>';
 }
 
-function rich_load(int $id): ?string
+function rich_record(int $id,bool $lock=false): ?array
 {
     if(!$id){return null;}
-    $q=database()->prepare('SELECT html FROM cms_rich_materials WHERE material_id=?');$q->execute([$id]);
+    $q=database()->prepare('SELECT html FROM cms_rich_materials WHERE material_id=?'.($lock?' FOR UPDATE':''));$q->execute([$id]);
     $raw=$q->fetchColumn();
-    return $raw===false?null:(string)$raw;
+    return $raw===false?null:longread_unpack((string)$raw);
 }
 
-function rich_save(PDO $pdo,int $id,string $html): void
+function rich_load(int $id): ?string
+{
+    return rich_record($id)['html']??null;
+}
+
+function rich_save(PDO $pdo,int $id,string $html,?array $longread=null): void
 {
     $q=$pdo->prepare('INSERT INTO cms_rich_materials(material_id,html) VALUES(?,?) ON DUPLICATE KEY UPDATE html=VALUES(html)');
-    $q->execute([$id,$html]);
+    $q->execute([$id,longread_pack($html,$longread)]);
 }
 
 function render_article_body(array $row): void
 {
-    $html=rich_load((int)$row['id']);
-    if($html!==null){
-        try{$clean=rich_clean($html,true);echo '<div class="article-body rich-content">'.extension_filter_article($clean,$row,true).'</div>';return;}
-        catch(Throwable $error){error_log('CMS rich rendering: '.get_class($error));}
+    $record=rich_record((int)$row['id']);
+    if($record!==null){
+        try{
+            $clean=rich_clean($record['html'],true);
+            echo '<div class="article-body rich-content">'.extension_filter_article($clean,$row,true).'</div>';
+            if($record['longread']!==null){render_longread_embed($row);}
+            return;
+        }catch(Throwable $error){error_log('CMS rich rendering: '.get_class($error));}
+        // Do not expose the packed source or duplicate the searchable body.
+        if($record['longread']!==null){render_longread_embed($row);return;}
     }
     if(trim($row['body'])!==''){echo '<div class="article-body">'.extension_filter_article(e($row['body']),$row,false).'</div>';}
 }
