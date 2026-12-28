@@ -165,9 +165,9 @@ def run():
                     check(php("-r", snapshot, env=env, cwd=site) == before, "all 31 non-login-attempt tables unchanged")
                     with lockpath.open("rb") as lock:
                         fcntl.flock(lock, fcntl.LOCK_EX)
-                        check(request("/")[0] == 503, "public requests blocked during exclusive update")
+                        check(request("/index.php")[0] == 503, "public requests blocked during exclusive update")
                     check(request("/")[0] == 200, "public page available after update")
-                    check(request("/")[0] == 301, "legacy home URL redirects")
+                    check(request("/index.php")[0] == 301, "legacy home URL redirects")
                     check(list((site/"site/config").glob("cms-backup-before-" + source_version + "-*.json")), "automatic pre-update backup")
                     # Theme packages: actual admin HTTP upload, password confirmation and round trip.
                     theme_path = "/admin/themes.php"
