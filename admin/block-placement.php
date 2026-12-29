@@ -8,7 +8,7 @@ try{
     $blockId=$row?(int)$row['block_id']:material_id($_GET['block']??'');
     $library=block_library_list();$regions=block_regions();$scopes=block_scopes();$types=content_types();
     $data=$row??placement_defaults();
-    $options=$id?block_options(site_settings()['placement_options_'.$id]??''):[];
+    $settings=site_settings();$options=$id?block_options($settings['placement_options_'.$id]??''):[];
     if(!$row){
         $region=$_GET['region']??'';if(is_string($region)&&isset($regions[$region])){$data['region']=$region;}
         $scope=$_GET['scope']??'all';if(is_string($scope)&&region_scope_compatible($data['region'],$scope)){$data['page_scope']=$scope;}
@@ -47,7 +47,7 @@ page_start($id?'Настройка размещения':'Разместить �
 <?php if($error): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <?php if(!$library): ?><section class="panel"><p>Сначала создайте блок в библиотеке.</p><a class="button" href="<?= e(url('admin/block-edit.php')) ?>">Создать блок</a></section><?php else: ?>
 <form method="post"><?= csrf_field() ?><section class="panel"><h2>Блок и регион</h2>
-<label for="block_id">Блок из библиотеки</label><select id="block_id" name="block_id" data-library-placement required<?= $row?' disabled':'' ?>><option value="">— Выберите —</option><?php foreach($library as $b): ?><option value="<?= e($b['id']) ?>" <?php if($b['kind']==='material_fields'): ?>data-group="<?= e($b['body']?:'{}') ?>"<?php endif; ?> data-show-title="<?= $b['show_title']?'1':'0' ?>"<?= $blockId===(int)$b['id']?' selected':'' ?>><?= e($b['label'].($b['enabled']?'':' (отключён)')) ?></option><?php endforeach; ?></select>
+<label for="block_id">Блок из библиотеки</label><select id="block_id" name="block_id" data-library-placement required<?= $row?' disabled':'' ?>><option value="">— Выберите —</option><?php foreach($library as $b): ?><option value="<?= e($b['id']) ?>" <?php if($b['kind']==='material_fields'): ?>data-group="<?= e($b['body']?:'{}') ?>"<?php endif; ?> data-style="<?= e(json_encode(block_library_style($settings,(int)$b['id']),JSON_THROW_ON_ERROR)) ?>" data-show-title="<?= $b['show_title']?'1':'0' ?>"<?= $blockId===(int)$b['id']?' selected':'' ?>><?= e($b['label'].($b['enabled']?'':' (отключён)')) ?></option><?php endforeach; ?></select>
 <label for="region">Регион</label><select id="region" name="region"><?php foreach($regions as $k=>$label): ?><option value="<?= e($k) ?>"<?= $data['region']===$k?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
 <label for="weight">Порядок в регионе</label><input id="weight" name="weight" type="number" min="-10000" max="10000" required value="<?= e($data['weight']) ?>">
 <label class="checkbox-label"><input type="checkbox" id="placement-show-title" name="show_title" value="1"<?= $data['show_title']?' checked':'' ?>> Показывать название блока в этом размещении</label>
@@ -57,7 +57,7 @@ page_start($id?'Настройка размещения':'Разместить �
 <label for="page_key">Конкретная страница (необязательно)</label><input id="page_key" name="page_key" maxlength="64" value="<?= e($data['page_key']) ?>"><small>ID материала, словаря, термина или типа материала для раздела; системное имя представления.</small>
 <label for="material_type_id">Ограничение по типу материала</label><select id="material_type_id" name="material_type_id"><option value="">— Без ограничения —</option><?php foreach($types as $type): ?><option value="<?= e($type['id']) ?>"<?= (int)$data['material_type_id']===(int)$type['id']?' selected':'' ?>><?= e($type['label']) ?></option><?php endforeach; ?></select></section>
 <?php $selected=$blockId?block_find($blockId):null;$group=($selected['kind']??'')==='material_fields';
-block_options_editor('options',$options,true,false,$group?block_options($selected['body']):[]); ?>
+block_options_editor('options',$options,true,false,($group?block_options($selected['body']):[])+block_library_style($settings,$blockId)); ?>
 <input type="hidden" name="form_complete"  value="1"><div class="form-actions"><button name="action" value="save">Сохранить размещение</button><a href="<?= e(url('admin/blocks.php')) ?>">Отмена</a></div></form>
 <?php if($id): ?><section class="panel"><h2>Удалить размещение</h2><p>Блок останется в библиотеке и в других регионах.</p><form method="post"><?= csrf_field() ?><button class="danger" name="action" value="delete">Удалить это размещение</button></form></section><?php endif; ?>
 <?php endif; ?><script src="<?= e(url('assets/js/blocks.js?v='.CMS_VERSION)) ?>" defer></script><?php block_options_assets(); page_end(); ?>

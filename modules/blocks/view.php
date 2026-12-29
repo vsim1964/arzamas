@@ -99,7 +99,8 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
         if(!block_matches($block,$context)){continue;}
         $level=ob_get_level();ob_start();
         try{
-            $block['options']=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
+            $localOptions=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
+            $block['options']=block_effective_options($localOptions,block_library_style($fieldSettings,(int)$block['id']));
             if(isset($block['auto_field'])){
                 render_positioned_fields([$block['auto_field']],$block['auto_position'],theme_render_option('field_paragraphs'));
             }elseif(isset($block['independent_field_html'])){

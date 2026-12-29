@@ -103,7 +103,7 @@ page_start('Конструктор компоновок',true);
 <?php if($orphan): ?><p class="notice error">Объект удалён. Настройки можно удалить, чтобы освободить используемые блоки.</p><form method="post"><?= csrf_field() ?><button class="danger" name="action" value="reset">Удалить оставшиеся настройки</button></form></section><?php page_end();return;endif; ?>
 <?php if($active&&!$local): ?><p class="notice error">Сохранённая компоновка этого уровня непригодна. Сайт использует указанный выше вариант. Исправьте настройки или отмените сохранённую компоновку.</p><?php endif; ?>
 <?php if(!$active): ?><p><?= $parent?'При открытии редактор заполняется действующей вышестоящей компоновкой.':'Пока используется разметка и обычные размещения, заданные CMS и темой.' ?> Если нажать «Сохранить компоновку», будет создана <?= e(mb_strtolower(layout_local_label($level),'UTF-8')) ?>.<?php if($level!=='scope'): ?> Последующие изменения вышестоящей компоновки не изменят её размещения.<?php endif; ?></p><?php endif; ?>
-<?php if($active): ?><p>Изменения размещения и оформления вступят в силу после нажатия «Сохранить компоновку». Содержимое общих блоков остаётся общим.</p><?php endif; ?>
+<?php if($active): ?><p>Изменения размещения и оформления вступят в силу после нажатия «Сохранить компоновку». Содержимое и общее оформление блоков меняются в библиотеке. Индивидуальные параметры оформления имеют приоритет.</p><?php endif; ?>
 <?php if($archive): ?><p class="notice">Сохранены прежние неопубликованные настройки. <a href="<?= e(url($back.'&archive=1')) ?>">Открыть архив прежних настроек</a>. Они не действуют на сайте, пока вы явно не сохраните компоновку.</p><details><summary>Удалить архив прежних настроек</summary><form method="post"><?= csrf_field() ?><label class="checkbox-label"><input type="checkbox" required name="confirm_archive" value="1"> Удалить только архив, не меняя действующую компоновку</label><button class="danger" name="action" value="delete_archive">Удалить архив</button></form></details><?php endif; ?>
 <?php if($loadArchive): ?><p class="notice">Вы редактируете настройки из архива. <a href="<?= e(url($back)) ?>">Вернуться к действующей компоновке</a>.</p><?php endif; ?>
 <?php if($active): ?>
@@ -133,9 +133,9 @@ page_start('Конструктор компоновок',true);
 <?php $found=false;$sorted=$draft['items'];uasort($sorted,static fn($a,$b)=>$a['weight']<=>$b['weight']);foreach($sorted as $i=>$r):if($r['region']!==$code){continue;}$found=true;$b=$byId[$r['block_id']]??null;$prefix='items['.$i.']'; ?>
 <div class="layout-editor-item"><strong><?= e($b['label']??('Удалённый блок №'.$r['block_id'])) ?></strong><?php if($b): ?><small><?= e(layout_placement_explanation($scope,$level,$id,$r,$b,$settings)) ?></small><?php endif; ?>
 <?php if($b): ?>
-<a href="<?= e(url('admin/block-edit.php?id='.$b['id'])) ?>" target="_blank" rel="noopener">Содержимое в библиотеке ↗</a>
+<a href="<?= e(url('admin/block-edit.php?id='.$b['id'])) ?>" target="_blank" rel="noopener">Блок и его общее оформление ↗</a>
 <?php $group=$b['kind']==='material_fields';
-block_options_editor($prefix.'[options]',$r['options']??[],$group,false,$group?block_options($b['body']):[]); endif; ?>
+block_options_editor($prefix.'[options]',$r['options']??[],$group,false,($group?block_options($b['body']):[])+block_library_style($settings,(int)$b['id'])); endif; ?>
 <input type="hidden" name="<?= e($prefix.'[block_id]') ?>" value="<?= e($r['block_id']) ?>">
 <label>Регион<select name="<?= e($prefix.'[region]') ?>"><?php foreach($regions as $key=>$def): ?><option value="<?= e($key) ?>"<?= $key===$r['region']?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></select></label>
 <label>Порядок<input type="number" min="-10000" max="10000" required name="<?= e($prefix.'[weight]') ?>" value="<?= e($r['weight']) ?>"></label>

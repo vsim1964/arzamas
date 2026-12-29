@@ -56,3 +56,21 @@ expect_option(count($usage['layouts'])===1,'registry respects exclusions');
 foreach([['style'=>['color'=>'red;display:none']],['style'=>['width'=>'url(x)']],['class'=>'a" onclick="x'],['group'=>['mode'=>'wrong']]] as $bad){
     try{block_options($bad);throw new RuntimeException('unsafe input accepted');}catch(InvalidArgumentException){}
 }
+
+$base=['class'=>'subtitle','style'=>['font-size'=>'24px','font-family'=>'Georgia','color'=>'#223344']];
+$stored=['block_library_style_5'=>json_encode($base,JSON_THROW_ON_ERROR)];
+expect_option(block_library_style($stored,5)===$base&&block_library_style($stored,6)===[],'independent library styling by block ID');
+expect_option(block_library_style_normalize($options)===array_intersect_key($options,['class'=>true,'style'=>true]),'library styling never stores group settings');
+expect_option(block_effective_options([],$base)===$base,'empty placement inherits library');
+$local=['group'=>$g,'style'=>['font-size'=>'18px'],'class'=>'local'];
+$merged=block_effective_options($local,$base);
+expect_option($merged['group']===$g&&$merged['class']==='local'&&$merged['style']===['font-size'=>'18px','font-family'=>'Georgia','color'=>'#223344'],'override individual property, preserve others and group');
+expect_option(block_effective_options($local,[])===block_options($local),'existing placements without library settings retain appearance');
+expect_option(block_effective_options(['inherit_style'=>false,'group'=>$g],$base)===['group'=>$g],'explicit opt-out uses theme and preserves group');
+expect_option(block_effective_options(['inherit_style'=>false,'style'=>['font-size'=>'16px']],$base)===['style'=>['font-size'=>'16px']],'opt-out accepts individual style');
+$changed=$base;$changed['style']['color']='#abcdef';$changed['style']['font-size']='30px';
+expect_option(block_effective_options($local,$changed)['style']['font-size']==='18px'&&block_effective_options($local,$changed)['style']['color']==='#abcdef','changing defaults updates only inherited properties');
+expect_option(block_effective_options(['group'=>$g],$changed)['style']===$changed['style'],'reset restores live library and leaves group intact');
+$layoutWithOptOut=layout_normalize('material','blocks',[['options'=>json_encode(['inherit_style'=>false,'group'=>$g])]+$raw],[$block]);
+expect_option(layout_decode(json_encode($layoutWithOptOut))['items'][0]['options']['inherit_style']===false,'layout save/load retains opt-out');
+try{block_options(['inherit_style'=>'false']);throw new RuntimeException('invalid flag accepted');}catch(InvalidArgumentException){}

@@ -212,6 +212,40 @@ try{
     field_display_save($pdo,$positionField,'legacy');
     expect(field_display_position(site_settings(),$positionField)==='legacy','return to previous behavior clears stored position');
 
+    // Library style is shared live by mapped and ordinary placements, and
+    // can be overridden without changing settings or block data.
+    $styleBlockId=block_save(0,array_replace(block_definition_defaults(),['label'=>'Shared style','kind'=>'text','body'=>'STYLE-LIBRARY-FIXTURE','show_title'=>0]));
+    $styleBase=['class'=>'shared-fixture','style'=>['font-size'=>'24px','color'=>'#112233']];
+    block_library_style_save($pdo,$styleBlockId,$styleBase);
+    expect(block_library_style(site_settings(),$styleBlockId)===$styleBase,'library style persisted');
+    $b=block_find($styleBlockId);
+    $styleRows=[
+        array_replace($b,placement_defaults(),['region'=>'page_header','block_enabled'=>1,'show_title'=>0]),
+        array_replace($b,placement_defaults(),['region'=>'right','block_enabled'=>1,'show_title'=>0,'options'=>['style'=>['font-size'=>'18px']]]),
+        array_replace($b,placement_defaults(),['region'=>'page_bottom','block_enabled'=>1,'show_title'=>0,'options'=>['inherit_style'=>false]]),
+    ];
+    $regions=prepare_public_regions($positionContext,$styleRows);
+    expect(str_contains($regions['page_header'],'class="site-block shared-fixture"')&&str_contains($regions['page_header'],block_style_attributes($styleBase))&&
+        str_contains($regions['right'],block_style_attributes(['style'=>['font-size'=>'18px','color'=>'#112233']]))&&!str_contains($regions['page_bottom'],'data-block-style'),'library styling inherited, partial override and explicit opt-out in real rendering');
+    $styleBase['style']['color']='#556677';
+    block_library_style_save($pdo,$styleBlockId,$styleBase);
+    $regions=prepare_public_regions($positionContext,$styleRows);
+    expect(str_contains($regions['page_header'],block_style_attributes($styleBase))&&str_contains($regions['right'],block_style_attributes(['style'=>['font-size'=>'18px','color'=>'#556677']])),'library changes propagate to unchanged placements');
+    $ordinary=placement_save(0,$styleBlockId,array_replace(placement_defaults(),['region'=>'page_header','show_title'=>0,'page_scope'=>'material']));
+    $regions=prepare_public_regions($positionContext);
+    expect(str_contains($regions['page_header'],'STYLE-LIBRARY-FIXTURE')&&str_contains($regions['page_header'],block_style_attributes($styleBase)),'ordinary placement inherits library style');
+    theme_setting_set($pdo,'placement_options_'.$ordinary,json_encode(['style'=>['font-size'=>'16px']],JSON_THROW_ON_ERROR));
+    $regions=prepare_public_regions($positionContext);
+    expect(str_contains($regions['page_header'],block_style_attributes(['style'=>['font-size'=>'16px','color'=>'#556677']])),'ordinary placement retains individual override');
+    placement_options_delete($pdo,$ordinary);
+    expect(block_library_style(site_settings(),$styleBlockId)===$styleBase,'deleting placement options leaves shared style');
+    block_library_style_save($pdo,$styleBlockId,[]);
+    expect(!isset(site_settings()['block_library_style_'.$styleBlockId]),'reset deletes shared styling');
+    block_library_style_save($pdo,$styleBlockId,$styleBase);
+    placement_options_delete($pdo,$styleBlockId,true);
+    expect(!isset(site_settings()['block_library_style_'.$styleBlockId]),'whole block deletion removes shared style');
+    $pdo->prepare('DELETE FROM cms_blocks WHERE id=?')->execute([$styleBlockId]);
+
     // A vocabulary field is independent of ordinary taxonomy assignments.
     require_once CMS_ROOT.'/modules/types/exchange.php';
     $pdo->exec("INSERT INTO cms_vocabularies(machine_name,label,description) VALUES('test_authors_340','Authors','')");

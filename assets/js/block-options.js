@@ -66,11 +66,14 @@
       settings.group={mode:mode.value,fields:values};
     };
   }
-  function styleEditor(form,settings) {
-    node(form,'p','Только для этого размещения. Пустые значения оставляют оформление темы. Для отступов можно указать четыре размера по часовой стрелке, начиная сверху.');
+  function styleEditor(form,settings,button) {
+    const library=button.dataset.library==='1';
+    const defaults=JSON.parse(button.dataset.defaults||'{}');
+    node(form,'p',library?'Единое оформление этого блока во всех размещениях. Пустые значения оставляют оформление темы.':'Пустые значения наследуют оформление из библиотеки; заполненные свойства действуют только в этом размещении.');
+    const mode=library?null:select(node(form,'label','Источник оформления'),{inherit:'Наследовать оформление блока',theme:'Не наследовать: тема и индивидуальные параметры'},settings.inherit_style===false?'theme':'inherit');
     const box = node(form,'div'); box.className='block-style-grid';
     const style = settings.style||{};
-    const controls={};
+    const controls={};const hints={};
     const lengths='(?:0|[0-9]{1,4}(?:[.][0-9]{1,3})?(?:px|em|rem|%))';
     const color='#[a-fA-F0-9]{6}';
     for (const [key,title,hint,rule] of [
@@ -87,21 +90,38 @@
     ]){
       const lab=node(box,'label',title);
       const value=(key==='class'?settings.class:style[key])||'';
+      const inherited=(key==='class'?defaults.class:defaults.style?.[key])||'';
+      hints[key]={hint,inherited};
       if(typeof hint==='object') controls[key]=select(lab,{'':'По теме',...hint},value);
       else {
         const el=controls[key]=node(lab,'input');el.value=value;el.placeholder=hint;el.pattern=rule;el.title='Пример — '+hint;
         if(key.includes('color')){
           const picker=node(lab,'input');picker.type='color';picker.setAttribute('aria-label',title);
-          if(value.startsWith('#')) picker.value=value;
+          if((value||inherited).startsWith('#')) picker.value=value||inherited;
           picker.oninput=()=>{el.value=picker.value;};
         }
       }
     }
-    const reset=node(form,'button','Вернуть оформление темы'); reset.type='button';reset.className='secondary';
-    reset.onclick=()=>Object.values(controls).forEach(el=>{el.value='';});
-    node(form,'p','Для других правил укажите CSS-класс и добавьте его стили в «Оформление → Пользовательский CSS».');
+    function updateHints(){
+      const inherit=mode?.value==='inherit';
+      for(const [key,el] of Object.entries(controls)){
+        const {hint,inherited}=hints[key];
+        const base=inherit&&inherited;
+        if(el.tagName==='SELECT'){
+          el.options[0].textContent=base?'Из блока: '+(hint[inherited]||inherited):'По теме';
+        }else{
+          el.placeholder=base?'Из блока: '+inherited:hint;
+        }
+      }
+    }
+    if(mode)mode.onchange=updateHints;
+    updateHints();
+    const reset=node(form,'button',library?'Вернуть оформление темы':'Восстановить оформление блока'); reset.type='button';reset.className='secondary';
+    reset.onclick=()=>{Object.values(controls).forEach(el=>{el.value='';});if(mode){mode.value='inherit';updateHints();}};
+    node(form,'p','Для отступов можно указать четыре размера по часовой стрелке, начиная сверху. Для дополнительных правил — CSS-класс и «Оформление → Пользовательский CSS».');
     return ()=>{
-      delete settings.style;delete settings.class;
+      delete settings.style;delete settings.class;delete settings.inherit_style;
+      if(mode?.value==='theme')settings.inherit_style=false;
       const style={};
       for(const [key,el] of Object.entries(controls)){
         if(!el.value) continue;
@@ -113,21 +133,30 @@
   for(const box of document.querySelectorAll('.block-options')){
     const input=box.querySelector('input');
     const settings={...JSON.parse(input.value)};
-    function refresh(){
-      const mode=settings.group?.mode;
-      box.querySelector('small').textContent=[settings.class||settings.style?'Своё оформление':'',
-        ({include:'Только отмеченные',exclude:'Кроме отмеченных',all:'Все поля'})[mode]].filter(Boolean).join(' · ');
-    }
     const source = document.querySelector('[data-library-placement]');
     const groupButton = box.querySelector('[data-option="group"]');
-    if(source && groupButton){
-      const updateGroup = ()=>{
-        const group=source.selectedOptions[0]?.dataset.group;
-        groupButton.hidden=!group;
-        groupButton.dataset.defaults=group||'{}';
+    const styleButton = box.querySelector('[data-option="style"]');
+    function refresh(){
+      const mode=settings.group?.mode;
+      const custom=!!(settings.class||settings.style);
+      const styleStatus=!styleButton?'':styleButton.dataset.library==='1'?(custom?'Единое оформление блока':'По теме'):
+        settings.inherit_style===false?(custom?'Индивидуальное, без наследования':'По теме, без наследования'):
+        custom?'Из блока + индивидуальные свойства':'Как в библиотеке блоков';
+      box.querySelector('small').textContent=[styleStatus,
+        ({include:'Только отмеченные',exclude:'Кроме отмеченных',all:'Все поля'})[mode]].filter(Boolean).join(' · ');
+    }
+    if(source && (groupButton||styleButton)){
+      const updateDefaults = ()=>{
+        const selected=source.selectedOptions[0];
+        if(groupButton){
+          const group=selected?.dataset.group;
+          groupButton.hidden=!group;
+          groupButton.dataset.defaults=group||'{}';
+        }
+        if(styleButton)styleButton.dataset.defaults=selected?.dataset.style||'{}';
       };
-      source.addEventListener('change',()=>{delete settings.group;input.value=JSON.stringify(settings);updateGroup();refresh();});
-      updateGroup();
+      source.addEventListener('change',()=>{delete settings.group;input.value=JSON.stringify(settings);updateDefaults();refresh();});
+      updateDefaults();
     }
     refresh();
     for(const button of box.querySelectorAll('button')){
@@ -135,7 +164,7 @@
         dialog.replaceChildren();
         const form=node(dialog,'form');
         node(form,'h2',button.textContent);
-        const apply=button.dataset.option==='group'?groupEditor(form,settings,button):styleEditor(form,settings);
+        const apply=button.dataset.option==='group'?groupEditor(form,settings,button):styleEditor(form,settings,button);
         const actions=node(form,'div'); actions.className='form-actions';
         node(actions,'button','Применить');
         const cancel=node(actions,'button','Отмена'); cancel.type='button';cancel.className='secondary';

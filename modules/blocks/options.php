@@ -12,6 +12,10 @@ function block_options(mixed $raw): array
     }
     if(!is_array($raw)){throw $error;}
     $out=[];
+    if(array_key_exists('inherit_style',$raw)){
+        if(!is_bool($raw['inherit_style'])){throw $error;}
+        if(!$raw['inherit_style']){$out['inherit_style']=false;}
+    }
     if(isset($raw['group'])){
         $g=$raw['group'];
         if(!is_array($g)||!in_array($g['mode']??'', ['all','include','exclude'],true)
@@ -49,6 +53,39 @@ function block_options(mixed $raw): array
     }
     if(strlen(json_encode($out,JSON_THROW_ON_ERROR))>60000){throw $error;}
     return $out;
+}
+
+// Library styling is separate from the library's group composition and content.
+// Only class and validated CSS properties are stored as block-wide defaults.
+function block_library_style_normalize(mixed $raw): array
+{
+    return array_intersect_key(block_options($raw),['class'=>true,'style'=>true]);
+}
+function block_library_style(array $settings,int $id): array
+{
+    if($id<1){return [];}
+    try{return block_library_style_normalize($settings['block_library_style_'.$id]??'');}
+    catch(InvalidArgumentException $e){error_log('CMS library block style '.$id.': invalid settings');return [];}
+}
+function block_library_style_save(PDO $pdo,int $id,array $options): void
+{
+    if($id<1){throw new InvalidArgumentException('Сначала сохраните блок.');}
+    $options=block_library_style_normalize($options);
+    if($options){theme_setting_set($pdo,'block_library_style_'.$id,json_encode($options,JSON_THROW_ON_ERROR));}
+    else{$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['block_library_style_'.$id]);}
+}
+// A placement overrides only its chosen properties. The group remains independent.
+function block_effective_options(array $local,array $library): array
+{
+    $local=block_options($local);
+    $inherit=$local['inherit_style']??true;
+    unset($local['inherit_style']);
+    if(!$inherit){return $local;}
+    $library=block_library_style_normalize($library);
+    $style=array_replace($library['style']??[],$local['style']??[]);
+    $effective=$local+$library;
+    if($style){$effective['style']=$style;}
+    return $effective;
 }
 
 function block_group_fields(array $fields,?array $group): array
@@ -95,14 +132,14 @@ function render_block_styles(): void
     echo '</style>';
 }
 
-function block_options_editor(string $name,array $options,bool $group,bool $library=false,array $defaults=[]): void
+function block_options_editor(string $name,array $options,bool $group,bool $library=false,array $defaults=[],bool $showStyle=true): void
 {
     $json=static fn($v)=>e(json_encode($v,JSON_THROW_ON_ERROR));
     ?>
     <div class="block-options">
     <input type="hidden" name="<?= e($name) ?>" value="<?= $json($options) ?>">
     <?php if($group): ?><button type="button" class="secondary" data-option="group" data-defaults="<?= $json($defaults) ?>" data-library="<?= (int)$library ?>">Состав полей</button><?php endif; ?>
-    <?php if(!$library): ?><button type="button" class="secondary" data-option="style">Оформление</button><?php endif; ?>
+    <?php if($showStyle): ?><button type="button" class="secondary" data-option="style" data-library="<?= (int)$library ?>" data-defaults="<?= $json(block_library_style_normalize($defaults)) ?>"><?= $library?'Оформление блока':'Оформление' ?></button><?php endif; ?>
     <small></small></div>
     <?php
 }
@@ -120,4 +157,5 @@ function placement_options_delete(PDO $pdo,int $id,bool $wholeBlock=false): void
 {
     $column=$wholeBlock?'block_id':'id';
     $pdo->prepare("DELETE FROM cms_settings WHERE name IN (SELECT CONCAT('placement_options_',id) FROM cms_block_placements WHERE $column=?)")->execute([$id]);
+    if($wholeBlock){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['block_library_style_'.$id]);}
 }
