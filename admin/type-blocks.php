@@ -23,7 +23,7 @@ page_start('Блоки типа материала',true);
 <tr><td><?= e($b['kind']==='material_fields'&&$b['label']==='Публичные поля материала'?$registry[$b['kind']]['label']:$b['label']) ?></td><td><?= e($registry[$b['kind']]['label']??$b['kind']) ?></td><td><?= e(implode('; ',$usage[$bid]??['Не размещён в компоновках этого типа'])) ?></td><td><?= $b['enabled']?'Включён':'Отключён' ?></td><td class="actions"><a href="<?= e(url('admin/block-edit.php?id='.$bid.$context)) ?>">Настроить</a></td></tr>
 <?php endforeach; ?>
 </tbody></table></div><?php endif; ?></section>
-<section class="panel"><h2>Размещения в штатном шаблоне</h2><p>Эти размещения действуют при использовании штатного шаблона. Собственная компоновка заменяет их, но не удаляет.</p>
+<section class="panel"><h2>Размещения во встроенной компоновке</h2><p>Эти размещения действуют при использовании встроенной компоновки. Настроенная компоновка заменяет их, но не удаляет.</p>
 <?php $placements=array_filter($placements,static fn($p)=>type_block_placement_matches($p,$id)); ?>
 <?php if(!$placements): ?><p>Нет общих или типовых размещений для страниц материала.</p><?php else: ?><ul><?php foreach($placements as $p): ?><li><a href="<?= e(url('admin/block-placement.php?id='.$p['placement_id'])) ?>"><?= e($p['label']) ?></a> · <?= e(block_regions()[$p['region']]??$p['region']) ?> · <?= $p['material_type_id']===null?'Общее':'Для этого типа' ?><?= $p['page_key']!==''?' · страница '.e($p['page_key']):'' ?></li><?php endforeach; ?></ul><?php endif; ?>
 <a href="<?= e(url('admin/blocks.php')) ?>">Все размещения</a></section>

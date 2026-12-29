@@ -22,10 +22,10 @@ check344(str_contains($html,'slot=field&amp;field=7')&&str_contains($html,'&lt;�
 $lib=[['id'=>1,'kind'=>'text','label'=>'test','enabled'=>1]];
 $a=layout_normalize('material','native',[['block_id'=>'1','region'=>'right','weight'=>'10','enabled'=>'1']],$lib);
 $ak=layout_key('material','active');$dk=layout_key('material','draft');
-check344(page_presentation_status([$ak=>json_encode($a),$dk=>json_encode($a)],'material')==='Собственная компоновка','unchanged draft not called unpublished');
+check344(page_presentation_status([$ak=>json_encode($a),$dk=>json_encode($a)],'material',$lib)==='Общая компоновка','unchanged draft not called unpublished');
 $b=$a;$b['items'][0]['region']='left';
 check344(layout_has_archive([$ak=>json_encode($a),$dk=>json_encode($b)],'material'),'changed draft status');
-check344(layout_has_archive([$dk=>json_encode($b)],'material')&&page_presentation_status([$dk=>json_encode($b)],'material')==='Штатный шаблон','draft only');
+check344(layout_has_archive([$dk=>json_encode($b)],'material')&&page_presentation_status([$dk=>json_encode($b)],'material',$lib)==='Встроенная компоновка','draft only');
 $row=['scope'=>'material','level'=>'scope','id'=>0,'stage'=>'active','placement'=>$a['items'][0]];
 $pair=field_layout_usage_groups([$row,array_replace($row,['stage'=>'draft'])]);
 check344(count($pair)===1&&$pair[0]['active_count']===1&&$pair[0]['draft_count']===1,'identical placement grouped');

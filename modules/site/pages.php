@@ -9,7 +9,7 @@ function page_registry(): array
         'home'=>['label'=>'Главная страница','source'=>'Настраиваемый источник','script'=>'index.php','identity'=>null,'alias'=>false,'template'=>'home'],
         'catalog'=>['label'=>'Каталог материалов','source'=>'Выборка материалов','script'=>'catalog.php','identity'=>null,'alias'=>true,'template'=>'catalog'],
         'section'=>['label'=>'Раздел материалов','source'=>'Тип материала','script'=>'catalog.php','identity'=>'type','alias'=>true,'template'=>'catalog'],
-        'material'=>['label'=>'Страница материала','source'=>'Материал','script'=>'material.php','identity'=>'id','alias'=>true,'template'=>'material'],
+        'material'=>['label'=>'Страница типа материала','source'=>'Материал','script'=>'material.php','identity'=>'id','alias'=>true,'template'=>'material'],
         'taxonomy'=>['label'=>'Каталог словарей','source'=>'Список словарей','script'=>'taxonomy.php','identity'=>null,'alias'=>true,'template'=>'taxonomy'],
         'vocabulary'=>['label'=>'Страница словаря','source'=>'Словарь','script'=>'vocabulary.php','identity'=>'id','alias'=>true,'template'=>'vocabulary'],
         'term'=>['label'=>'Страница термина','source'=>'Термин и связанные материалы','script'=>'term.php','identity'=>'id','alias'=>true,'template'=>'term'],

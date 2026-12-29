@@ -76,3 +76,18 @@ foreach(['unified','cards','theme'] as $appearance){
 foreach([null,false,[], 'invalid','../../bad'] as $invalid){
     try{layout_decode(json_encode(array_replace($d,['appearance'=>$invalid])));verify_layout(false,'invalid appearance');}catch(InvalidArgumentException $e){verify_layout(true,'invalid appearance rejected');}
 }
+
+verify_layout(layout_source_label(null,'material')==='Встроенная компоновка','built-in fallback label');
+verify_layout(layout_source_label(['level'=>'scope','id'=>0],'material')==='Общая компоновка','general layout label');
+verify_layout(layout_source_label(['level'=>'page','id'=>7],'material')==='Индивидуальная компоновка','individual layout label');
+verify_layout(page_type_labels()['material']==='Страница типа материала','new material page label');
+
+// All preset blocks already exist: no database writes are needed in this test.
+$presetLibrary=[];$presetId=0;
+foreach(block_registry() as $kind=>$def){$presetLibrary[]=['id'=>++$presetId,'kind'=>$kind,'label'=>$def['label'],'enabled'=>1];}
+$preset=layout_preset('material',$presetLibrary);
+$presetKinds=[];$presetById=array_column($presetLibrary,'kind','id');
+foreach($preset['items'] as $item){$presetKinds[]=$presetById[$item['block_id']];}
+verify_layout(!in_array('material_sidebar_image',$presetKinds,true),'new preset omits legacy image block');
+verify_layout(isset(block_registry()['material_sidebar_image']),'existing legacy block type remains supported');
+layout_validate_active('material',$preset,$presetLibrary);

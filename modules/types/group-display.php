@@ -29,6 +29,15 @@ function type_group_standard_options(array $settings,int $typeId): array
     if($chosen===null){return $defaults;}
     return array_map(static fn($key)=>in_array($key,$chosen,true),array_combine(array_keys($defaults),array_keys($defaults)));
 }
+// The retired image slot remains readable for old records and JSON imports.
+// Saving the visible group fields must not silently change its previous visibility.
+function type_group_standard_form_selection(array $settings,int $typeId,mixed $chosen,bool $hasLegacyImages=false): array
+{
+    $selected=array_values(array_diff(type_group_standard_normalize($chosen),['sidebar_image']));
+    $previous=type_group_standard_config($settings,$typeId);
+    if($previous===null?$hasLegacyImages:in_array('sidebar_image',$previous,true)){$selected[]='sidebar_image';}
+    return type_group_standard_normalize($selected);
+}
 function type_group_standard_save(PDO $pdo,int $typeId,array $chosen): void
 {
     $chosen=type_group_standard_normalize($chosen);

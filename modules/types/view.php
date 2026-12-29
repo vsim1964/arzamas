@@ -173,7 +173,7 @@ function type_block_placement_matches(array $placement,int $typeId): bool
 function type_block_usage(int $typeId,array $settings,array $library,array $placements): array
 {
     $usage=[];
-    foreach(['active'=>'Собственная компоновка типа'] as $stage=>$label){
+    foreach(['active'=>'Компоновка типа материала'] as $stage=>$label){
         $json=$settings[layout_key('material',$stage,'type',$typeId)]??'';
         if($json===''){continue;}
         try{$layout=layout_decode($json);}catch(Throwable $e){continue;}
@@ -182,7 +182,7 @@ function type_block_usage(int $typeId,array $settings,array $library,array $plac
     $inherited=layout_candidates('material',[['level'=>'scope','id'=>0]],$settings,$library)[0]??null;
     foreach($inherited['layout']['items']??[] as $item){$usage[$item['block_id']][]='Общая компоновка материалов (если нет собственной)';}
     foreach($placements as $p){
-        if(type_block_placement_matches($p,$typeId)){$usage[(int)$p['id']][]=$p['material_type_id']===null?'Штатный шаблон: все материалы':'Штатный шаблон: этот тип';}
+        if(type_block_placement_matches($p,$typeId)){$usage[(int)$p['id']][]=$p['material_type_id']===null?'Встроенная компоновка: все материалы':'Встроенная компоновка: этот тип';}
     }
     return array_map(static fn($labels)=>array_values(array_unique($labels)),$usage);
 }

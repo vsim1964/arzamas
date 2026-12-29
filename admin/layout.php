@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__.'/../core/bootstrap.php';require_installation();
-$error='';
+$error='';$confirmReset=false;$editorNotice='';
 try{
     require_admin();if(!materials_ready()){redirect('admin/');}
     $types=page_type_labels();$scope=is_string($_GET['scope']??null)?$_GET['scope']:'material';
@@ -15,9 +15,12 @@ try{
     $orphan=$label===null;
     if($orphan&&empty($settings[$draftKey])&&empty($settings[$activeKey])){not_found();}
     $parent=(!$orphan?layout_candidates($scope,layout_parent_chain($scope,$level,$id),$settings,$library):[])[0]??null;
-    $parentLabel=$parent?layout_level_label($parent['level']).' — '.(layout_target_label($scope,$parent['level'],$parent['id'])??''):'Штатный шаблон';
+    $parentLabel=layout_source_label($parent,$scope);
     $draftJson=$settings[$draftKey]??'';$activeJson=$settings[$activeKey]??'';
     $active=$activeJson!=='';
+    $local=(!$orphan&&$active?layout_candidates($scope,[['level'=>$level,'id'=>$id]],$settings,$library):[])[0]??null;
+    $currentLabel=layout_source_label($local??$parent,$scope);
+    $resetLabel=$parent===null?'Вернуться к встроенной компоновке':($parent['level']==='scope'?'Вернуться к общей компоновке':'Вернуться к компоновке типа «'.(layout_target_label($scope,'type',$parent['id'])??('№'.$parent['id'])).'»');
     $archive=layout_has_archive($settings,$scope,$level,$id);
     $loadArchive=$archive&&($_GET['archive']??'')==='1';
     try{$draft=$loadArchive?layout_decode($draftJson):($active?layout_decode($activeJson):($parent['layout']??layout_defaults()));}
@@ -27,6 +30,10 @@ try{
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();$action=post_string('action');
         try{
+            if($action==='request_reset'){
+                if($orphan||!$active){throw new InvalidArgumentException('Нет сохранённой компоновки для отмены.');}
+                $confirmReset=true;
+            }else{
             if($action==='delete_archive'){
                 if($orphan||post_string('confirm_archive')!=='1'){throw new InvalidArgumentException('Подтвердите удаление архива.');}
                 database()->prepare('DELETE FROM cms_settings WHERE name=?')->execute([$draftKey]);
@@ -50,17 +57,24 @@ try{
                 $raw[]=['block_id'=>$blockId,'region'=>$region,'weight'=>min(10000,$weight+10),'enabled'=>'1','show_title'=>$b['show_title']?'1':'0'];
             }
             $appearance=array_key_exists('appearance',$_POST)?layout_appearance(['appearance'=>$_POST['appearance']]):layout_appearance($draft);
-            $draft=layout_normalize($scope,post_string('mode'),$raw,$library,$appearance);
+            if(!in_array($action,['copy_parent','preset'],true)){
+                $draft=layout_normalize($scope,post_string('mode'),$raw,$library,$appearance);
+            }
             if($action==='save'){
                 layout_save_current(database(),$scope,$draft,$library,$level,$id);
                 redirect($back.'&saved=1');
             }
-            if($action==='copy_parent'){$draft=$parent['layout']??layout_defaults();}
+            if($action==='copy_parent'){
+                if(!$parent){throw new InvalidArgumentException('Нет сохранённой вышестоящей компоновки для копирования.');}
+                $draft=$parent['layout'];$editorNotice='Компоновка загружена в редактор. Сайт не изменён.';
+            }
             if(in_array($action,['preset','complete'],true)){
                 $pdo=database();$pdo->beginTransaction();
-                try{$draft=$action==='preset'?layout_with_appearance(layout_preset($scope,$library),layout_appearance($draft)):page_presentation_complete($scope,$draft,$library);$pdo->commit();}
+                try{$draft=$action==='preset'?layout_with_appearance(layout_preset($scope,$library),$appearance):page_presentation_complete($scope,$draft,$library);$pdo->commit();}
                 catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
                 $library=block_library_list();
+                $editorNotice='Настройки в редакторе обновлены. Сайт не изменён.';
+            }
             }
         }catch(InvalidArgumentException $e){$error=$e->getMessage();}
     }
@@ -72,18 +86,39 @@ page_start('Конструктор компоновок',true);
 <?php if($scope==='material'&&$level==='type'&&!$orphan): ?><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a> / <?= e($label) ?></p><?php render_type_navigation($id,'layout'); ?><?php endif; ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
-<section class="panel"><form method="get" class="filterbar"><label for="scope">Тип страницы</label><select id="scope" name="scope"><?php foreach($types as $k=>$scopeLabel): ?><option value="<?= e($k) ?>"<?= $scope===$k?' selected':'' ?>><?= e($scopeLabel) ?></option><?php endforeach; ?></select><button>Открыть</button></form>
-<h2><?= e(layout_level_label($level)) ?>: <?= e($label??('Удалённый объект №'.$id)) ?></h2>
-<?php if($level!=='scope'): ?><p><a href="<?= e(url(layout_target_url($scope))) ?>">Для всех страниц этого вида</a><?php if($parent&&$parent['level']==='type'): ?> · <a href="<?= e(url(layout_target_url($scope,'type',$parent['id']))) ?>">Для материалов этого типа</a><?php endif; ?></p><?php endif; ?>
-<p>Действующая компоновка: <strong><?= $active?'Собственная':e($parentLabel) ?></strong>. Изменения вступят в силу после нажатия «Сохранить компоновку».</p>
+<section class="panel">
+<?php if($level==='scope'): ?><form method="get" class="filterbar"><label for="scope">Тип страницы</label><select id="scope" name="scope"><?php foreach($types as $k=>$scopeLabel): ?><option value="<?= e($k) ?>"<?= $scope===$k?' selected':'' ?>><?= e($scopeLabel) ?></option><?php endforeach; ?></select><button>Открыть</button></form><?php endif; ?>
+<h2><?= e(layout_local_label($level)) ?>: <?= e($label??('Удалённый объект №'.$id)) ?></h2>
+<?php if($level==='scope'): ?>
+<p>Применяется <?= $scope==='material'?'ко всем материалам, у которых нет отдельной компоновки типа или индивидуальной компоновки.': 'к страницам этого вида без индивидуальной компоновки.' ?></p>
+<?php else: ?>
+<p><?= $level==='type'?'Применяется ко всем материалам типа «'.e($label??'').'», кроме материалов с индивидуальной компоновкой.':'Применяется только к этой странице.' ?></p>
+<p><a href="<?= e(url(layout_target_url($scope))) ?>"><?= $scope==='material'?'Общая компоновка всех материалов':'Общая компоновка страниц этого вида' ?></a><?php if($level==='page'&&$scope==='material'&&!$orphan&&($tid=(int)(content_type_for_material($id)['id']??0))>0): ?> · <a href="<?= e(url(layout_target_url($scope,'type',$tid))) ?>">Компоновка типа материала</a><?php endif; ?></p>
+<?php endif; ?>
+<p>Сейчас действует: <strong><?= e($currentLabel) ?></strong>.</p>
 <?php if($orphan): ?><p class="notice error">Объект удалён. Настройки можно удалить, чтобы освободить используемые блоки.</p><form method="post"><?= csrf_field() ?><button class="danger" name="action" value="reset">Удалить оставшиеся настройки</button></form></section><?php page_end();return;endif; ?>
-<p>Собственная компоновка заменяет обычные размещения и оформление штатного шаблона. Содержимое общих блоков изменяется сразу во всех местах их использования.</p>
+<?php if($active&&!$local): ?><p class="notice error">Сохранённая компоновка этого уровня непригодна. Сайт использует указанный выше вариант. Исправьте настройки или отмените сохранённую компоновку.</p><?php endif; ?>
+<?php if(!$active): ?><p><?= $parent?'При открытии редактор заполняется действующей вышестоящей компоновкой.':'Пока используется разметка и обычные размещения, заданные CMS и темой.' ?> Если нажать «Сохранить компоновку», будет создана <?= e(mb_strtolower(layout_local_label($level),'UTF-8')) ?>.<?php if($level!=='scope'): ?> Последующие изменения вышестоящей компоновки не изменят её размещения.<?php endif; ?></p><?php endif; ?>
+<?php if($active): ?><p>Изменения размещения и оформления вступят в силу после нажатия «Сохранить компоновку». Содержимое общих блоков остаётся общим.</p><?php endif; ?>
 <?php if($archive): ?><p class="notice">Сохранены прежние неопубликованные настройки. <a href="<?= e(url($back.'&archive=1')) ?>">Открыть архив прежних настроек</a>. Они не действуют на сайте, пока вы явно не сохраните компоновку.</p><details><summary>Удалить архив прежних настроек</summary><form method="post"><?= csrf_field() ?><label class="checkbox-label"><input type="checkbox" required name="confirm_archive" value="1"> Удалить только архив, не меняя действующую компоновку</label><button class="danger" name="action" value="delete_archive">Удалить архив</button></form></details><?php endif; ?>
 <?php if($loadArchive): ?><p class="notice">Вы редактируете настройки из архива. <a href="<?= e(url($back)) ?>">Вернуться к действующей компоновке</a>.</p><?php endif; ?>
-<?php if($active): ?><form method="post"><?= csrf_field() ?><label class="checkbox-label"><input type="checkbox" required name="confirm_reset" value="1"> Вернуть общую компоновку или штатный шаблон</label><button class="secondary" name="action" value="reset">Сбросить собственную компоновку</button></form><?php endif; ?>
+<?php if($active): ?>
+<?php if($confirmReset): ?><p class="notice">Отменить сохранённую компоновку этого уровня? Сразу начнёт действовать: <strong><?= e($parentLabel) ?></strong>. Материалы, блоки и отдельный архив прежних настроек останутся.</p><form method="post" class="form-actions"><?= csrf_field() ?><input type="hidden" name="confirm_reset" value="1"><button class="danger" name="action" value="reset">Подтвердить возврат</button><a href="<?= e(url($back)) ?>">Отмена</a></form>
+<?php else: ?><p>После возврата расположение блоков будет определяться вариантом «<?= e($parentLabel) ?>».</p><form method="post"><?= csrf_field() ?><button class="secondary" name="action" value="request_reset"><?= e($resetLabel) ?></button></form><?php endif; ?>
+<?php endif; ?>
 </section>
+<?php if($editorNotice): ?><p class="notice" role="status"><?= e($editorNotice) ?></p><?php endif; ?>
 <form method="post" id="layout-editor"><?= csrf_field() ?>
-<div class="form-actions"><button class="secondary" name="action" value="preset">Начальная компоновка</button><?php if(page_main_block_kind($scope)!==null&&$draft['mode']==='native'): ?><button class="secondary" name="action" value="complete">Перенести основной источник в блок</button><?php endif; ?><?php if($parent): ?><button class="secondary" name="action" value="copy_parent">Копировать общую компоновку</button><?php endif; ?></div><p class="muted">Эти действия меняют форму; размещения на сайте изменятся только после сохранения. Начальная компоновка может создать недостающие блоки в библиотеке.</p>
+<?php if(!$active&&!$parent&&!$loadArchive&&!$draft['items']): ?>
+<section class="panel"><h2>Начать настройку</h2><p>Чтобы собрать страницу из блоков, можно заполнить редактор рекомендуемым набором. CMS создаст недостающие блоки в библиотеке. До сохранения внешний вид сайта не изменится.</p><button class="secondary" name="action" value="preset" formnovalidate>Заполнить редактор набором блоков</button></section>
+<?php else: ?>
+<details class="panel"><summary>Заменить настройки в редакторе</summary>
+<p>Эти действия заменяют только настройки в текущей форме. Сайт изменится после сохранения.</p>
+<?php if($parent): ?><p>Загрузить расположение и оформление из варианта «<?= e($parentLabel) ?>». При сохранении получится отдельная копия компоновки, а не наследование.</p><button class="secondary" name="action" value="copy_parent" formnovalidate>Загрузить <?= e(mb_strtolower($parentLabel,'UTF-8')) ?> в редактор</button><?php endif; ?>
+<p>Заполнить форму рекомендуемым набором блоков вместо текущих размещений. Недостающие блоки будут созданы в библиотеке.</p><button class="secondary" name="action" value="preset" formnovalidate>Заполнить редактор набором блоков</button>
+</details>
+<?php endif; ?>
+<?php if(page_main_block_kind($scope)!==null&&$draft['mode']==='native'): ?><div class="form-actions"><button class="secondary" name="action" value="complete">Перенести основной источник в блок</button></div><?php endif; ?>
 <section class="panel"><h2><?= e($label) ?> — изменение компоновки</h2><label for="mode">Режим содержимого</label><select id="mode" name="mode"><?php foreach($modes as $k=>$modeLabel): ?><option value="<?= e($k) ?>"<?= $draft['mode']===$k?' selected':'' ?>><?= e($modeLabel) ?></option><?php endforeach; ?></select>
 <label for="appearance">Оформление компоновки</label><select id="appearance" name="appearance"><?php foreach(layout_appearances() as $appearance=>$appearanceLabel): ?><option value="<?= e($appearance) ?>"<?= layout_appearance($draft)===$appearance?' selected':'' ?>><?= e($appearanceLabel) ?></option><?php endforeach; ?></select>
 <p class="muted">Единая область объединяет заголовок, центральную и боковые колонки и блоки после содержимого. Шапка, навигация, область под колонками и подвал остаются отдельно. Режим содержимого, места и индивидуальные стили блоков не меняются. Самостоятельный полноэкранный лонгрид сохраняет собственное оформление.</p>
@@ -106,7 +141,7 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,$group?b
 </div>
 <?php endforeach; ?>
 <?php if(!$found): ?><p class="muted">Нет блоков.</p><?php endif; ?>
-<?php if($code==='content'): ?><div class="layout-native-marker">В режиме основного содержимого здесь после блоков выводится штатное содержимое страницы.</div><?php endif; ?>
+<?php if($code==='content'): ?><div class="layout-native-marker">В режиме «Основное содержимое + блоки» здесь выводится встроенное содержимое страницы.</div><?php endif; ?>
 </section><?php endforeach; ?>
 </div></section>
 <section class="panel"><h2>Добавить блок из библиотеки</h2>

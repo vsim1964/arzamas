@@ -24,7 +24,7 @@ $lib=[['id'=>1,'kind'=>'text','label'=>'test','enabled'=>1]];
 $layout=layout_normalize('material','native',[['block_id'=>'1','region'=>'right','weight'=>'10','enabled'=>'1']],$lib);
 $settings=[layout_key('material','draft','type',7)=>json_encode($layout),layout_key('material','active')=>json_encode($layout)];
 $use=type_block_usage(7,$settings,$lib,[$p]);
-verify_type_navigation($use[1]===['Общая компоновка материалов (если нет собственной)','Штатный шаблон: этот тип'],'archive excluded, common layout and placement');
+verify_type_navigation($use[1]===['Общая компоновка материалов (если нет собственной)','Встроенная компоновка: этот тип'],'archive excluded, common layout and placement');
 verify_type_navigation(type_block_usage(8,$settings,$lib,[$p])[1]===['Общая компоновка материалов (если нет собственной)'],'other type not included');
 
 $groups=admin_navigation_groups($admin);

@@ -91,11 +91,14 @@ try {
                     $optMain=$oldImage&&$newImage===null&&post_string('optimize_image')==='1'&&post_string('remove_image')!=='1';
                     if($optMain){$newImage=reoptimize_existing_image($oldImage,$mainReport);}
                     $image = $newImage ?? (post_string('remove_image') === '1' ? null : $oldImage);
-                    $sidebarFile=$_FILES['sidebar_image']??[];
-                    $newSidebar=save_image(is_array($sidebarFile)?$sidebarFile:[],post_string('sidebar_image_original')==='1',$sidebarReport);
-                    $optSidebar=$oldSidebar&&$newSidebar===null&&post_string('optimize_sidebar_image')==='1'&&post_string('remove_sidebar_image')!=='1';
-                    if($optSidebar){$newSidebar=reoptimize_existing_image($oldSidebar,$sidebarReport);$data['keep_old_sidebar']=true;}
-                    if($newSidebar!==null||post_string('remove_sidebar_image')==='1'){$data['sidebar_image']=$newSidebar;}
+                    // Only maintain previously saved legacy images. New materials use custom image fields.
+                    if($oldSidebar){
+                        $sidebarFile=$_FILES['sidebar_image']??[];
+                        $newSidebar=save_image(is_array($sidebarFile)?$sidebarFile:[],post_string('sidebar_image_original')==='1',$sidebarReport);
+                        $optSidebar=$newSidebar===null&&post_string('optimize_sidebar_image')==='1'&&post_string('remove_sidebar_image')!=='1';
+                        if($optSidebar){$newSidebar=reoptimize_existing_image($oldSidebar,$sidebarReport);$data['keep_old_sidebar']=true;}
+                        if($newSidebar!==null||post_string('remove_sidebar_image')==='1'){$data['sidebar_image']=$newSidebar;}
+                    }
                     save_typed_material($id, $data, $image, (int) $user['id'], $typeId, $values, $selectedTerms);
                     if ($oldImage !== $image && !$optMain) {
                         remove_image($oldImage);
@@ -142,11 +145,11 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="image_original" value="1"> Загрузить обложку без оптимизации</label>
 <small>JPEG, PNG, WebP, GIF; до 5 МБ, с учётом настроек PHP. Новое изображение заменяет прежнее. Автоматическая оптимизация применяется при загрузке нового файла.</small>
-<h2 class="field-heading">Дополнительное изображение</h2>
+<?php if($oldSidebar): ?><details><summary>Прежнее дополнительное изображение</summary>
 <?php if($oldSidebar): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id.'&slot=sidebar')) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_sidebar_image" value="1"> Удалить дополнительное изображение</label><label class="checkbox-label"><input type="checkbox" name="optimize_sidebar_image" value="1"> Оптимизировать текущее изображение (прежний файл сохранить)</label><?php endif; ?>
 <label for="sidebar_image">Фото, портрет или обложка</label><input type="file" id="sidebar_image" name="sidebar_image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
-<small>Необязательное изображение; его место задаётся компоновкой. JPEG, PNG, WebP, GIF; до 5 МБ. Основное изображение не изменяется.</small>
+<small>Сохранено для совместимости. Для новых изображений добавьте поле типа «Изображение». Основное изображение не изменяется.</small></details><?php endif; ?>
 <?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
 <?php render_taxonomy_fields($groups,$selectedTerms); ?>
 <input type="hidden" name="form_complete" value="1">

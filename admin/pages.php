@@ -5,7 +5,7 @@ require_installation();
 $error='';
 try{
     require_admin();if(!materials_ready()){redirect('admin/');}
-    $registry=page_registry();$settings=site_settings();$types=content_types();
+    $registry=page_registry();$settings=site_settings();$types=content_types();$library=block_library_list();
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();
         try{
@@ -41,17 +41,17 @@ page_start('Страницы',true);
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <section class="panel"><h2>Реестр типов страниц</h2><p>Страницы определяются по существующим объектам и системным маршрутам. Создавать копии материалов для реестра не требуется.</p>
 <div class="table-wrap"><table><thead><tr><th>Тип страницы</th><th>Источник содержания</th><th>Системный код</th><th>Страниц</th><th>ЧПУ</th><th>Регионы</th><th>Компоновка</th></tr></thead><tbody>
-<?php foreach($registry as $k=>$d): ?><tr><td><a href="<?= e(url('admin/pages.php?kind='.$k.'#page-list')) ?>"<?= $kind===$k?' aria-current="page"':'' ?>><?= e($d['label']) ?></a></td><td><?= e($d['source']) ?></td><td><code><?= e($k) ?></code></td><td><?= e($counts[$k]) ?></td><td><?= $d['alias']?'Назначается':'Корень сайта' ?></td><td><a href="<?= e(url('admin/regions.php?scope='.$k)) ?>">Регионы</a></td><td><a href="<?= e(url(page_presentation_url($k))) ?>">Настроить</a> · <?= !empty($settings[layout_key($k,'active')])?'Собственная':'Штатная' ?></td></tr><?php endforeach; ?>
+<?php foreach($registry as $k=>$d): ?><tr><td><a href="<?= e(url('admin/pages.php?kind='.$k.'#page-list')) ?>"<?= $kind===$k?' aria-current="page"':'' ?>><?= e($d['label']) ?></a></td><td><?= e($d['source']) ?></td><td><code><?= e($k) ?></code></td><td><?= e($counts[$k]) ?></td><td><?= $d['alias']?'Назначается':'Корень сайта' ?></td><td><a href="<?= e(url('admin/regions.php?scope='.$k)) ?>">Регионы</a></td><td><a href="<?= e(url(page_presentation_url($k))) ?>">Настроить</a> · <?= e(page_presentation_status($settings,$k,$library)) ?></td></tr><?php endforeach; ?>
 </tbody></table></div></section>
 <section class="panel"><h2>Компоновки по типам материалов</h2>
-<p>Все материалы наследуют компоновку типа страницы, если для их типа или отдельного материала нет собственной компоновки.</p>
+<p>Все материалы используют общую компоновку, если не задана компоновка их типа или индивидуальная компоновка. Если общей нет, действует встроенная компоновка.</p>
 <div class="table-wrap"><table><thead><tr><th>Тип материала</th><th>Компоновка</th><th>Действие</th></tr></thead><tbody>
-<?php foreach($types as $type): $tid=(int)$type['id']; ?><tr><td><?= e($type['label']) ?></td><td><?= !empty($settings[layout_key('material','active','type',$tid)])?'Собственная':(!empty($settings[layout_key('material','active')])?'Наследуется от страницы материала':'Штатный шаблон') ?></td><td><a href="<?= e(url(page_presentation_url('material','type',$tid))) ?>">Настроить</a></td></tr><?php endforeach; ?>
+<?php foreach($types as $type): $tid=(int)$type['id']; ?><tr><td><?= e($type['label']) ?></td><td><?= e(page_presentation_status($settings,'material',$library,'type',$tid)) ?></td><td><a href="<?= e(url(page_presentation_url('material','type',$tid))) ?>">Настроить</a></td></tr><?php endforeach; ?>
 </tbody></table></div></section>
 <section class="panel"><h2>Сохранённые особые компоновки</h2>
 <?php $special=layout_configured_targets($settings);if(!$special): ?><p>Индивидуальных компоновок и компоновок типов материалов пока нет.</p><?php else: ?>
 <div class="table-wrap"><table><thead><tr><th>К каким страницам применяется</th><th>Тип страницы</th><th>Объект</th><th>Состояние</th><th>Действие</th></tr></thead><tbody>
-<?php foreach($special as $target):$name=layout_target_label($target['scope'],$target['level'],$target['id']); ?><tr><td><?= e(layout_level_label($target['level'])) ?></td><td><?= e(page_type_labels()[$target['scope']]) ?></td><td><?= e($name??('Удалённый объект №'.$target['id'])) ?></td><td><?= $target['has_active']?'Собственная':'Только архив прежних настроек' ?></td><td><a href="<?= e(url(layout_target_url($target['scope'],$target['level'],$target['id']))) ?>"><?= $name===null?'Очистить':'Настроить' ?></a></td></tr><?php endforeach; ?>
+<?php foreach($special as $target):$name=layout_target_label($target['scope'],$target['level'],$target['id']); ?><tr><td><?= e(layout_level_label($target['level'])) ?></td><td><?= e(page_type_labels()[$target['scope']]) ?></td><td><?= e($name??('Удалённый объект №'.$target['id'])) ?></td><td><?= $target['has_active']?e(page_presentation_status($settings,$target['scope'],$library,$target['level'],$target['id'])):'Только архив прежних настроек' ?></td><td><a href="<?= e(url(layout_target_url($target['scope'],$target['level'],$target['id']))) ?>"><?= $name===null?'Очистить':'Настроить' ?></a></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?></section>
 <section class="panel"><h2>Настройки каталога и главной страницы</h2>
 <form method="post"><?= csrf_field() ?>

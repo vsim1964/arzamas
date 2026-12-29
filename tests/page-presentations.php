@@ -35,3 +35,13 @@ pvtest($c['mode']==='blocks'&&count($c['rows'])===1,'preview draft resolved');
 try{page_presentation_preview_candidate(['scope'=>'search','level'=>'scope','id'=>0],['scope'=>'catalog'],$settings,$lib);pvtest(false,'mismatch');}catch(InvalidArgumentException $e){pvtest(true,'mismatched preview rejected');}
 try{layout_validate_active('search',['mode'=>'blocks','items'=>[]],$lib);pvtest(false,'missing source');}catch(InvalidArgumentException $e){pvtest(true,'missing source rejected');}
 pvtest(layout_render_complete('search',['page_search_main'=>1]),'mandatory renderer');
+
+// Isolated type lookup for resolver labels; no database is required.
+function content_type(int $id): ?array{return $id===5?['id'=>5,'label'=>'Лонгрид']:null;}
+$layoutFixture=json_encode(layout_defaults());
+$materialGeneral=layout_key('material','active');
+$materialType=layout_key('material','active','type',5);
+pvtest(page_presentation_status([],'material',[],'type',5)==='Встроенная компоновка','type falls back to built-in');
+pvtest(page_presentation_status([$materialGeneral=>$layoutFixture],'material',[],'type',5)==='Общая компоновка','type inherits general');
+pvtest(page_presentation_status([$materialGeneral=>$layoutFixture,$materialType=>$layoutFixture],'material',[],'type',5)==='Компоновка типа «Лонгрид»','type has its own configuration');
+pvtest(page_presentation_status([$materialGeneral=>$layoutFixture,$materialType=>'{broken'],'material',[],'type',5)==='Общая компоновка','unusable type falls back to general');

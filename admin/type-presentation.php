@@ -17,7 +17,9 @@ try{
                 field_structure_lock($pdo);
                 if(!content_type($id)){throw new InvalidArgumentException('Тип материала удалён.');}
                 if(post_string('action')==='group'){
-                    $standard=type_group_standard_normalize($_POST['standard']??[]);
+                    $legacy=$pdo->prepare('SELECT 1 FROM cms_material_sidebar s JOIN cms_material_type_map m ON m.material_id=s.material_id WHERE m.type_id=? LIMIT 1');
+                    $legacy->execute([$id]);
+                    $standard=type_group_standard_form_selection(site_settings(),$id,$_POST['standard']??[],(bool)$legacy->fetchColumn());
                     $selection=type_group_selection(content_fields($id),$_POST['group_fields']??[],post_string('group_revision'));
                     type_group_standard_save($pdo,$id,$standard);
                     foreach($selection as $fieldId=>$included){field_group_save($pdo,$fieldId,$included);}
@@ -58,7 +60,7 @@ page_start('Настройка группового вывода полей',tru
 <p>Выберите поля для обычного группового вывода. Исключённое из группы публичное поле можно по-прежнему вывести самостоятельным блоком или в массиве данных. Флажок «На сайте» — отдельное разрешение публичного доступа к дополнительному полю.</p>
 <form id="type-group-form" method="post"><?= csrf_field() ?><input type="hidden" name="group_revision" value="<?= e($revision) ?>"></form>
 <section class="panel" data-field-group="standard"><h2>Стандартные поля</h2>
-<p>В штатном шаблоне действует выбранный состав. В собственной компоновке отдельные блоки остаются самостоятельными; общая группа без собственного состава может дополнять их выбранными полями.</p>
+<p>Во встроенной компоновке действует выбранный состав. В настроенной компоновке отдельные блоки остаются самостоятельными; общая группа без собственного состава может дополнять их выбранными полями.</p>
 <div class="form-actions"><button type="button" class="secondary" data-group-choice="all">Выбрать все</button><button type="button" class="secondary" data-group-choice="none">Снять все</button></div>
 <div class="table-wrap"><table><thead><tr><th>Поле</th><th>В группе</th></tr></thead><tbody>
 <?php foreach(standard_field_registry() as $field):$key=substr($field['key'],2); ?>

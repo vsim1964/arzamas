@@ -100,6 +100,20 @@ function layout_level_label(string $level): string
 {
     return match($level){'page'=>'Для одной страницы','type'=>'Для материалов одного типа',default=>'Для страниц этого вида'};
 }
+// Use the same terminology for a saved configuration and the inherited source.
+function layout_source_label(?array $candidate,string $scope): string
+{
+    if($candidate===null){return 'Встроенная компоновка';}
+    return match($candidate['level']){
+        'page'=>'Индивидуальная компоновка',
+        'type'=>'Компоновка типа «'.(layout_target_label($scope,'type',$candidate['id'])??('№'.$candidate['id'])).'»',
+        default=>'Общая компоновка',
+    };
+}
+function layout_local_label(string $level): string
+{
+    return match($level){'page'=>'Индивидуальная компоновка','type'=>'Компоновка типа материала',default=>'Общая компоновка'};
+}
 function layout_configured_targets(array $settings): array
 {
     $out=[];
@@ -211,7 +225,7 @@ function layout_preset(string $scope,array $library): array
     ];
     if(($main=page_main_block_kind($scope))!==null){$spec[]=[$main,'content',10];}
     if($scope==='material'){
-        array_push($spec,['material_title','page_header',10],['material_date','page_header',30],['material_summary','content',5],['material_image','content',10],['material_text','content',20],['material_sidebar_image','after_content',5],['material_fields','after_content',8],['material_terms','after_content',10],['material_incoming','after_content',30]);
+        array_push($spec,['material_title','page_header',10],['material_date','page_header',30],['material_summary','content',5],['material_image','content',10],['material_text','content',20],['material_fields','after_content',8],['material_terms','after_content',10],['material_incoming','after_content',30]);
     }elseif($scope==='vocabulary'){
         array_push($spec,['vocabulary_title','page_header',10],['vocabulary_description','content',10],['vocabulary_terms','content',20]);
     }elseif($scope==='term'){

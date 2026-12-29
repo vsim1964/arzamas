@@ -10,7 +10,6 @@ function standard_field_registry(): array
         ['summary','Анонс','textarea','material_summary',['summary','body'],'Необязательное'],
         ['body','Основной текст','html','material_text',['body','summary'],'Необязательное'],
         ['image_name','Основное изображение','image','material_image',['image'],'Необязательное'],
-        ['sidebar_image','Дополнительное изображение','image','material_sidebar_image',[],'Необязательное'],
         ['author_id','Публикатор','user','material_author',['author'],'Автоматически: учётная запись создателя материала'],
         ['material_date','Дата публикации','date','material_date',['date'],'Задаётся редактором'],
         ['updated_at','Дата изменения','datetime','material_updated',['updated_at'],'Автоматически'],

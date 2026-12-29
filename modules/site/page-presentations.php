@@ -37,10 +37,12 @@ function page_presentation_snapshot(array $settings,string $scope,string $level,
     $raw=$settings[layout_key($scope,$stage,$level,$id)]??'';
     return $raw===''?null:layout_decode($raw);
 }
-function page_presentation_status(array $settings,string $scope,string $level='scope',int $id=0): string
+function page_presentation_status(array $settings,string $scope,array $library,string $level='scope',int $id=0): string
 {
-    $a=$settings[layout_key($scope,'active',$level,$id)]??'';
-    return $a!==''?'Собственная компоновка':($level==='scope'?'Штатный шаблон':'Действует общая компоновка или шаблон');
+    if($level!=='scope'&&layout_target_label($scope,$level,$id)===null){return 'Объект удалён';}
+    $chain=array_merge([['level'=>$level,'id'=>$id]],layout_parent_chain($scope,$level,$id));
+    $candidate=layout_candidates($scope,$chain,$settings,$library)[0]??null;
+    return layout_source_label($candidate,$scope);
 }
 function page_presentation_sample(string $scope,string $level,int $id): ?string
 {

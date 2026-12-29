@@ -10,7 +10,7 @@
 | material_subtitle | Подзаголовок | Материал |
 | material_text | Основной текст, включая AutoLink | Материал |
 | material_image | Основное изображение | Материал |
-| material_sidebar_image | Дополнительное изображение | Материал |
+| material_sidebar_image | Прежнее дополнительное изображение (совместимость) | Материал |
 | material_fields | Публичные информационные поля | Материал |
 | material_terms | Классификация | Материал |
 | material_outgoing | Прямые связи и see_also | Материал |

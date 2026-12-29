@@ -223,6 +223,10 @@ $groupRevision=hash('sha256','[8,9]');
 check(type_group_selection($fixtureFields,['9'],$groupRevision)===[8=>false,9=>true],'group selection scoped to public fields');
 foreach([['10'],['99'],['09']] as $invalid){try{type_group_selection($fixtureFields,$invalid,$groupRevision);check(false,'invalid group selection');}catch(InvalidArgumentException $e){check(true,'invalid group selection rejected');}}
 try{type_group_selection($fixtureFields,[],'stale');check(false,'stale group selection');}catch(InvalidArgumentException $e){check(true,'stale group selection rejected');}
+check(type_group_standard_form_selection(['type_group_standard_7'=>'["sidebar_image","summary"]'],7,['title'])===['title','sidebar_image'],'retired image visibility survives group save');
+check(type_group_standard_form_selection(['type_group_standard_7'=>'["summary"]'],7,['title'],true)===['title'],'hidden retired image stays hidden');
+check(type_group_standard_form_selection([],7,['title'])===['title'],'new group omits retired image');
+check(type_group_standard_form_selection([],7,['title'],true)===['title','sidebar_image'],'old implicit image visibility preserved');
 try{type_group_standard_normalize(['unknown']);check(false,'unknown standard field');}catch(InvalidArgumentException $e){check(true,'unknown standard field rejected');}
 echo "All unit checks passed.\n";
 
