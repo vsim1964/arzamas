@@ -62,7 +62,6 @@ jobs:
           php tests/image-optimization.php
           php tests/unit.php
           php tests/block-options.php
-          python3 tests/block-styles-browser.py
           php tests/rich-import.php
           node tests/rich-markdown.js
           python3 tests/rich-editor-browser.py
@@ -90,6 +89,7 @@ jobs:
           php tests/package-installers.php
           php tests/theme-package.php
           python3 tests/update-builder.py
+          python3 tests/block-styles-browser.py
 
   material-import:
     runs-on: ubuntu-latest
