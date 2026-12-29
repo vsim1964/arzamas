@@ -24,6 +24,8 @@ script = '''
   try {
     const nodes=document.querySelectorAll('.material-toc details'),outer=nodes[0],inner=nodes[1];
     checks.initial=nodes.length===2&&!outer.open&&!inner.open;
+    checks.linkColor=getComputedStyle(outer.querySelector('summary a')).color==='rgb(23, 95, 168)';
+    checks.block=getComputedStyle(document.querySelector('.material-toc')).display==='block';
     outer.querySelector('summary').click();
     checks.outer=outer.open&&!inner.open;
     inner.querySelector('summary').click();
