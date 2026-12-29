@@ -51,7 +51,8 @@ function type_import_summary(array $c): string {
 <?php if($preview!==null): ?>
 <section class="panel"><h2>Предварительный просмотр</h2><p><?= e(type_import_summary($preview['counts'])) ?></p>
 <p>Различия в изменяемых настройках не перезаписываются. Новые обязательные поля могут потребовать заполнения при следующем редактировании старого материала.</p>
-<?php foreach($input as $name=>$row): $p=$preview['types'][$name]; ?>
+<?php if(!empty($input['@common'])): ?><h3>Общие поля</h3><ul><?php foreach($input['@common'] as $key=>$d): ?><li><?= e($d['label']) ?> — <?= $preview['common'][$key]?'Создать':'Сохранить существующее' ?></li><?php endforeach; ?></ul><?php endif; ?>
+<?php foreach($input as $name=>$row): if($name==='@common'){continue;}$p=$preview['types'][$name]; ?>
 <h3><?= e($row['label']) ?> (<?= e($name) ?>)</h3>
 <p><?= $p['id']===null?'Создать тип':($p['different']?'Сохранить существующий тип — есть различия':'Сохранить существующий тип') ?></p>
 <?php if($row['fields']): ?><div class="table-wrap"><table><thead><tr><th>Поле</th><th>Системное имя</th><th>Вид / связь</th><th>Обязательное</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>

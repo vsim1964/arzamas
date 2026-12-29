@@ -75,6 +75,8 @@ try {
                 }catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }
             $errors = array_merge($errors,validate_material($data));
+            $data['field_revision']=post_string('field_revision');
+            if(!hash_equals(field_form_revision($definitions),$data['field_revision'])){$errors[]='Состав полей изменился. Скопируйте правки и откройте редактор заново.';}
             [$values,$fieldErrors] = submitted_fields($definitions,$_POST['custom'] ?? [],$id);
             $errors = array_merge($errors,$fieldErrors);
             if(post_string('form_complete')!=='1'){
@@ -152,6 +154,7 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <small>Сохранено для совместимости. Для новых изображений добавьте поле типа «Изображение». Основное изображение не изменяется.</small></details><?php endif; ?>
 <?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
 <?php render_taxonomy_fields($groups,$selectedTerms); ?>
+<input type="hidden" name="field_revision" value="<?= e(field_form_revision($definitions)) ?>">
 <input type="hidden" name="form_complete" value="1">
 <div class="form-actions"><button>Сохранить</button><a href="<?= e(url($returnPath)) ?>">Отмена</a></div>
 </form>

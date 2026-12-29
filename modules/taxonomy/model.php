@@ -150,7 +150,7 @@ function taxonomy_set_binding(int $typeId,int $vocabId,bool $attach): void
 
 function published_term_materials(int $termId,int $page): array
 {
-    $stmt=database()->prepare("SELECT m.id,m.title,m.material_date,m.image_name,LEFT(m.body,360) AS excerpt,ct.label AS type_label FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types ct ON ct.id=mm.type_id WHERE m.status='published' AND (EXISTS(SELECT 1 FROM cms_material_terms mt WHERE mt.material_id=m.id AND mt.term_id=:term) OR EXISTS(SELECT 1 FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.type_id=mm.type_id WHERE fv.material_id=m.id AND f.public_flag=1 AND f.field_type='term_reference' AND fv.field_value=:fieldTerm)) ORDER BY m.material_date DESC,m.id DESC LIMIT 21 OFFSET :offset");
+    $stmt=database()->prepare("SELECT m.id,m.title,m.material_date,m.image_name,LEFT(m.body,360) AS excerpt,ct.label AS type_label FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types ct ON ct.id=mm.type_id WHERE m.status='published' AND (EXISTS(SELECT 1 FROM cms_material_terms mt WHERE mt.material_id=m.id AND mt.term_id=:term) OR EXISTS(SELECT 1 FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.type_id=mm.type_id WHERE fv.material_id=m.id AND f.public_flag=1 AND ".field_enabled_sql()." AND f.field_type='term_reference' AND fv.field_value=:fieldTerm)) ORDER BY m.material_date DESC,m.id DESC LIMIT 21 OFFSET :offset");
     $stmt->bindValue(':term',$termId,PDO::PARAM_INT);
     $stmt->bindValue(':fieldTerm',(string)$termId,PDO::PARAM_STR);
     $stmt->bindValue(':offset',(max(1,min($page,100000))-1)*20,PDO::PARAM_INT);

@@ -40,6 +40,7 @@ function field_block_match(array $field,array $block): ?string
 {
     $kind=$block['kind']??'';
     if((int)$field['id']>0){
+        if($kind==='material_common_field'&&!empty($field['shared_key'])&&$field['shared_key']===($block['body']??null)){return 'direct';}
         if($kind==='material_field'&&(string)$field['id']===(string)($block['body']??'')){return 'direct';}
         if(!$field['public_flag']){return null;}
         if($kind==='material_fields'){
@@ -91,6 +92,7 @@ function field_registry_usage(array $field,array $context): array
         $roles=field_view_roles($view['config'],$field['view_keys']);
         if($roles){$views[(int)$view['id']]=$view+['roles'=>$roles];}
     }
+    if((int)$field['id']>0&&isset($context['settings'])){$field['shared_key']=field_shared_key($context['settings'],(int)$field['id']);}
     foreach($context['blocks'] as $block){
         $match=field_block_match($field,$block);
         if(!$match&&$block['kind']==='view'&&isset($views[(int)$block['view_id']])){$match='view';}

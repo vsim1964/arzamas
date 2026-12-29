@@ -100,7 +100,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             }elseif(isset(block_registry()[$block['kind']]['extension'])){
                 extension_render_block($block,$context);
             }elseif(block_context_kind($block['kind'])!==null){
-                render_context_block($block,in_array($block['kind'],['material_field','material_fields','material_subtitle','material_outgoing'],true)?$fieldContext:$context);
+                render_context_block($block,in_array($block['kind'],['material_field','material_common_field','material_fields','material_subtitle','material_outgoing'],true)?$fieldContext:$context);
             }else{
                 render_library_block($block,$context);
             }

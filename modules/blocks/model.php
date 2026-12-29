@@ -32,6 +32,7 @@ function block_registry(): array
         'material_author'=>['label'=>'Публикатор (имя учётной записи)','category'=>'Контекстные: материал','context'=>'material'],
         'material_updated'=>['label'=>'Дата изменения','category'=>'Контекстные: материал','context'=>'material'],
         'material_status'=>['label'=>'Статус материала','category'=>'Контекстные: материал','context'=>'material'],
+        'material_common_field'=>['label'=>'Общее поле','category'=>'Контекстные: материал','context'=>'material'],
         'material_field'=>['label'=>'Отдельное дополнительное поле','category'=>'Контекстные: материал','context'=>'material'],
         'material_text'=>['label'=>'Текст материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_image'=>['label'=>'Основное изображение материала','category'=>'Контекстные: материал','context'=>'material'],
@@ -171,9 +172,11 @@ function block_normalize(array $raw,array $views,array $vocabs,array $types): ar
         $menuId=material_id($data['body']);
         if(!$menuId||!menu_find($menuId)){throw new InvalidArgumentException('Выберите существующее меню.');}
         $data['body']=(string)$menuId;
+    }elseif($data['kind']==='material_common_field'){
+        if(!common_field_key($data['body'])||!isset(common_field_catalog()[$data['body']])){throw new InvalidArgumentException('Выберите общее поле.');}
     }elseif($data['kind']==='material_field'){
         $fieldId=material_id($data['body']);
-        $q=database()->prepare('SELECT id FROM cms_content_fields WHERE id=? AND public_flag=1');$q->execute([$fieldId]);
+        $q=database()->prepare('SELECT id FROM cms_content_fields WHERE id=? AND public_flag=1 AND '.field_enabled_sql('cms_content_fields'));$q->execute([$fieldId]);
         if(!$fieldId||!$q->fetchColumn()){throw new InvalidArgumentException('Выберите публичное дополнительное поле.');}
         $data['body']=(string)$fieldId;
     }elseif($data['kind']==='material_fields'){

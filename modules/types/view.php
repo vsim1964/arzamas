@@ -160,6 +160,9 @@ function render_type_navigation(int $id,string $active): void
 // Contextual inventory is a read-only projection of existing block and layout data.
 function type_block_compatible(array $block,array $fields): bool
 {
+    if($block['kind']==='material_common_field'){
+        $settings=site_settings();foreach($fields as $f){if(field_shared_key($settings,(int)$f['id'])===($block['body']??'')){return true;}}return false;
+    }
     return block_context_scope_compatible($block['kind'],'material')
         &&($block['kind']!=='material_field'||isset($fields[(int)$block['body']]));
 }

@@ -57,7 +57,7 @@ page_start('Настройка группового вывода полей',tru
 <?php render_type_navigation($id,'presentation'); ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($error): ?><p class="notice error" role="alert"><?= e($error) ?></p><?php endif; ?>
-<p>Выберите поля для обычного группового вывода. Исключённое из группы публичное поле можно по-прежнему вывести самостоятельным блоком или в массиве данных. Флажок «На сайте» — отдельное разрешение публичного доступа к дополнительному полю.</p>
+<p>Выберите поля для обычного группового вывода. Исключённое из группы публичное поле можно по-прежнему вывести самостоятельным блоком или в массиве данных. Флажок «На сайте» — отдельное разрешение публичного доступа к полю.</p>
 <form id="type-group-form" method="post"><?= csrf_field() ?><input type="hidden" name="group_revision" value="<?= e($revision) ?>"></form>
 <section class="panel" data-field-group="standard"><h2>Стандартные поля</h2>
 <p>Во встроенной компоновке действует выбранный состав. В настроенной компоновке отдельные блоки остаются самостоятельными; общая группа без собственного состава может дополнять их выбранными полями.</p>
@@ -69,9 +69,9 @@ page_start('Настройка группового вывода полей',tru
 <tr><td>Название типа материала</td><td><input type="checkbox" form="type-group-form" name="standard[]" value="type_label" aria-label="В группе: название типа материала"<?= $display['type_label']?' checked':'' ?>></td></tr>
 </tbody></table></div>
 </section>
-<section class="panel" data-field-group="additional"><h2>Дополнительные поля</h2>
+<section class="panel" data-field-group="additional"><h2>Подключённые общие поля и поля этого типа</h2>
 <p>Публичные поля можно включать и исключать из группы. Поля с запрещённым публичным выводом недоступны читателю. Порядок и место сохраняются отдельной кнопкой в строке; состав группы — общей кнопкой ниже. Если у блока задан собственный состав, он сохраняется.</p>
-<?php if(!$fields): ?><p>Дополнительных полей пока нет. <a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Добавить новое поле</a>.</p><?php else: ?>
+<?php if(!$fields): ?><p>Подключённых общих полей и полей этого типа пока нет. <a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Добавить новое поле</a>.</p><?php else: ?>
 <div class="form-actions"><button type="button" class="secondary" data-group-choice="all">Выбрать все публичные</button><button type="button" class="secondary" data-group-choice="none">Снять все</button></div>
 <div class="table-wrap"><table><thead><tr><th>Поле</th><th>В группе</th><th>На сайте</th><th>Автоматическое отображение</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
 <?php foreach($fields as $field): $fid=(int)$field['id'];$form='field-display-'.$fid; ?>

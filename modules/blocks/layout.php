@@ -329,6 +329,7 @@ function layout_placement_explanation(string $scope,string $level,int $id,array 
 {
     if(empty($placement['enabled'])||empty($block['enabled'])){return 'Не отображается: отключён блок или размещение';}
     $required=block_context_kind($block['kind']);
+    if($field&&(int)($field['id']??0)>0&&!field_attachment_enabled($settings,(int)$field['id'])){return 'Не отображается: поле отключено от типа';}
     if($field&&(int)($field['id']??0)>0&&empty($field['public_flag'])&&$required==='material'){return 'Не отображается: поле скрыто на сайте';}
     if(!block_context_scope_compatible($block['kind'],$scope)){return 'Не отображается: блок не подходит к этому виду страницы';}
     if($scope==='home'&&$required==='material'){
@@ -343,12 +344,13 @@ function layout_placement_explanation(string $scope,string $level,int $id,array 
         if($group===null&&!field_group_included($settings,(int)$field['id'])){return 'Не отображается: поле исключено из группового вывода типа материала';}
     }
     $materialId=$scope==='home'&&$required==='material'?$mid:($scope==='material'&&$level==='page'?$id:0);
-    if($materialId&&in_array($block['kind'],['material_fields','material_field'],true)){
+    if($materialId&&in_array($block['kind'],['material_fields','material_field','material_common_field'],true)){
         $values=public_field_values($materialId);
         if($block['kind']==='material_fields'){
             $group=$placement['options']['group']??block_options($block['body']??'')['group']??null;
             $values=block_group_fields($group===null?field_group_filter($values,$settings):$values,$group);
-        }else{$values=array_filter($values,static fn($f)=>(int)$f['id']===(int)($block['body']??0));}
+        }elseif($block['kind']==='material_common_field'){$values=array_filter($values,static fn($f)=>field_shared_key($settings,(int)$f['id'])===($block['body']??''));}
+        else{$values=array_filter($values,static fn($f)=>(int)$f['id']===(int)($block['body']??0));}
         if($field&&(int)$field['id']>0){$values=array_filter($values,static fn($f)=>(int)$f['id']===(int)$field['id']);}
         if(!$values){
             if(!$field&&$block['kind']==='material_fields'&&$group===null&&type_group_standard_config($settings,(int)(content_type_for_material($materialId)['id']??0))!==null){return 'Условный вывод: зависит от состава стандартных полей и действующей компоновки';}

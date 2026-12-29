@@ -7,7 +7,7 @@ function type_conversion_snapshot(int $id,int $typeId): array
 {
     $values=field_values($id);
     $fields=[];
-    foreach(content_fields($typeId) as $field){
+    foreach(content_fields($typeId,true) as $field){
         $fid=(int)$field['id'];
         if(!array_key_exists($fid,$values)){continue;}
         $fields[$field['machine_name']]=[
@@ -169,6 +169,7 @@ function type_conversion_write(PDO $pdo,int $id,array $source,array $target,arra
     $pdo->prepare('DELETE FROM cms_field_values WHERE material_id=?')->execute([$id]);
     $q=$pdo->prepare('INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)');
     foreach($values as $fid=>$value){if(is_string($value)&&$value!==''){$q->execute([$id,$fid,$value]);}}
+    $pdo->prepare('DELETE FROM cms_material_references WHERE source_id=?')->execute([$id]);
     save_material_references($pdo,$id,$plan['definitions'],$values);
     save_material_terms($pdo,$id,(int)$target['id'],$terms);
 }

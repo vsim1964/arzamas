@@ -159,7 +159,7 @@ function search_materials(string $query,int $type,int $page): array
     $where=["m.status='published'"];$params=[];
     if($type){$where[]='t.id=?';$params[]=$type;}
     foreach($words as $word){
-        $where[]="(LOCATE(?,m.title)>0 OR LOCATE(?,m.body)>0 OR EXISTS (SELECT 1 FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 AND f.type_id=t.id WHERE fv.material_id=m.id AND f.field_type<>'image' AND LOCATE(?,fv.field_value)>0) OR EXISTS (SELECT 1 FROM cms_material_terms mt JOIN cms_terms x ON x.id=mt.term_id WHERE mt.material_id=m.id AND LOCATE(?,x.label)>0) OR EXISTS (SELECT 1 FROM cms_material_references r JOIN cms_content_fields f ON f.id=r.field_id AND f.public_flag=1 AND f.type_id=t.id JOIN cms_materials target ON target.id=r.target_id AND target.status='published' WHERE r.source_id=m.id AND LOCATE(?,target.title)>0))";
+        $where[]="(LOCATE(?,m.title)>0 OR LOCATE(?,m.body)>0 OR EXISTS (SELECT 1 FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 AND ".field_enabled_sql()." AND f.type_id=t.id WHERE fv.material_id=m.id AND f.field_type<>'image' AND LOCATE(?,fv.field_value)>0) OR EXISTS (SELECT 1 FROM cms_material_terms mt JOIN cms_terms x ON x.id=mt.term_id WHERE mt.material_id=m.id AND LOCATE(?,x.label)>0) OR EXISTS (SELECT 1 FROM cms_material_references r JOIN cms_content_fields f ON f.id=r.field_id AND f.public_flag=1 AND ".field_enabled_sql()." AND f.type_id=t.id JOIN cms_materials target ON target.id=r.target_id AND target.status='published' WHERE r.source_id=m.id AND LOCATE(?,target.title)>0))";
         for($i=0;$i<5;$i++){$params[]=$word;}
     }
     $offset=(max(1,min(100000,$page))-1)*20;

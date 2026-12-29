@@ -109,7 +109,7 @@ function block_options_editor(string $name,array $options,bool $group,bool $libr
 
 function block_options_assets(): void
 {
-    $fields=database()->query('SELECT f.id,f.label,f.weight,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 ORDER BY t.label,f.weight,f.id')->fetchAll();
+    $fields=database()->query('SELECT f.id,f.label,f.weight,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 AND '.field_enabled_sql().' ORDER BY t.label,f.weight,f.id')->fetchAll();
     ?>
     <dialog id="block-options-dialog" data-fields="<?= e(json_encode($fields,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE)) ?>"></dialog>
     <script src="<?= e(url('assets/js/block-options.js?v='.CMS_VERSION)) ?>" defer></script>

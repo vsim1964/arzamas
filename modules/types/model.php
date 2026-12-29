@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__."/field-image.php";
 require_once __DIR__."/group-display.php";
+require_once __DIR__."/common-fields.php";
 
 function content_types(): array
 {
@@ -70,16 +71,16 @@ function field_display_groups(array $fields,array $settings): array
     return $groups;
 }
 
-function content_fields(int $typeId): array
+function content_fields(int $typeId,bool $includeDisabled=false): array
 {
-    $stmt = database()->prepare('SELECT * FROM cms_content_fields WHERE type_id=? ORDER BY weight,id');
+    $stmt = database()->prepare('SELECT * FROM cms_content_fields WHERE type_id=?'.($includeDisabled?'':' AND '.field_enabled_sql('cms_content_fields')).' ORDER BY weight,id');
     $stmt->execute([$typeId]);
     return $stmt->fetchAll();
 }
 
-function content_field(int $typeId, int $fieldId): ?array
+function content_field(int $typeId, int $fieldId,bool $includeDisabled=false): ?array
 {
-    $stmt = database()->prepare('SELECT * FROM cms_content_fields WHERE type_id=? AND id=?');
+    $stmt = database()->prepare('SELECT * FROM cms_content_fields WHERE type_id=? AND id=?'.($includeDisabled?'':' AND '.field_enabled_sql('cms_content_fields')));
     $stmt->execute([$typeId,$fieldId]);
     return $stmt->fetch() ?: null;
 }
@@ -173,6 +174,18 @@ function submitted_fields(array $fields, mixed $raw, int $sourceId=0,array $futu
     return [$values,$errors];
 }
 
+function field_form_revision(array $definitions): string{return hash('sha256',serialize($definitions));}
+
+function save_active_scalar_fields(PDO $pdo,int $id,array $definitions,array $values): void
+{
+    $delete=$pdo->prepare('DELETE FROM cms_field_values WHERE material_id=? AND field_id=?');
+    $insert=$pdo->prepare('INSERT INTO cms_field_values (material_id,field_id,field_value) VALUES (?,?,?)');
+    foreach($definitions as $definition){
+        $fid=(int)$definition['id'];$delete->execute([$id,$fid]);$value=$values[$fid]??null;
+        if(is_string($value)&&$value!==''){$insert->execute([$id,$fid,$value]);}
+    }
+}
+
 function save_typed_material(int $id, array $data, ?string $image, int $author, int $typeId, array $values, array $termIds): int
 {
     $pdo=database();
@@ -183,6 +196,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         $typeLock->execute([$typeId]);
         if (!$typeLock->fetchColumn()) { throw new InvalidArgumentException('Тип материала удалён.'); }
         $definitions=content_fields($typeId);
+        if(isset($data['field_revision'])&&!hash_equals(field_form_revision($definitions),$data['field_revision'])){throw new InvalidArgumentException('Состав полей изменился. Откройте редактор заново.');}
         [$checked,$errors]=submitted_fields($definitions,$values,$id);
         if ($errors) { throw new InvalidArgumentException(implode(' ',$errors)); }
         if ($id) {
@@ -227,11 +241,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         if (!$id) {
             $pdo->prepare('INSERT INTO cms_material_type_map (material_id,type_id) VALUES (?,?)')->execute([$saved,$typeId]);
         }
-        $pdo->prepare('DELETE FROM cms_field_values WHERE material_id=?')->execute([$saved]);
-        $insert=$pdo->prepare('INSERT INTO cms_field_values (material_id,field_id,field_value) VALUES (?,?,?)');
-        foreach ($checked as $fieldId=>$value) {
-            if (is_string($value) && $value!=='') { $insert->execute([$saved,$fieldId,$value]); }
-        }
+        save_active_scalar_fields($pdo,$saved,$definitions,$checked);
         save_material_references($pdo,$saved,$definitions,$checked);
         save_material_terms($pdo,$saved,$typeId,$termIds);
         $pdo->commit();
@@ -245,7 +255,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
 
 function public_field_values(int $materialId): array
 {
-    $stmt=database()->prepare('SELECT f.id,f.weight,f.label,f.machine_name,f.field_type,f.options_json,v.material_id,v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.public_flag=1 ORDER BY f.weight,f.id');
+    $stmt=database()->prepare('SELECT f.id,f.weight,f.label,f.machine_name,f.field_type,f.options_json,v.material_id,v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.public_flag=1 AND '.field_enabled_sql().' ORDER BY f.weight,f.id');
     $stmt->execute([$materialId]);
     $fields=$stmt->fetchAll();$groups=[];
     foreach(public_reference_rows([$materialId]) as $ref){
@@ -286,6 +296,7 @@ function field_structure_lock(PDO $pdo): void
 function field_term_require_deletable(PDO $pdo,int $vocabId,int $termId=0): void
 {
     $v=vocabulary($vocabId);if(!$v){throw new InvalidArgumentException('Словарь не найден.');}
+    if(!$termId){foreach(common_field_stored(site_settings()) as $d){if($d['field_type']==='term_reference'&&($d['options'][0]??null)===$v['machine_name']){throw new InvalidArgumentException('Словарь используется общим полем «'.$d['label'].'».');}}}
     $q=$pdo->query("SELECT * FROM cms_content_fields WHERE field_type='term_reference'");
     foreach($q->fetchAll() as $f){
         if((field_options($f)[0]??null)!==$v['machine_name']){continue;}
@@ -307,7 +318,8 @@ function field_shared_save(PDO $pdo,int $fieldId,string $key): void
 }
 function field_shared_update(PDO $pdo,int $fieldId,string $label,string $help): void
 {
-    $key=field_shared_key(site_settings(),$fieldId);if($key===''){return;}
+    $settings=site_settings();$key=field_shared_key($settings,$fieldId);if($key===''){return;}
+    $master=common_field_stored($settings)[$key]??null;if($master){$master['label']=$label;$master['help_text']=$help;common_field_store($pdo,$key,$master);}
     $q=$pdo->prepare("SELECT name FROM cms_settings WHERE name LIKE 'field_shared_%' AND value=?");$q->execute([$key]);
     $update=$pdo->prepare('UPDATE cms_content_fields SET label=?,help_text=? WHERE id=?');
     foreach($q->fetchAll(PDO::FETCH_COLUMN) as $name){if(preg_match('/\Afield_shared_([1-9][0-9]*)\z/D',$name,$m)){$update->execute([$label,$help,(int)$m[1]]);}}
@@ -316,24 +328,10 @@ function field_shared_attach(PDO $pdo,int $sourceId,int $targetTypeId): int
 {
     $pdo->beginTransaction();
     try{
-        field_structure_lock($pdo);
-        $q=$pdo->prepare('SELECT * FROM cms_content_fields WHERE id=?');$q->execute([$sourceId]);$source=$q->fetch();
-        if(!$source||!content_type($targetTypeId)){throw new InvalidArgumentException('Поле или тип не найден.');}
-        $weight=0;
-        foreach(content_fields($targetTypeId) as $f){
-            if($f['machine_name']===$source['machine_name']){throw new InvalidArgumentException('В этом типе уже есть поле с таким системным именем.');}
-            $weight=max($weight,(int)$f['weight']);
-        }
-        $settings=site_settings();$key=field_shared_key($settings,$sourceId);
-        if($key===''){$key=bin2hex(random_bytes(16));field_shared_save($pdo,$sourceId,$key);}
-        $pdo->prepare('INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?,?,?,?,?,?,?,?,?)')->execute([$targetTypeId,$source['machine_name'],$source['label'],$source['field_type'],0,$source['public_flag'],min(10000,$weight+10),$source['options_json'],$source['help_text']]);
-        $id=(int)$pdo->lastInsertId();
-        if($source['field_type']==='entity_reference'){
-            $r=reference_settings($sourceId);
-            if(!$r){throw new InvalidArgumentException('Нет настроек связи исходного поля.');}
-            $pdo->prepare('INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,?)')->execute([$id,$r['target_type_id'],$r['multiple_flag']]);
-        }
-        field_display_save($pdo,$id,field_display_position($settings,$sourceId));
-        field_shared_save($pdo,$id,$key);$pdo->commit();return $id;
+        field_structure_lock($pdo);$key=common_field_promote_locked($pdo,$sourceId);$entry=common_field_catalog()[$key]??null;
+        if(!$entry||$entry['conflict']){throw new InvalidArgumentException('Общее поле несовместимо.');}
+        common_field_store($pdo,$key,$entry['definition']);
+        $id=common_field_attach_locked($pdo,$key,$entry['definition'],$targetTypeId);
+        $pdo->commit();return $id;
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }

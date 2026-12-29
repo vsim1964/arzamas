@@ -19,12 +19,14 @@ try {
             try{
                 $pdo=database();$pdo->beginTransaction();
                 try{
+                    field_structure_lock($pdo);
                     if($id){$pdo->prepare('UPDATE cms_content_types SET label=?,description=? WHERE id=?')->execute([$data['label'],$data['description'],$id]);$savedId=$id;}
-                    else{$pdo->prepare('INSERT INTO cms_content_types(machine_name,label,description) VALUES(?,?,?)')->execute([$data['machine_name'],$data['label'],$data['description']]);$savedId=(int)$pdo->lastInsertId();}
+                    else{$pdo->prepare('INSERT INTO cms_content_types(machine_name,label,description) VALUES(?,?,?)')->execute([$data['machine_name'],$data['label'],$data['description']]);$savedId=(int)$pdo->lastInsertId();common_fields_attach_new_type($pdo,$savedId);}
                     $pdo->commit();
                 }catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
                 redirect('admin/type-fields.php?id='.$savedId.'&saved=1');
-            }catch(PDOException $error){if(($error->errorInfo[1]??null)==1062){$errorMessage='Такое системное имя уже существует.';}else{throw $error;}}
+            }catch(InvalidArgumentException $error){$errorMessage=$error->getMessage();}
+            catch(PDOException $error){if(($error->errorInfo[1]??null)==1062){$errorMessage='Такое системное имя уже существует.';}else{throw $error;}}
         }
     }
 }catch(Throwable $error){unavailable($error);}

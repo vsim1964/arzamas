@@ -12,7 +12,7 @@ try {
     $slot=$_GET['slot']??'main';
     if($slot==='field'){
         $fieldId=material_id($_GET['field']??'');
-        $q=database()->prepare("SELECT v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.id=? AND f.field_type='image' AND f.public_flag=1");
+        $q=database()->prepare("SELECT v.field_value FROM cms_field_values v JOIN cms_content_fields f ON f.id=v.field_id JOIN cms_material_type_map m ON m.material_id=v.material_id AND m.type_id=f.type_id WHERE v.material_id=? AND f.id=? AND f.field_type='image' AND f.public_flag=1 AND ".field_enabled_sql());
         $q->execute([$id,$fieldId]);$value=$q->fetchColumn();$image=is_string($value)?field_image_decode($value):null;
         if(!$image||!preg_match('~\Adata:(image/(?:jpeg|png|webp|gif));base64,(.+)\z~D',$image['src'],$m)){http_response_code(404);exit;}
         $raw=base64_decode($m[2],true);if($raw===false){http_response_code(404);exit;}

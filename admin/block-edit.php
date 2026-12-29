@@ -8,7 +8,8 @@ try{
     if(isset($_GET['type'])&&!$contextType){not_found();}
     $back=$contextType?'admin/type-blocks.php?id='.$typeId:'admin/block-library.php';
     $id=material_id($_GET['id']??'');$row=$id?block_find($id):null;if(isset($_GET['id'])&&!$row){not_found();}
-    $registry=block_registry();$views=views_list();$vocabs=vocabularies();$menus=menu_list();$publicFields=database()->query('SELECT f.id,f.label,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 ORDER BY t.label,f.weight,f.id')->fetchAll();
+    $registry=block_registry();$views=views_list();$vocabs=vocabularies();$menus=menu_list();$publicFields=database()->query('SELECT f.id,f.label,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 AND '.field_enabled_sql().' ORDER BY t.label,f.weight,f.id')->fetchAll();
+    $commonFields=common_field_catalog();
     $contextFields=$contextType?array_column(content_fields($typeId),null,'id'):[];
     $data=$row??block_definition_defaults();
     if(!$row){$kind=$_GET['kind']??'';if(is_string($kind)&&isset($registry[$kind])){$data['kind']=$kind;$data['label']=$registry[$kind]['label'];$data['show_title']=(in_array($registry[$kind]['category'],['Системные','Источники страниц','Расширения'],true)||block_context_kind($kind)!==null?0:1);}}
@@ -16,11 +17,15 @@ try{
         $fieldId=material_id($_GET['field_id']??'');
         foreach($publicFields as $f){if((int)$f['id']===$fieldId&&(!$contextType||isset($contextFields[$fieldId]))){$data['body']=(string)$fieldId;$data['label']=$f['label'];$data['show_title']=1;break;}}
     }
+    if(!$row&&$data['kind']==='material_common_field'){
+        $key=$_GET['common_key']??'';if(common_field_key($key)&&isset($commonFields[$key])){$data['body']=$key;$data['label']=$commonFields[$key]['definition']['label'];$data['show_title']=1;}
+    }
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();
         $raw=[];foreach(array_keys(block_definition_defaults()) as $key){$raw[$key]=post_string($key);}
         if($raw['kind']==='menu'){$raw['body']=post_string('menu_id');}
         elseif($raw['kind']==='material_fields'){$raw['body']=post_string('group_options');}
+        elseif($raw['kind']==='material_common_field'){$raw['body']=post_string('common_key');}
         elseif($raw['kind']==='material_field'){$raw['body']=post_string('field_id');}
         elseif($raw['kind']==='html'){$raw['body']=post_string('html_body');}
         elseif($raw['kind']==='site_footer'){$raw['body']=post_string('footer_body');}
@@ -69,6 +74,7 @@ page_start($id?'Настройка блока':'Новый блок',true);
 <p>Выберите поля, порядок и подписи. Изменения в библиотеке затронут все размещения без собственной настройки.</p>
 <?php block_options_editor('group_options',($data['kind']==='material_fields'&&is_array(json_decode($data['body'],true)))?json_decode($data['body'],true):[],true,true); ?>
 </div>
+<div data-block-kind="material_common_field"><label for="common_key">Общее поле</label><select id="common_key" name="common_key"><option value="">— Выберите —</option><?php foreach($commonFields as $key=>$entry): ?><option value="<?= e($key) ?>" <?= $data['kind']==='material_common_field'&&$data['body']===$key?'selected':'' ?>><?= e($entry['definition']['label']) ?></option><?php endforeach; ?></select><small>Один блок для всех подключённых типов, в которых поле публично. Исключите поле из группового и автоматического вывода, чтобы избежать повторения.</small></div>
 <div data-block-kind="material_field"><label for="field_id">Публичное поле</label><select id="field_id" name="field_id"><option value="">— Выберите —</option><?php foreach($publicFields as $f): if($contextType&&!$id&&!isset($contextFields[(int)$f['id']])){continue;} ?><option value="<?= e($f['id']) ?>"<?= $data['kind']==='material_field'&&(int)$data['body']===(int)$f['id']?' selected':'' ?>><?= e($f['type_label'].' — '.$f['label']) ?></option><?php endforeach; ?></select><small>Выводится только на материалах, которым принадлежит поле. Название блока и его показ можно настроить отдельно. Чтобы избежать повторения, исключите поле из общего блока через «Состав полей».</small></div>
 <div data-block-kind="menu"><label for="menu_id">Меню</label><select id="menu_id" name="menu_id"><option value="">— Выберите —</option><?php foreach($menus as $m): ?><option value="<?= e($m['id']) ?>"<?= $data['kind']==='menu'&&(int)$data['body']===(int)$m['id']?' selected':'' ?>><?= e($m['label']) ?></option><?php endforeach; ?></select><small>Чтобы выводить меню только через блок, выберите в настройках меню регион «Только через блок».</small></div>
 <label class="checkbox-label"><input type="checkbox" name="enabled" value="1"<?= $data['enabled']?' checked':'' ?>> Блок включён во всех размещениях</label>

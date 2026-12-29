@@ -216,7 +216,7 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false,array $source
             throw new InvalidArgumentException('Повтор заголовка в пакете: '.$title.' ('.$first.(isset($sources[$first])?', '.$sources[$first]:'').').');
         }
         $titles[$typeId][$weight]=$key;
-        $defs=content_fields($typeId);$groups=taxonomy_groups($typeId);
+        $defs=common_field_exchange_definitions($typeId);$groups=taxonomy_groups($typeId);
         $fieldNames=array_column($defs,null,'machine_name');$groupNames=array_column($groups,null,'machine_name');
         if($unknown=array_diff(array_keys($r['fields']),array_keys($fieldNames))){throw new InvalidArgumentException($key.': неизвестные поля '.implode(', ',$unknown));}
         if($unknown=array_diff(array_keys($r['taxonomy']),array_keys($groupNames))){throw new InvalidArgumentException($key.': словари не подключены: '.implode(', ',$unknown));}
@@ -297,10 +297,10 @@ function material_json_apply(PDO $pdo,array $input,string $expected,int $author,
             $p=$plan['rows'][$key];if($p['existing']!==null){continue;}
             $id=$ids[$key];$values=$p['values'];
             foreach($p['refs'] as $fid=>$targets){$values[$fid]=array_map(static fn($k)=>$ids[$k],$targets);}
-            [$checked,$errors]=submitted_fields(content_fields($p['type_id']),$values,$id);
+            [$checked,$errors]=submitted_fields(common_field_exchange_definitions($p['type_id']),$values,$id);
             if($errors){throw new InvalidArgumentException((isset($sources[$key])?$sources[$key].': ':'').$key.': '.implode(' ',$errors));}
             foreach($checked as $fid=>$value){if(is_string($value)&&$value!==''){$insert->execute([$id,$fid,$value]);}}
-            save_material_references($pdo,$id,content_fields($p['type_id']),$checked);
+            save_material_references($pdo,$id,common_field_exchange_definitions($p['type_id']),$checked);
             save_material_terms($pdo,$id,$p['type_id'],$p['terms']);
         }
         $pdo->commit();return $plan;
@@ -362,7 +362,7 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
         $out=[];$mediaBytes=0;
         foreach($rows as $r){
             $id=(int)$r['id'];$key=$ensure($id);$values=field_values($id);$fields=[];$fieldImageLinks=[];
-            foreach(content_fields((int)$r['type_id']) as $f){
+            foreach(common_field_exchange_definitions((int)$r['type_id']) as $f){
                 $fid=(int)$f['id'];if(!array_key_exists($fid,$values)){continue;}
                 if($f['field_type']==='entity_reference'){
                     $ref=[];foreach($values[$fid] as $target){$ref[]=$ensure((int)$target);}

@@ -62,7 +62,8 @@ function save_material_references(PDO $pdo,int $id,array $fields,array $values):
 {
     $validated=[];
     foreach($fields as $field){if($field['field_type']==='entity_reference'){$fid=(int)$field['id'];$validated[$fid]=validate_reference_field($field,$values[$fid]??[],$id);}}
-    $pdo->prepare('DELETE FROM cms_material_references WHERE source_id=?')->execute([$id]);
+    $delete=$pdo->prepare('DELETE FROM cms_material_references WHERE source_id=? AND field_id=?');
+    foreach(array_keys($validated) as $fid){$delete->execute([$id,$fid]);}
     $insert=$pdo->prepare('INSERT INTO cms_material_references(source_id,field_id,target_id,position) VALUES(?,?,?,?)');
     foreach($fields as $field){
         if($field['field_type']!=='entity_reference'){continue;}
@@ -80,13 +81,13 @@ function public_reference_rows(array $sourceIds,array $fieldIds=[]): array
     $params=$sourceIds;
     $restriction='';
     if($fieldIds){$restriction=' AND r.field_id IN ('.implode(',',array_fill(0,count($fieldIds),'?')).')';$params=array_merge($params,$fieldIds);}
-    $stmt=database()->prepare("SELECT r.source_id,r.field_id,m.id,m.title,f.label,f.weight FROM cms_material_references r JOIN cms_content_fields f ON f.id=r.field_id AND f.public_flag=1 JOIN cms_materials m ON m.id=r.target_id AND m.status='published' WHERE r.source_id IN (".$marks.")".$restriction." ORDER BY f.weight,f.id,r.position,m.id");
+    $stmt=database()->prepare("SELECT r.source_id,r.field_id,m.id,m.title,f.label,f.weight FROM cms_material_references r JOIN cms_content_fields f ON f.id=r.field_id AND f.public_flag=1 AND ".field_enabled_sql()." JOIN cms_materials m ON m.id=r.target_id AND m.status='published' WHERE r.source_id IN (".$marks.")".$restriction." ORDER BY f.weight,f.id,r.position,m.id");
     $stmt->execute($params);return $stmt->fetchAll();
 }
 
 function public_reverse_references(int $id,int $page=1): array
 {
-    $stmt=database()->prepare("SELECT s.id,s.title,t.label AS type_label,f.id AS field_id,f.label AS field_label FROM cms_material_references r JOIN cms_content_fields f ON f.id=r.field_id AND f.public_flag=1 JOIN cms_materials s ON s.id=r.source_id AND s.status='published' JOIN cms_material_type_map mm ON mm.material_id=s.id JOIN cms_content_types t ON t.id=mm.type_id WHERE r.target_id=? ORDER BY t.label,f.label,f.id,s.title,s.id LIMIT 51 OFFSET ".((max(1,min(100000,$page))-1)*50));
+    $stmt=database()->prepare("SELECT s.id,s.title,t.label AS type_label,f.id AS field_id,f.label AS field_label FROM cms_material_references r JOIN cms_content_fields f ON f.id=r.field_id AND f.public_flag=1 AND ".field_enabled_sql()." JOIN cms_materials s ON s.id=r.source_id AND s.status='published' JOIN cms_material_type_map mm ON mm.material_id=s.id JOIN cms_content_types t ON t.id=mm.type_id WHERE r.target_id=? ORDER BY t.label,f.label,f.id,s.title,s.id LIMIT 51 OFFSET ".((max(1,min(100000,$page))-1)*50));
     $stmt->execute([$id]);return $stmt->fetchAll();
 }
 

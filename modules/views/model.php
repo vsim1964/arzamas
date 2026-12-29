@@ -37,7 +37,7 @@ function view_catalog(): array
         'image'=>['label'=>'Изображение','kind'=>'image'],
     ];
     foreach(content_types() as $type){$fields['type']['options'][]=['value'=>(string)$type['id'],'label'=>$type['label']];}
-    $rows=database()->query('SELECT f.*,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 ORDER BY t.label,f.weight,f.id')->fetchAll();
+    $rows=database()->query('SELECT f.*,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 AND '.field_enabled_sql().' ORDER BY t.label,f.weight,f.id')->fetchAll();
     foreach($rows as $f){
         $id=(int)$f['id'];
         if($f['field_type']==='entity_reference'){
@@ -233,7 +233,7 @@ function view_results(array $config,array $catalog,array $active,int $page): arr
     }
     $values=[];$terms=[];
     if($custom){
-        $stmt=database()->prepare('SELECT fv.material_id,fv.field_id,CASE WHEN f.field_type=\'image\' THEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fv.field_value),fv.field_value,\'{}\'),\'$.alt\')),\'\') ELSE fv.field_value END AS field_value FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 WHERE fv.material_id IN ('.$marks.') AND fv.field_id IN ('.implode(',',array_fill(0,count($custom),'?')).')');
+        $stmt=database()->prepare('SELECT fv.material_id,fv.field_id,CASE WHEN f.field_type=\'image\' THEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fv.field_value),fv.field_value,\'{}\'),\'$.alt\')),\'\') ELSE fv.field_value END AS field_value FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 AND '.field_enabled_sql().' WHERE fv.material_id IN ('.$marks.') AND fv.field_id IN ('.implode(',',array_fill(0,count($custom),'?')).')');
         $stmt->execute(array_merge($ids,$custom));
         foreach($stmt->fetchAll() as $v){$values[$v['material_id']]['f_'.$v['field_id']]=$v['field_value'];}
     }

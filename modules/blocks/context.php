@@ -34,6 +34,9 @@ function render_context_block(array $block,array $context): void
             if($name!==false){echo '<p>'.e($name).'</p>';}break;
         case 'material_status':
             echo '<p>'.e(material_statuses()[$row['status']]??'').'</p>';break;
+        case 'material_common_field':
+            $field=common_field_public_value($source['fields']??[],(string)$block['body'],site_settings());
+            if($field){render_public_fields([$field],theme_render_option('field_paragraphs'),false);}break;
         case 'material_field':
             foreach($source['fields']??[] as $field){if((int)$field['id']===material_id($block['body']??'')){render_public_fields([$field],theme_render_option('field_paragraphs'),false);break;}}break;
         case 'material_text':
