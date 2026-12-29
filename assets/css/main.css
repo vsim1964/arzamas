@@ -219,7 +219,7 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:1px s
 .material-page-actions .material-current-status{font-size:14px;font-weight:600;padding:9px 12px;line-height:1.45;cursor:default}
 
 /* Management catalogue: compact, responsive filters and grouped taxonomy. */
-.managed-catalog-filters{display:grid;grid-template-columns:repeat(3,minmax(145px,1fr)) minmax(105px,.5fr) auto;gap:12px;align-items:start}
+.managed-catalog-filters{display:grid;grid-template-columns:repeat(3,minmax(115px,1fr)) minmax(85px,.5fr) minmax(175px,1.25fr) auto;gap:12px;align-items:start}
 .catalog-filter{border:1px solid #d4dce3;border-radius:5px;background:#fff;min-width:0}
 .catalog-filter summary{padding:10px 12px;cursor:pointer;font-weight:600;overflow-wrap:anywhere}
 .catalog-filter summary span{font-size:12px;color:#65727e;font-weight:400}
@@ -249,7 +249,7 @@ input[type=checkbox]:focus-visible,input[type=radio]:focus-visible{outline:1px s
 .admin-material-catalog .wrap{max-width:none;width:100%;padding-inline:clamp(12px,2vw,32px)}
 .admin-material-catalog main.wrap{padding-block:24px}
 .admin-material-catalog .managed-catalog{min-width:0;padding:clamp(12px,1.6vw,24px)}
-.admin-material-catalog .managed-catalog-filters{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(100px,.45fr) auto}
+.admin-material-catalog .managed-catalog-filters{grid-template-columns:repeat(3,minmax(0,1fr)) minmax(85px,.5fr) minmax(175px,1.25fr) auto}
 .admin-material-catalog .managed-catalog-table{table-layout:fixed;width:100%;min-width:680px;font-size:14px}
 .admin-material-catalog .managed-catalog-table th,.admin-material-catalog .managed-catalog-table td{padding:10px 8px;overflow-wrap:anywhere}
 .admin-material-catalog .managed-catalog-table th:nth-child(1){width:32px}

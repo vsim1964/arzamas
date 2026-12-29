@@ -233,14 +233,31 @@ function managed_catalog_query(array $user,array $types,array $terms,array $stat
     }
     return [' FROM cms_materials m JOIN cms_material_type_map mt ON mt.material_id=m.id JOIN cms_content_types t ON t.id=mt.type_id WHERE '.implode(' AND ',$where),$params];
 }
-function managed_catalog(array $user,array $types,array $terms,array $statuses,int $page,string $size): array
+function managed_catalog_sorts(): array
+{
+    return ['title'=>'По алфавиту (А–Я)','title_desc'=>'По алфавиту (Я–А)','created_desc'=>'По созданию (сначала новые)','created_asc'=>'По созданию (сначала старые)'];
+}
+function managed_catalog_sort(mixed $raw): string
+{
+    return is_string($raw)&&isset(managed_catalog_sorts()[$raw])?$raw:'title';
+}
+function managed_catalog_order(mixed $raw): string
+{
+    return match(managed_catalog_sort($raw)){
+        'title_desc'=>'m.title DESC,m.id DESC',
+        'created_desc'=>'m.created_at DESC,m.id DESC',
+        'created_asc'=>'m.created_at ASC,m.id ASC',
+        default=>'m.title,m.id'
+    };
+}
+function managed_catalog(array $user,array $types,array $terms,array $statuses,int $page,string $size,string $sort='title'): array
 {
     [$sql,$params]=managed_catalog_query($user,$types,$terms,$statuses);
     $pdo=database();$q=$pdo->prepare('SELECT COUNT(*)'.$sql);$q->execute($params);$total=(int)$q->fetchColumn();
     $size=in_array($size,['100','250','all'],true)?$size:'100';
     $limit=$size==='all'?max(1,$total):(int)$size;
     $pages=max(1,(int)ceil($total/$limit));$page=max(1,min($page,$pages));$offset=($page-1)*$limit;
-    $q=$pdo->prepare('SELECT m.id,m.title,m.status,m.author_id,t.id AS type_id,t.label AS type_label'.$sql.' ORDER BY m.title,m.id'.($size==='all'?'':' LIMIT '.$limit.' OFFSET '.$offset));
+    $q=$pdo->prepare('SELECT m.id,m.title,m.status,m.author_id,m.created_at,t.id AS type_id,t.label AS type_label'.$sql.' ORDER BY '.managed_catalog_order($sort).($size==='all'?'':' LIMIT '.$limit.' OFFSET '.$offset));
     $q->execute($params);$rows=$q->fetchAll();
     $byMaterial=[];
     // Batch fetch only the terms belonging to returned, authorized rows.
@@ -258,5 +275,6 @@ function material_catalog_return_path(string $query): string
     $raw=[];parse_str($query,$raw);
     $size=is_string($raw['size']??null)&&in_array($raw['size'],['100','250','all'],true)?$raw['size']:'100';
     $params=['type'=>managed_filter_ids($raw['type']??[]),'term'=>managed_filter_ids($raw['term']??[]),'status'=>managed_filter_statuses($raw['status']??[]),'size'=>$size,'page'=>max(1,material_id($raw['page']??'1'))];
+    if(managed_catalog_sort($raw['sort']??null)!=='title'){$params['sort']=managed_catalog_sort($raw['sort']);}
     return 'admin/materials.php?'.http_build_query($params);
 }

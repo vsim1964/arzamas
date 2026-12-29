@@ -61,7 +61,8 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start($id?'Настройка блока':'Новый блок',true);
 ?>
-<p><a href="<?= e(url($back)) ?>"><?= $contextType?'Блоки: '.e($contextType['label']):'Библиотека блоков' ?></a></p><h1><?= $id?'Настройка блока':'Новый блок' ?></h1>
+<p><a href="<?= e(url($back)) ?>"><?= $contextType?'Блоки: '.e($contextType['label']):'Библиотека блоков' ?></a></p><h1><?= $id?'Настройка блока':'Создание нового блока' ?></h1>
+<?php if(!$id): ?><p class="notice">При сохранении будет создан новый блок. Для изменения существующего блока вернитесь в список и нажмите «Настроить».</p><?php endif; ?>
 <?php if($errorMessage): ?><p class="notice error" role="alert"><?= e($errorMessage) ?></p><?php endif; ?>
 <?php if($contextType): ?><p class="notice">Блок хранится в общей библиотеке. Изменение существующего блока затронет все его размещения.</p><?php endif; ?>
 <form method="post" enctype="multipart/form-data" id="block-editor"><?= csrf_field() ?>
@@ -89,6 +90,6 @@ page_start($id?'Настройка блока':'Новый блок',true);
 <p>Эти параметры действуют во всех размещениях данного блока, включая компоновки разных типов материалов. Неуказанные свойства определяет тема сайта. Индивидуальные настройки размещения имеют приоритет.</p>
 <?php block_library_style_form($libraryStyle); ?>
 </section>
-<input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить блок</button><?php if(!$contextType||is_superadmin(current_user())): ?><button name="action" value="place"><?= $contextType?'Сохранить и открыть компоновку':'Сохранить и разместить' ?></button><?php endif; ?><a href="<?= e(url($back)) ?>">Отмена</a></div></form>
+<input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save"><?= $id?'Сохранить блок':'Создать блок' ?></button><?php if(!$contextType||is_superadmin(current_user())): ?><button name="action" value="place"><?= $contextType?($id?'Сохранить и открыть компоновку':'Создать и открыть компоновку'):($id?'Сохранить и разместить':'Создать и разместить') ?></button><?php endif; ?><a href="<?= e(url($back)) ?>">Отмена</a></div></form>
 <?php if($id): ?><section class="panel"><h2>Размещения блока</h2><?php if(!$placements): ?><p>Пока не размещён.</p><?php else: ?><ul><?php foreach($placements as $p): ?><li><a href="<?= e(url('admin/block-placement.php?id='.$p['placement_id'])) ?>"><?= e(block_regions()[$p['region']]??$p['region']) ?> · <?= e(block_scopes()[$p['page_scope']]??$p['page_scope']) ?><?= $p['page_key']!==''?' · '.e($p['page_key']):'' ?></a></li><?php endforeach; ?></ul><?php endif; ?><a href="<?= e(url('admin/block-placement.php?block='.$id)) ?>">Добавить размещение</a></section><?php endif; ?>
 <script src="<?= e(url('assets/js/blocks.js?v='.CMS_VERSION)) ?>" defer></script><?php block_options_assets(); page_end(); ?>

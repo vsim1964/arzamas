@@ -45,7 +45,7 @@ page_start($id?'Настройка размещения':'Разместить �
 <p><a href="<?= e(url('admin/blocks.php')) ?>">Блоки и регионы</a> / <a href="<?= e(url('admin/block-library.php')) ?>">Библиотека</a></p>
 <h1><?= $id?'Настройка размещения':'Разместить блок' ?></h1>
 <?php if($error): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
-<?php if(!$library): ?><section class="panel"><p>Сначала создайте блок в библиотеке.</p><a class="button" href="<?= e(url('admin/block-edit.php')) ?>">Создать блок</a></section><?php else: ?>
+<?php if(!$library): ?><section class="panel"><p>Сначала создайте блок в библиотеке.</p><a class="button" href="<?= e(url('admin/block-create.php')) ?>">Создать блок</a></section><?php else: ?>
 <form method="post"><?= csrf_field() ?><section class="panel"><h2>Блок и регион</h2>
 <label for="block_id">Блок из библиотеки</label><select id="block_id" name="block_id" data-library-placement required<?= $row?' disabled':'' ?>><option value="">— Выберите —</option><?php foreach($library as $b): ?><option value="<?= e($b['id']) ?>" <?php if($b['kind']==='material_fields'): ?>data-group="<?= e($b['body']?:'{}') ?>"<?php endif; ?> data-style="<?= e(json_encode(block_library_style($settings,(int)$b['id']),JSON_THROW_ON_ERROR)) ?>" data-show-title="<?= $b['show_title']?'1':'0' ?>"<?= $blockId===(int)$b['id']?' selected':'' ?>><?= e($b['label'].($b['enabled']?'':' (отключён)')) ?></option><?php endforeach; ?></select>
 <label for="region">Регион</label><select id="region" name="region"><?php foreach($regions as $k=>$label): ?><option value="<?= e($k) ?>"<?= $data['region']===$k?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>

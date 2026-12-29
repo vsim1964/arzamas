@@ -242,6 +242,11 @@ check(type_group_standard_form_selection([],7,['title'],true)===['title','sideba
 try{type_group_standard_normalize(['unknown']);check(false,'unknown standard field');}catch(InvalidArgumentException $e){check(true,'unknown standard field rejected');}
 echo "All unit checks passed.\n";
 
+check(managed_catalog_order('created_desc')==='m.created_at DESC,m.id DESC','catalog recent creation first');
+check(managed_catalog_order('created_asc')==='m.created_at ASC,m.id ASC','catalog earliest creation first');
+check(managed_catalog_order('title_desc')==='m.title DESC,m.id DESC','catalog reverse alphabet');
+check(managed_catalog_order(['created_desc'])==='m.title,m.id'&&managed_catalog_order('m.id; DROP TABLE')==='m.title,m.id','catalog sort is whitelisted');
+check(str_contains(material_catalog_return_path('sort=created_desc&page=2'),'sort=created_desc'),'catalog return preserves creation sorting');
 check(managed_filter_ids(['2','2','0','-1','5',[]])===[2,5],'catalog filter IDs');
 check(managed_filter_statuses(['review','draft','bogus','review'])===['draft','review'],'catalog filter statuses');
 [$catalogSql,$catalogParams]=managed_catalog_query(['role'=>'administrator'],[2,3],[5,6],['review','published']);

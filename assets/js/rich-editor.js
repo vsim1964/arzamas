@@ -120,7 +120,7 @@ function clearFormatting(){
   const r=document.createRange();r.setStart(map(original.startContainer),original.startOffset);r.setEnd(map(original.endContainer),original.endOffset);
   const start=document.createComment("start"),end=document.createComment("end");
   const a=r.cloneRange(),b=r.cloneRange();b.collapse(false);b.insertNode(end);a.collapse(true);a.insertNode(start);
-  const inline="b,strong,i,em,u,s,strike,sub,sup,font,span,mark,a,code";
+  const inline="b,strong,i,em,u,s,strike,sub,sup:not(.rich-footnote),font,span,mark,a,code";
   function split(marker){
     while(marker.parentElement!==copy&&marker.parentElement.matches(inline)){
       const left=marker.parentElement,right=left.cloneNode(false);
@@ -134,7 +134,7 @@ function clearFormatting(){
   const nodes=Array.from(copy.querySelectorAll(inline+","+blocks)).filter(n=>r.intersectsNode(n));
   // Traverse children first so replacing a heading or a wrapper cannot detach pending children.
   for(const n of nodes.reverse()){
-    if(n.matches("div.rich-gallery"))continue;
+    if(n.matches("div.rich-gallery,sup.rich-footnote[data-note]"))continue;
     if(n.matches(inline)){
       if(n.matches("a,code")){n.removeAttribute("class");n.removeAttribute("style");n.removeAttribute("color");}
       else n.replaceWith(...Array.from(n.childNodes));
@@ -168,6 +168,85 @@ function formatHistory(command){
   pickFigure(null);surface.innerHTML=undo?entry.before:entry.after;from.pop();to.push(entry);
   range=null;restore();remember();tell(undo?"Очистка форматирования отменена.":"Очистка форматирования повторена.");return true;
 }
+// Notes live with their references, so deleting/moving a reference cannot leave
+// an orphan endnote. The server independently renumbers and escapes all notes.
+const noteDialog=box.querySelector("[data-note-dialog]"),noteText=noteDialog.querySelector("[data-note-text]"),
+  noteError=noteDialog.querySelector("[data-note-error]"),noteDelete=noteDialog.querySelector("[data-note-delete]"),
+  notePreview=box.querySelector("[data-note-preview]"),noteSelector="sup.rich-footnote[data-note]";
+let noteTarget=null,notePosition=null;
+function refreshNotes(){
+  const refs=Array.from(surface.querySelectorAll(noteSelector));
+  refs.forEach((ref,i)=>{
+    const label="["+(i+1)+"]";
+    if(ref.textContent!==label||ref.childElementCount)ref.textContent=label;
+    if(ref.getAttribute("contenteditable")!=="false")ref.setAttribute("contenteditable","false");
+  });
+  notePreview.hidden=!refs.length||surface.hidden;
+  const title=document.createElement("strong");title.textContent="Примечания";
+  const list=document.createElement("ol");
+  refs.forEach(ref=>{
+    const li=document.createElement("li"),edit=document.createElement("button");
+    edit.type="button";edit.className="secondary rich-note-edit";edit.textContent="Изменить";
+    edit.addEventListener("click",()=>openNote(ref));
+    li.append(document.createTextNode(ref.dataset.note+" "),edit);list.append(li);
+  });
+  notePreview.replaceChildren(title,list);
+}
+function openNote(target=null){
+  if(busy||sourceActive()||noteDialog.open)return;
+  remember();
+  noteTarget=target&&inside(target)?target:null;
+  if(!noteTarget){
+    const node=validRange(range)?range.endContainer:null;
+    const el=node?.nodeType===1?node:node?.parentElement;
+    noteTarget=el?.closest(noteSelector)||null;
+  }
+  notePosition=validRange(range)?range.cloneRange():null;
+  if(!notePosition){notePosition=document.createRange();notePosition.selectNodeContents(surface);}
+  notePosition.collapse(false); // Keep selected text and insert after it.
+  const end=notePosition.endContainer,el=end.nodeType===1?end:end.parentElement;
+  const link=el.closest("a");
+  if(link&&inside(link))notePosition.setStartAfter(link);
+  notePosition.collapse(true);
+  noteText.value=noteTarget?.dataset.note||"";
+  noteError.hidden=true;noteDelete.hidden=!noteTarget;noteDialog.showModal();noteText.focus();
+}
+function noteHistory(before){
+  refreshNotes();
+  const after=surface.innerHTML;
+  if(before!==after){
+    formatUndo.push({before,after});formatRedo.length=0;
+    while(formatUndo.length>4||formatUndo.reduce((n,item)=>n+item.before.length+item.after.length,0)>12*1024*1024&&formatUndo.length>1)formatUndo.shift();
+  }
+}
+noteDialog.querySelector("[data-note-save]").addEventListener("click",()=>{
+  const note=noteText.value.trim();
+  if(!note||note.length>8000||new Blob([note]).size>16000){
+    noteError.textContent="Введите примечание (до 8 000 знаков и 16 КБ).";noteError.hidden=false;return;
+  }
+  if(!noteTarget&&surface.querySelectorAll(noteSelector).length>=500){
+    noteError.textContent="В материале допускается до 500 сносок.";noteError.hidden=false;return;
+  }
+  if(!noteTarget&&!validRange(notePosition)){
+    noteError.textContent="Место вставки утрачено. Закройте окно и поставьте курсор заново.";noteError.hidden=false;return;
+  }
+  const before=surface.innerHTML,ref=noteTarget||document.createElement("sup");
+  if(noteTarget&&!inside(noteTarget))return;
+  ref.className="rich-footnote";ref.dataset.note=note;ref.setAttribute("contenteditable","false");
+  if(!noteTarget){ref.textContent="[1]";notePosition.insertNode(ref);}
+  noteHistory(before);
+  const caret=document.createRange();caret.setStartAfter(ref);caret.collapse(true);range=caret;
+  noteDialog.close();restore();tell("Сноска сохранена в тексте. Сохраните материал.");
+});
+noteDelete.addEventListener("click",()=>{
+  if(!noteTarget||!inside(noteTarget))return;
+  const before=surface.innerHTML;const caret=document.createRange();caret.setStartBefore(noteTarget);caret.collapse(true);
+  noteTarget.remove();noteHistory(before);range=caret;noteDialog.close();restore();tell("Сноска удалена.");
+});
+noteDialog.querySelector("[data-note-cancel]").addEventListener("click",()=>noteDialog.close());
+noteDialog.addEventListener("close",()=>{noteTarget=null;notePosition=null;});
+surface.addEventListener("click",e=>{const ref=e.target.closest(noteSelector);if(ref){e.preventDefault();openNote(ref);}});
+new MutationObserver(refreshNotes).observe(surface,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["data-note","class","contenteditable","hidden"]});
 const toolbar=box.querySelector(".rich-toolbar");
 const sourcePanel=box.querySelector("[data-rich-source-panel]"),sourceText=box.querySelector("[data-rich-source]"),sourceButton=toolbar.querySelector('[data-action="source"]');
 let pendingImportFile=null;
@@ -282,7 +361,7 @@ function compactSource(){
 const sourceActive=()=>!sourcePanel.hidden;
 const visualHint=status.textContent;
 function showSourceMode(active){
-  sourcePanel.hidden=!active;surface.hidden=active;
+  sourcePanel.hidden=!active;surface.hidden=active;refreshNotes();
   sourceButton.setAttribute("aria-pressed",String(active));
   sourceButton.title=active?"Вернуться к визуальному редактору":"Показать HTML-код";
   sourceButton.setAttribute("aria-label",sourceButton.title);
@@ -772,7 +851,8 @@ box.querySelector(".rich-toolbar").addEventListener("click",async e=>{
   if(chosenColor&&/^#[0-9a-f]{6}$/i.test(chosenColor)){command("foreColor",chosenColor);return;}
   if(b.dataset.command){command(b.dataset.command,b.dataset.value||null);return;}
   const a=b.dataset.action;
-  if(a==="import-docx"){selectImportFile(docxFile);}
+  if(a==="footnote"){openNote();}
+  else if(a==="import-docx"){selectImportFile(docxFile);}
   else if(a==="import-md"){selectImportFile(mdFile);}
   else if(a==="paste-md"){pasteMarkdown();}
   else if(a==="import-longread"){
@@ -808,16 +888,16 @@ box.querySelector(".rich-toolbar").addEventListener("click",async e=>{
 });
 surface.addEventListener("keydown",e=>{if(e.key==="Escape"&&box.classList.contains("rich-expanded"))box.querySelector('[data-action="expand"]').click();});
 form.addEventListener("submit",e=>{
-  if(busy||importPosition||importDialog.open||box.querySelector("[data-rich-photo-dialog]").open||linkDialog.open||svgDialog.open||galleryDialog.open||remoteDialog.open){e.preventDefault();tell("Сначала завершите текущую операцию редактора.");return;}
+  if(busy||importPosition||importDialog.open||box.querySelector("[data-rich-photo-dialog]").open||linkDialog.open||svgDialog.open||galleryDialog.open||remoteDialog.open||noteDialog.open){e.preventDefault();tell("Сначала завершите текущую операцию редактора.");return;}
   if(sourceActive()){
     if(sourceApproved===null||sourceApproved.source!==sourceText.value){
       e.preventDefault();void prepareSourceSubmit(e.submitter);return;
     }
     html.value=sourceApproved.html;plain.value=sourceApproved.text;mode.value="1";return;
   }
-  pickFigure(null);const content=surface.innerHTML;
+  pickFigure(null);refreshNotes();const content=surface.innerHTML;
   if(new Blob([content]).size>4*1024*1024){e.preventDefault();tell("Текст с изображениями превышает 4 МБ.");return;}
   html.value=content;plain.value=surface.innerText;mode.value="1";
 });
-plain.hidden=true;box.hidden=false;mode.value="1";
+plain.hidden=true;box.hidden=false;mode.value="1";refreshNotes();
 })();

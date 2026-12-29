@@ -51,6 +51,19 @@ script = r"""
  sent=null;document.querySelector('[data-rich-import-ok]').click();await new Promise(resolve=>setTimeout(resolve,100));
  check(sent?.get('source').includes('<h2>Новый</h2>')&&sent.get('source').includes('<strong>Жирный</strong>'),'Markdown source converted before import');
  check(s.textContent.includes('До')&&s.querySelector('h2'),'Markdown insertion');
+ // Footnotes insert after selection and preserve selected text.
+ s.innerHTML='<p>До После</p>';const noteNode=s.querySelector('p').firstChild;
+ selection(noteNode,0,noteNode,2);document.querySelector('[data-action=footnote]').click();
+ check(document.querySelector('[data-note-dialog]').open,'note dialog opens');
+ document.querySelector('[data-note-text]').value='Источник <пример>';
+ document.querySelector('[data-note-save]').click();
+ check(s.textContent==='До[1] После'&&s.querySelector('sup').dataset.note==='Источник <пример>','note inserted after selection and escaped');
+ await new Promise(resolve=>setTimeout(resolve,0));
+ check(document.querySelector('[data-note-preview]').textContent.includes('Источник <пример>'),'endnote preview');
+ const ref=s.querySelector('sup');ref.click();document.querySelector('[data-note-text]').value='Изменено';document.querySelector('[data-note-save]').click();
+ check(s.querySelector('sup').dataset.note==='Изменено','edit existing note');
+ s.querySelector('sup').click();document.querySelector('[data-note-delete]').click();
+ check(!s.querySelector('sup')&&s.textContent.includes('До После'),'delete note without removing prose');
  document.body.dataset.result='PASS';
 })().catch(error=>{document.body.dataset.result='FAIL';document.body.dataset.error=error.message;});
 """

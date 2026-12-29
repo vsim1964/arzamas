@@ -133,7 +133,7 @@ function rich_classes(DOMElement $node,string $tag): array
     return array_values(array_unique($classes));
 }
 
-function rich_node(DOMNode $node,int $depth,int &$count,int &$images,bool $public=false,array $sourceImages=[]): string
+function rich_node(DOMNode $node,int $depth,int &$count,int &$images,int &$notes,bool $public=false,array $sourceImages=[]): string
 {
     if(++$count>50000||$depth>80){throw new InvalidArgumentException('Слишком сложная структура текста.');}
     if($node instanceof DOMText){return e($node->nodeValue);}
@@ -143,6 +143,14 @@ function rich_node(DOMNode $node,int $depth,int &$count,int &$images,bool $publi
     if(in_array($original,['script','style','iframe','object','embed','svg','math','template','noscript','textarea','xmp','plaintext','head','title','link','meta','form','input','button','select','video','audio','canvas'],true)){return '';}
     $tag=match($original){'b'=>'strong','i'=>'em','strike','del'=>'s','font'=>'span','center'=>'div',default=>$original};
     $allowed=['p','div','br','h1','h2','h3','h4','h5','h6','strong','em','u','s','sub','sup','span','mark','blockquote','pre','code','ul','ol','li','hr','a','table','thead','tbody','tfoot','tr','td','th','caption','figure','figcaption','img','font'];
+    // Footnotes are atomic, plain-text annotations. Never trust their displayed number
+    // or accept arbitrary fragment IDs, markup, or event handlers from imported HTML.
+    if($tag==='sup'&&in_array('rich-footnote',preg_split('/\s+/',$node->getAttribute('class'),-1,PREG_SPLIT_NO_EMPTY)?:[],true)&&$node->hasAttribute('data-note')){
+        $note=trim($node->getAttribute('data-note'));
+        if($note===''){return '';}
+        if(strlen($note)>16000||++$notes>500){throw new InvalidArgumentException('Допускается до 500 сносок, каждая объёмом до 16 КБ.');}
+        return '<sup class="rich-footnote" data-note="'.e($note).'"'.($public?'':' contenteditable="false"').'>['.$notes.']</sup>';
+    }
     $attrs='';
     if($tag==='img'){
         $srcValue=$node->getAttribute('src');
@@ -185,7 +193,7 @@ function rich_node(DOMNode $node,int $depth,int &$count,int &$images,bool $publi
     if($classes){$attrs.=' class="'.e(implode(' ',array_unique($classes))).'"';}
     if(in_array($tag,['img','br','hr'],true)){return '<'.$tag.$attrs.'>';}
     $children='';
-    foreach($node->childNodes as $child){$children.=rich_node($child,$depth+1,$count,$images,$public,$sourceImages);}
+    foreach($node->childNodes as $child){$children.=rich_node($child,$depth+1,$count,$images,$notes,$public,$sourceImages);}
     if(!in_array($tag,$allowed,true)){return $children;}
     $style=rich_style($node);
     $decor=$style['text-decoration-line']??$style['text-decoration']??'';
@@ -220,9 +228,42 @@ function rich_source_images(string $json): array
 
 function rich_clean(string $html,bool $public=false,array $sourceImages=[]): string
 {
-    $doc=rich_document($html);$body=$doc->getElementsByTagName('body')->item(0);$result='';$count=0;$images=0;
-    if($body){foreach($body->childNodes as $child){$result.=rich_node($child,0,$count,$images,$public,$sourceImages);}}
+    $doc=rich_document($html);$body=$doc->getElementsByTagName('body')->item(0);$result='';$count=0;$images=0;$notes=0;
+    if($body){foreach($body->childNodes as $child){$result.=rich_node($child,0,$count,$images,$notes,$public,$sourceImages);}}
     if(strlen($result)>rich_limit()){throw new InvalidArgumentException('Объём форматированного текста превышает 4 МБ.');}
+    return $result;
+}
+
+
+// Transform only sanitizer-produced markers into document-local links and a note list.
+// The stored HTML remains unchanged; IDs are scoped to the article, not the site URL.
+function rich_footnotes_public(string $html,int $materialId): string
+{
+    if(!str_contains($html,'class="rich-footnote"')){return $html;}
+    $doc=rich_document($html);$body=$doc->getElementsByTagName('body')->item(0);
+    if(!$body){return $html;}
+    $xpath=new DOMXPath($doc);
+    $refs=$xpath->query('.//sup[@class="rich-footnote"][@data-note]',$body);
+    if(!$refs||!$refs->length){return $html;}
+    $section=$doc->createElement('div');$section->setAttribute('class','rich-footnotes');
+    $heading=$doc->createElement('p');$heading->append($doc->createElement('strong','Примечания'));$section->append($heading);
+    $list=$doc->createElement('ol');$section->append($list);
+    foreach($refs as $i=>$marker){
+        $n=$i+1;$base='cms-note-'.$materialId.'-'.$n;
+        $note=$marker->getAttribute('data-note');$marker->removeAttribute('data-note');$marker->removeAttribute('contenteditable');
+        // An imported marker in a hyperlink is moved immediately after that link.
+        for($parent=$marker->parentNode;$parent&&$parent!==$body;$parent=$parent->parentNode){
+            if($parent instanceof DOMElement&&strtolower($parent->tagName)==='a'){$parent->parentNode->insertBefore($marker,$parent->nextSibling);break;}
+        }
+        while($marker->firstChild){$marker->removeChild($marker->firstChild);}
+        $ref=$doc->createElement('a','['.$n.']');$ref->setAttribute('id',$base.'-ref');$ref->setAttribute('href','#'.$base);
+        $ref->setAttribute('aria-label','Примечание '.$n);$marker->append($ref);
+        $li=$doc->createElement('li');$li->setAttribute('id',$base);
+        $span=$doc->createElement('span');$span->append($doc->createTextNode($note));$li->append($span,$doc->createTextNode(' '));
+        $back=$doc->createElement('a','↩');$back->setAttribute('href','#'.$base.'-ref');$back->setAttribute('aria-label','Вернуться к сноске '.$n);$li->append($back);$list->append($li);
+    }
+    $body->append($section);$result='';
+    foreach($body->childNodes as $child){$result.=$doc->saveHTML($child);}
     return $result;
 }
 
@@ -244,7 +285,13 @@ function rich_text_node(DOMNode $node,int $depth=0,bool $omitImages=false): stri
 function rich_plain(string $clean): string
 {
     $doc=rich_document($clean);$body=$doc->getElementsByTagName('body')->item(0);
-    return $body?trim(str_replace("\u{00a0}",' ',rich_text_node($body))):'';
+    if(!$body){return '';}
+    $text=trim(str_replace("\u{00a0}",' ',rich_text_node($body)));
+    $notes=[];
+    foreach($body->getElementsByTagName('sup') as $node){
+        if($node->getAttribute('class')==='rich-footnote'&&$node->hasAttribute('data-note')){$notes[]=(count($notes)+1).'. '.$node->getAttribute('data-note');}
+    }
+    return $text.($notes?"\n\nПримечания\n".implode("\n",$notes):'');
 }
 
 // Public teasers are distinct from searchable text: illustrations are not prose.

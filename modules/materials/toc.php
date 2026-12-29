@@ -49,7 +49,8 @@ function material_rich_article(array $row,array $record): array
     $id=(int)$row['id'];
     $key=$id.':'.hash('sha256',$record['html']).':'.($row['status']??'').':'.($GLOBALS['cms_render_theme']??'');
     if(!isset($cache[$key])){
-        $html=extension_filter_article(rich_clean($record['html'],true),$row,true);
+        $html=rich_footnotes_public(rich_clean($record['html'],true),$id);
+        $html=extension_filter_article($html,$row,true);
         try{$cache[$key]=material_toc_document($html,$id);}
         catch(Throwable $error){
             error_log('CMS material TOC: '.get_class($error));

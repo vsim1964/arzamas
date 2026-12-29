@@ -9,11 +9,12 @@ try{
     $selectedTerms=managed_filter_ids($_GET['term']??[]);
     $selectedStatuses=managed_filter_statuses($_GET['status']??[]);
     $size=is_string($_GET['size']??null)&&in_array($_GET['size'],['100','250','all'],true)?$_GET['size']:'100';
+    $sort=managed_catalog_sort($_GET['sort']??null);
     $types=content_types();$vocabularies=vocabularies();$termGroups=[];
     foreach($vocabularies as $v){$termGroups[]=['id'=>$v['id'],'label'=>$v['label'],'terms'=>taxonomy_tree(vocabulary_terms((int)$v['id']))];}
-    $catalog=managed_catalog($user,$selectedTypes,$selectedTerms,$selectedStatuses,max(1,material_id($_GET['page']??'1')),$size);
+    $catalog=managed_catalog($user,$selectedTypes,$selectedTerms,$selectedStatuses,max(1,material_id($_GET['page']??'1')),$size,$sort);
     $rows=$catalog['rows'];$page=$catalog['page'];
-    $params=['type'=>$selectedTypes,'term'=>$selectedTerms,'status'=>$selectedStatuses,'size'=>$size];
+    $params=['type'=>$selectedTypes,'term'=>$selectedTerms,'status'=>$selectedStatuses,'size'=>$size,'sort'=>$sort];
     $returnQuery=http_build_query($params+['page'=>$page]);
     start_session();$statusNotice=$_SESSION['material_catalog_notice']??null;unset($_SESSION['material_catalog_notice']);
 }catch(Throwable $error){unavailable($error);}
@@ -42,6 +43,7 @@ page_start('Управление материалами',true,['scope'=>'materia
 <?php foreach(material_statuses() as $status=>$label): ?><label class="checkbox-label"><input type="checkbox" name="status[]" value="<?= e($status) ?>"<?= in_array($status,$selectedStatuses,true)?' checked':'' ?>> <?= e($label) ?></label><?php endforeach; ?>
 </div></details>
 <div class="catalog-size"><label for="size">На странице</label><select id="size" name="size"><?php foreach(['100'=>'100','250'=>'250','all'=>'Все'] as $key=>$label): ?><option value="<?= e($key) ?>"<?= $size===(string)$key?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
+<div class="catalog-size"><label for="sort">Сортировка</label><select id="sort" name="sort"><?php foreach(managed_catalog_sorts() as $key=>$label): ?><option value="<?= e($key) ?>"<?= $sort===$key?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
 <div class="catalog-filter-actions"><button type="submit">Показать</button><a href="<?= e(url('admin/materials.php')) ?>">Сбросить</a></div>
 </form>
 <p class="muted catalog-count">Найдено: <?= e($catalog['total']) ?><?php if($rows): ?> · Показано <?= e($catalog['offset']+1) ?>–<?= e($catalog['offset']+count($rows)) ?><?php endif; ?></p>
@@ -65,7 +67,7 @@ page_start('Управление материалами',true,['scope'=>'materia
 <button type="submit" disabled>Проверить преобразование</button>
 </form></details>
 <?php endif; ?>
-<div class="table-wrap"><table class="managed-catalog-table"><thead><tr><?php bulk_header($bulkForm); ?><th>№</th><th>Заголовок материала</th><th>Тип материала</th><th>Термины материала</th><th>Статус</th><th>Действия</th></tr></thead><tbody>
+<div class="table-wrap"><table class="managed-catalog-table"><thead><tr><?php bulk_header($bulkForm); ?><th>№</th><th>Заголовок материала</th><th>Тип материала</th><th>Термины материала</th><th>Статус</th><th>Создан</th><th>Действия</th></tr></thead><tbody>
 <?php foreach($rows as $index=>$row): $id=(int)$row['id'];$canRead=material_can_read($user,$row,(int)$row['type_id']); ?>
 <tr id="material-<?= e($id) ?>"><?php bulk_checkbox($bulkForm,$id,$row['title'],is_superadmin($user)||material_permission($user,'edit',$row,(int)$row['type_id'])||material_permission($user,'delete',$row,(int)$row['type_id'])||material_has_status_action($user,$row,(int)$row['type_id'])); ?>
 <td class="catalog-number"><?= e($catalog['offset']+$index+1) ?></td>
@@ -74,6 +76,7 @@ page_start('Управление материалами',true,['scope'=>'materia
 <td class="catalog-terms"><?php $groups=[];foreach($catalog['terms'][$id]??[] as $term){$vid=(int)$term['vocabulary_id'];$groups[$vid]['label']=$term['vocabulary_label'];$groups[$vid]['terms'][]=$term;}
 if(!$groups): ?><span class="muted">—</span><?php else: foreach($groups as $group): ?><div><strong><?= e($group['label']) ?>:</strong> <?php foreach($group['terms'] as $j=>$term): ?><?= $j?', ':'' ?><a href="<?= e(url('admin/materials.php?'.http_build_query(array_replace($params,['term'=>[(int)$term['id']]])))) ?>"><?= e($term['label']) ?></a><?php endforeach; ?></div><?php endforeach; endif; ?></td>
 <td><span class="status <?= e($row['status']) ?>"><?= e(material_statuses()[$row['status']]??$row['status']) ?></span></td>
+<td><time datetime="<?= e(str_replace(" ","T",$row['created_at'])) ?>"><?= e(date("d.m.Y H:i",strtotime($row['created_at']))) ?></time></td>
 <td class="actions"><?php render_material_actions($user,$row,(int)$row['type_id'],false,$returnQuery); ?><?php if(is_superadmin($user)): ?><a href="<?= e(url('admin/material-key.php?id='.$id)) ?>">Системное имя</a> <a href="<?= e(url('admin/materials-export.php?id='.$id)) ?>">Экспорт</a><?php endif; ?><?php if(material_permission($user,'delete',$row,(int)$row['type_id'])): ?><a class="danger-link" href="<?= e(url('admin/material-delete.php?id='.$id)) ?>">Удалить</a><?php endif; ?></td></tr>
 <?php endforeach; ?></tbody></table></div>
 <?php if(count($rows)>5000): ?><p class="muted">За одну массовую операцию можно обработать до 5000 материалов. Уточните фильтры или выберите часть строк.</p><?php endif; ?>

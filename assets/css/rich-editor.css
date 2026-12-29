@@ -216,3 +216,16 @@ html.cms-image-viewer-open{overflow:hidden}
 .rich-content .rich-highlight-cfe2f3{background:#cfe2f3}
 .rich-content .rich-highlight-fff2cc{background:#fff2cc}
 .rich-import-dialog{width:min(760px,calc(100% - 32px))}
+
+/* Endnotes follow the article's normal typography and theme colors. */
+.rich-surface sup.rich-footnote{cursor:pointer;color:var(--cms-accent,currentColor);font-weight:600;white-space:nowrap}
+.rich-footnote a{white-space:nowrap}
+.rich-footnotes,.rich-note-preview{clear:both;margin:1.5em 0 0;padding-top:1em;border-top:1px solid currentColor}
+.rich-footnotes ol,.rich-note-preview ol{padding-inline-start:1.6em}
+.rich-footnotes li,.rich-note-preview li{margin:.4em 0;overflow-wrap:anywhere}
+.rich-footnotes li span{white-space:pre-wrap}
+.rich-footnotes li:target{outline:2px solid currentColor;outline-offset:3px}
+.rich-note-preview{padding:12px 16px;font-size:.94em}
+.rich-note-preview li{white-space:pre-wrap}
+.rich-note-edit{font-size:.85em;margin-inline-start:.5em}
+.rich-toolbar [data-action="footnote"]{width:auto;padding-inline:8px;font-size:13px}
