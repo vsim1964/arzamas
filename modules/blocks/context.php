@@ -12,6 +12,29 @@ function context_material_fields(array $fields): array
     }
     return ['info'=>$info,'links'=>$links,'subtitle'=>$subtitle];
 }
+// Resolve the exact public value used by an independent field block.
+function context_material_individual_field(array $block,array $fields,array $settings): ?array
+{
+    switch($block['kind']){
+        case 'material_common_field':
+            return common_field_public_value($fields,(string)($block['body']??''),$settings);
+        case 'material_field':
+            foreach($fields as $f){if((int)$f['id']===material_id($block['body']??'')){return $f;}}
+            break;
+        case 'material_subtitle':
+            foreach($fields as $f){
+                if(($f['machine_name']??'')==='subtitle'&&in_array($f['field_type'],['text','textarea'],true)){return $f;}
+            }
+            break;
+    }
+    return null;
+}
+function render_material_individual_field(string $kind,array $field): void
+{
+    if($kind==='material_subtitle'){
+        if(trim($field['field_value'])!==''){echo '<p class="material-subtitle">'.e($field['field_value']).'</p>';}
+    }else{render_public_fields([$field],theme_render_option('field_paragraphs'),false);}
+}
 function render_context_block(array $block,array $context): void
 {
     $kind=$block['kind'];
@@ -20,9 +43,6 @@ function render_context_block(array $block,array $context): void
     switch($kind){
         case 'material_title':
             $tag=($context['layout_mode']??'')==='blocks'?'h1':'h2';echo '<'.$tag.' class="context-object-title">'.e($row['title']).'</'.$tag.'>';break;
-        case 'material_subtitle':
-            $parts=context_material_fields($source['fields']??[]);
-            if(trim($parts['subtitle'])!==''){echo '<p class="material-subtitle">'.e($parts['subtitle']).'</p>';}break;
         case 'material_summary':
             if(trim((string)($row['summary']??''))!==''){echo '<p class="excerpt">'.e($row['summary']).'</p>';}break;
         case 'material_date':
@@ -35,10 +55,10 @@ function render_context_block(array $block,array $context): void
         case 'material_status':
             echo '<p>'.e(material_statuses()[$row['status']]??'').'</p>';break;
         case 'material_common_field':
-            $field=common_field_public_value($source['fields']??[],(string)$block['body'],site_settings());
-            if($field){render_public_fields([$field],theme_render_option('field_paragraphs'),false);}break;
         case 'material_field':
-            foreach($source['fields']??[] as $field){if((int)$field['id']===material_id($block['body']??'')){render_public_fields([$field],theme_render_option('field_paragraphs'),false);break;}}break;
+        case 'material_subtitle':
+            $field=context_material_individual_field($block,$source['fields']??[],$kind==='material_common_field'?site_settings():[]);
+            if($field){render_material_individual_field($kind,$field);}break;
         case 'material_text':
             render_article_body($row);break;
         case 'material_toc':

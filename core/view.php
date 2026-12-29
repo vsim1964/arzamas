@@ -19,8 +19,8 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
         $context['layout_appearance']=$layout['appearance'];
         $context['layout_has_material_parts']=false;foreach($layout['rows'] as $r){if($r['kind']==='material_title'&&$r['enabled']&&$r['block_enabled']){$context['layout_has_material_parts']=true;break;}}
         $context['layout_has_alphabet']=false;foreach($layout['rows'] as $r){if($r['kind']==='alphabet'&&$r['enabled']&&$r['block_enabled']){$context['layout_has_alphabet']=true;break;}}
-        $renderedKinds=[];$regionParts=[];
-        $regions=prepare_public_regions($context,$layout['rows'],$renderedKinds,$regionParts);
+        $renderedKinds=[];$regionParts=[];$placedFieldIds=[];
+        $regions=prepare_public_regions($context,$layout['rows'],$renderedKinds,$regionParts,$placedFieldIds);
         // Never replace the native content if a mandatory renderer produced no output.
         if($layout['mode']==='blocks'&&!layout_render_complete($context['scope'],$renderedKinds)){
             if(page_presentation_is_preview()){page_presentation_preview_error('Обязательный блок не вывел содержимое. Проверьте компоновку.');}
@@ -29,13 +29,13 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
             continue;
         }
         $columns=region_columns($regions);
-        $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>true,'context'=>$context,'layout_mode'=>$layout['mode'],'layout_level'=>$layout['level'],'layout_id'=>$layout['id'],'region_parts'=>$regionParts,'rendered_kinds'=>$renderedKinds];
+        $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>true,'context'=>$context,'layout_mode'=>$layout['mode'],'layout_level'=>$layout['level'],'layout_id'=>$layout['id'],'region_parts'=>$regionParts,'rendered_kinds'=>$renderedKinds,'material_explicit_field_ids'=>$placedFieldIds];
         require CMS_ROOT.'/themes/base/templates/layout-start.php';image_report_render();return;
     }
-    $renderedKinds=[];
-    $regions=$themed?prepare_site_menus(prepare_public_regions($context,null,$renderedKinds)):[];
+    $renderedKinds=[];$placedFieldIds=[];
+    $regions=$themed?prepare_site_menus(prepare_public_regions($context,null,$renderedKinds,placedFieldIds:$placedFieldIds)):[];
     $columns=region_columns($regions);
-    $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>$themed,'context'=>$context,'rendered_kinds'=>$renderedKinds];
+    $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>$themed,'context'=>$context,'rendered_kinds'=>$renderedKinds,'material_explicit_field_ids'=>$placedFieldIds];
     $navUser=null;
     if($admin&&installed()){try{$navUser=current_user();}catch(Throwable $error){error_log('CMS navigation: '.get_class($error));}}
     require theme_template('page-start');

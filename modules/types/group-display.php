@@ -57,6 +57,11 @@ function field_group_filter(array $fields,array $settings): array
 {
     return array_values(array_filter($fields,static fn($field)=>field_group_included($settings,(int)$field['id'])));
 }
+// IDs claimed by rendered independent blocks are excluded only for this page.
+function field_exclude_placed(array $fields,array $placedIds): array
+{
+    return array_values(array_filter($fields,static fn($field)=>!isset($placedIds[(int)$field['id']])));
+}
 function type_group_public_ids(array $fields): array
 {
     return array_values(array_map(static fn($field)=>(int)$field['id'],array_filter($fields,static fn($field)=>!empty($field['public_flag']))));

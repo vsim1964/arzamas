@@ -35,10 +35,36 @@ function field_display_block_plan(array $blocks,array $context,array $groups): a
     return [$out,true];
 }
 
+// Resolve and render independent field blocks before planning automatic output.
+// Cache the inner HTML to avoid a second render; only successful blocks claim values.
+function field_independent_block_plan(array $blocks,array $context,array $settings,array $placementSettings): array
+{
+    $claimed=[];
+    foreach($blocks as &$block){
+        if(!in_array($block['kind'],['material_field','material_common_field','material_subtitle'],true)||!block_matches($block,$context)){continue;}
+        $level=ob_get_level();ob_start();
+        try{
+            $block['options']=block_options($block['options']??$placementSettings['placement_options_'.($block['placement_id']??0)]??[]);
+            $field=context_material_individual_field($block,$context['source']['fields']??[],$settings);
+            if($field){render_material_individual_field($block['kind'],$field);}
+            $html=(string)ob_get_clean();
+            $block['independent_field_html']=$html;
+            if($field&&trim($html)!==''){$claimed[(int)$field['id']]=true;}
+        }catch(Throwable $error){
+            while(ob_get_level()>$level){ob_end_clean();}
+            $block['independent_field_html']='';
+            error_log('CMS independent field '.(int)$block['id'].': '.get_class($error));
+        }
+    }
+    unset($block);
+    return [$blocks,$claimed];
+}
+
 // Build region contents before the outer layout is emitted. A broken block
 // never prevents the main page from being displayed.
-function prepare_public_regions(array $context,?array $placements=null,?array &$renderedKinds=null,?array &$regionParts=null): array
+function prepare_public_regions(array $context,?array $placements=null,?array &$renderedKinds=null,?array &$regionParts=null,?array &$placedFieldIds=null): array
 {
+    $placedFieldIds=[];
     $regions=region_empty_map($context);
     if(!$context||!installed()){return $regions;}
     try{
@@ -49,7 +75,10 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
     }catch(Throwable $error){error_log('CMS blocks: '.get_class($error));return $regions;}
     $fieldContext=$context;
     if(($context['source']['kind']??null)==='material'){
-        $allFields=$context['source']['fields']??[];
+        [$blocks,$placedFieldIds]=field_independent_block_plan($blocks,$context,$fieldSettings,$settings);
+        $context['material_explicit_field_ids']=$placedFieldIds;
+        $allFields=field_exclude_placed($context['source']['fields']??[],$placedFieldIds);
+        $fieldContext['source']['fields']=$allFields;
         $included=field_group_filter($allFields,$fieldSettings);
         $groups=field_display_groups($included,$fieldSettings);
         if(count($groups['legacy'])!==count($included)){
@@ -73,6 +102,8 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             $block['options']=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
             if(isset($block['auto_field'])){
                 render_positioned_fields([$block['auto_field']],$block['auto_position'],theme_render_option('field_paragraphs'));
+            }elseif(isset($block['independent_field_html'])){
+                echo $block['independent_field_html'];
             }elseif($block['kind']==='text'){
                 ?><div class="block-text"><?php foreach(preg_split('/\R[ \t]*\R/u',trim($block['body']))?:[] as $part): ?><p><?= e($part) ?></p><?php endforeach; ?></div><?php
             }elseif($block['kind']==='html'){
@@ -100,7 +131,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             }elseif(isset(block_registry()[$block['kind']]['extension'])){
                 extension_render_block($block,$context);
             }elseif(block_context_kind($block['kind'])!==null){
-                render_context_block($block,in_array($block['kind'],['material_field','material_common_field','material_fields','material_subtitle','material_outgoing','material_toc'],true)?$fieldContext:$context);
+                render_context_block($block,in_array($block['kind'],['material_fields','material_outgoing','material_toc'],true)?$fieldContext:$context);
             }else{
                 render_library_block($block,$context);
             }

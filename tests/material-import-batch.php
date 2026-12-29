@@ -138,24 +138,77 @@ try{
         $positionBlocks[]=array_replace(block_definition_defaults(),placement_defaults(),['id'=>$i+100,'kind'=>$spec[0],'region'=>$spec[1],'label'=>$spec[0],'body'=>(string)$positionField,'block_enabled'=>1,'show_title'=>0]);
     }
     $positionContext['layout_mode']='blocks';
-    $rendered=[];$parts=[];
-    $positionRegions=prepare_public_regions($positionContext,$positionBlocks,$rendered,$parts);
-    $positionHtml=implode('', $positionRegions);
-    expect(substr_count($positionHtml,'AUTHOR-POSITION-TEST')===1&&str_contains($positionRegions['page_header'],'AUTHOR-POSITION-TEST')&&
-        str_contains($positionRegions['content'],'BODY-POSITION-TEST')&&layout_render_complete('material',$rendered),'automatic author in complete block layout without direct or grouped duplicate');
+    $rendered=[];$parts=[];$claimed=[];
+    $positionBlocks[3]['body']='';
+    $automaticBlocks=array_slice($positionBlocks,0,4);
+    $positionRegions=prepare_public_regions($positionContext,$automaticBlocks,$rendered,$parts,$claimed);
+    expect(substr_count(implode('',$positionRegions),'AUTHOR-POSITION-TEST')===1&&str_contains($positionRegions['page_header'],'AUTHOR-POSITION-TEST')&&!$claimed,'automatic position without independent block');
+    // Independent placement wins over every automatic position, even if the
+    // group has its own composition and happens to precede the block.
+    $positionBlocks[4]['region']='page_bottom';
+    $positionBlocks[4]['label']='HIDDEN AUTHOR LABEL';
+    $positionBlocks[3]['options']=['group'=>['mode'=>'all','fields'=>[]]];
+    foreach(array_keys(field_display_positions()) as $position){
+        field_display_save($pdo,$positionField,$position);
+        $rendered=[];$parts=[];
+        $positionRegions=prepare_public_regions($positionContext,$positionBlocks,$rendered,$parts,$claimed);
+        $positionHtml=implode('', $positionRegions);
+        expect(substr_count($positionHtml,'AUTHOR-POSITION-TEST')===1&&str_contains($positionRegions['page_bottom'],'AUTHOR-POSITION-TEST')&&
+            !str_contains($positionHtml,'HIDDEN AUTHOR LABEL')&&!str_contains($positionHtml,'<dt>Author</dt>')&&$claimed===[$positionField=>true]&&
+            str_contains($positionRegions['content'],'BODY-POSITION-TEST')&&layout_render_complete('material',$rendered),'independent block wins over '.$position);
+    }
+    // Legacy group also yields to an explicit placement.
+    field_display_save($pdo,$positionField,'legacy');
+    $defaultGroup=$positionBlocks;unset($defaultGroup[3]['options']);
+    $positionRegions=prepare_public_regions($positionContext,$defaultGroup,placedFieldIds:$claimed);
+    expect(substr_count(implode('',$positionRegions),'AUTHOR-POSITION-TEST')===1&&str_contains($positionRegions['page_bottom'],'AUTHOR-POSITION-TEST'),'default group yields to explicit block');
+    field_display_save($pdo,$positionField,'header');
+    $disabled=$positionBlocks;$disabled[4]['enabled']=0;
+    $positionRegions=prepare_public_regions($positionContext,$disabled,placedFieldIds:$claimed);
+    expect(!$claimed&&str_contains($positionRegions['page_header'],'AUTHOR-POSITION-TEST'),'disabled placement restores automatic position');
+    $wrongType=$positionBlocks;$wrongType[4]['material_type_id']=$positionType+999;
+    $positionRegions=prepare_public_regions($positionContext,$wrongType,placedFieldIds:$claimed);
+    expect(!$claimed&&str_contains($positionRegions['page_header'],'AUTHOR-POSITION-TEST'),'nonmatching placement does not suppress field');
+    // Common block resolves the current attachment; a manually placed
+    // subtitle uses the same precedence without changing other settings.
+    $key=common_field_promote($pdo,$positionField);
+    $common=$positionBlocks;$common[4]['kind']='material_common_field';$common[4]['body']=$key;$common[4]['show_title']=1;
+    $positionRegions=prepare_public_regions($positionContext,$common,placedFieldIds:$claimed);
+    expect($claimed===[$positionField=>true]&&substr_count(implode('',$positionRegions),'AUTHOR-POSITION-TEST')===1&&
+        str_contains($positionRegions['page_bottom'],'HIDDEN AUTHOR LABEL'),'common field block wins and displayed block title works');
+    $subtitleContext=$positionContext;$subtitleContext['source']['fields'][0]['machine_name']='subtitle';
+    $subtitle=$positionBlocks;$subtitle[4]['kind']='material_subtitle';$subtitle[4]['body']='';
+    $positionRegions=prepare_public_regions($subtitleContext,$subtitle,placedFieldIds:$claimed);
+    expect($claimed===[$positionField=>true]&&str_contains($positionRegions['page_bottom'],'class="material-subtitle"')&&
+        substr_count(implode('',$positionRegions),'AUTHOR-POSITION-TEST')===1,'semantic subtitle wins');
+    $positionRegions=prepare_public_regions($positionContext,$subtitle,placedFieldIds:$claimed);
+    expect(!$claimed&&str_contains($positionRegions['page_header'],'AUTHOR-POSITION-TEST'),'unbound semantic subtitle preserves automatic output');
+    // Group exclusion is not a public permission; explicit placement still works.
+    field_group_save($pdo,$positionField,false);
+    $positionRegions=prepare_public_regions($positionContext,$positionBlocks,placedFieldIds:$claimed);
+    expect($claimed===[$positionField=>true]&&substr_count(implode('',$positionRegions),'AUTHOR-POSITION-TEST')===1,'group-excluded public field still renders independently');
+    field_group_save($pdo,$positionField,true);
     $positionContext['layout_mode']='native';
-    $nativeRegions=prepare_public_regions($positionContext,array_slice($positionBlocks,3));
-    expect(!str_contains(implode('',$nativeRegions),'AUTHOR-POSITION-TEST'),'native mode does not duplicate automatic field in manual blocks');
-    $nativeHtml=(static function(array $row,array $type,array $fields,array $regions): string{
+    $nativeBlocks=array_slice($positionBlocks,3);$nativeBlocks[1]['region']='material_header';
+    $nativeRegions=prepare_public_regions($positionContext,$nativeBlocks,placedFieldIds:$claimed);
+    expect(str_contains($nativeRegions['material_header'],'AUTHOR-POSITION-TEST')&&!str_contains($nativeRegions['after_content'],'AUTHOR-POSITION-TEST'),'native mode independent placement wins');
+    $nativeRender=static function(array $row,array $type,array $fields,array $regions,array $claimed): string{
         $previous=$GLOBALS['cms_page_layout']??null;
-        $GLOBALS['cms_page_layout']=['regions'=>$regions];$terms=[];$related=[];$relatedPage=1;
+        $GLOBALS['cms_page_layout']=['regions'=>$regions,'material_explicit_field_ids'=>$claimed];$terms=[];$related=[];$relatedPage=1;
         ob_start();
         try{require CMS_ROOT.'/themes/base/templates/material.php';return (string)ob_get_clean();}
         finally{if($previous===null){unset($GLOBALS['cms_page_layout']);}else{$GLOBALS['cms_page_layout']=$previous;}}
-    })($positionRow,content_type($positionType),$positionFields,$nativeRegions);
-    expect(substr_count($nativeHtml,'AUTHOR-POSITION-TEST')===1&&strpos($nativeHtml,'AUTHOR-POSITION-TEST')<strpos($nativeHtml,'BODY-POSITION-TEST'),'native article places author before body exactly once');
+    };
+    $nativeHtml=$nativeRender($positionRow,content_type($positionType),$positionFields,$nativeRegions,$claimed);
+    expect(substr_count($nativeHtml,'AUTHOR-POSITION-TEST')===1&&strpos($nativeHtml,'AUTHOR-POSITION-TEST')<strpos($nativeHtml,'BODY-POSITION-TEST'),'native article respects manual position without duplicate');
+    $nativeRegions=prepare_public_regions($positionContext,[],placedFieldIds:$claimed);
+    $nativeHtml=$nativeRender($positionRow,content_type($positionType),$positionFields,$nativeRegions,$claimed);
+    expect(!$claimed&&substr_count($nativeHtml,'AUTHOR-POSITION-TEST')===1&&strpos($nativeHtml,'AUTHOR-POSITION-TEST')<strpos($nativeHtml,'BODY-POSITION-TEST'),'removing block restores native automatic position');
     $pdo->prepare('UPDATE cms_content_fields SET public_flag=0 WHERE id=?')->execute([$positionField]);
     expect(public_field_values($positionId)===[],'private positioned field is omitted from public source');
+    $positionContext['source']['fields']=public_field_values($positionId);
+    $privateRegions=prepare_public_regions($positionContext,$positionBlocks,placedFieldIds:$claimed);
+    expect(!$claimed&&!str_contains(implode('',$privateRegions),'AUTHOR-POSITION-TEST'),'private field cannot be made public by placing a block');
     field_display_save($pdo,$positionField,'legacy');
     expect(field_display_position(site_settings(),$positionField)==='legacy','return to previous behavior clears stored position');
 
