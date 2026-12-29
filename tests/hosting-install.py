@@ -109,13 +109,31 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                 status,body,_=request('/admin/material-edit.php?type='+type_id)
                 check(status==200 and 'Импорт HTML-лонгрида' in body and '7S Longread' in body,'longread import in real editor')
                 csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',body)[1]
+                check(re.search(r'<option value="published"\s+selected',body) is not None and 'Создать черновик' in body and 'Отправить на редактуру' in body,'new publisher defaults to publication and has three choices')
+                revision=re.search(r'name="field_revision" value="([a-f0-9]+)"',body)[1]
+                # Put the newly seeded contextual TOC block in the active layout.
+                sql('''$id=$pdo->query("SELECT id FROM `$name`.cms_blocks WHERE kind='material_toc'")->fetchColumn();
+                    $layout=json_decode($pdo->query("SELECT value FROM `$name`.cms_settings WHERE name='layout_material_active'")->fetchColumn(),true);
+                    $layout['items'][]=['block_id'=>(int)$id,'region'=>'right','weight'=>30,'enabled'=>true,'show_title'=>true];
+                    $pdo->prepare("UPDATE `$name`.cms_settings SET value=? WHERE name='layout_material_active'")->execute([json_encode($layout)]);''')
+                for publication_status in ['published','review','draft']:
+                    test_title='Creation '+publication_status
+                    create=dict(csrf=csrf,title=test_title,body='',summary='',status=publication_status,material_date='2026-12-29',rich_mode='1',rich_html='<h2>Первый раздел</h2><h3>Детали</h3><h2>Второй раздел</h2>',field_revision=revision,form_complete='1')
+                    check(request('/admin/material-edit.php?type='+type_id,create)[0]==303,'create directly with status '+publication_status)
+                    mid=sql('echo $pdo->query("SELECT id FROM `$name`.cms_materials WHERE title=\''+test_title+'\' AND status=\''+publication_status+'\'")->fetchColumn();').strip()
+                    check(mid.isdigit(),'new status saved in database: '+publication_status)
+                    resp,article,_=request('/material.php?id='+mid+'&related_page=1')
+                    check(resp==(200 if publication_status=='published' else 404),'public visibility for '+publication_status)
+                    if publication_status=='published':
+                        links=re.findall(r'href="#(cms-toc-[^"]+)"',article)
+                        check('data-block-kind="material_toc"' in article and len(links)==3 and all(article.count('id="'+a+'"')==1 for a in links),'contextual outline links target public headings')
                 version=re.search(r'name="longread_version" value="([a-f0-9]+)"',body)[1]
                 source='<!doctype html><html><style>p{color:red}</style><p>LONGREAD-VISIBLE</p><script>let marker="LONGREAD-JS-ONLY";</script></html>'
                 preview=dict(csrf=csrf,mode='embedded',source=source)
                 check(request('/admin/longread-preview.php',dict(preview,csrf='invalid'))[0]==403,'preview requires valid CSRF')
                 status,body,_=request('/admin/longread-preview.php',preview)
                 check(status==200 and body==source and last_headers['Content-Security-Policy'].startswith('sandbox allow-scripts;'),'authenticated unsaved source is sandboxed')
-                data=dict(csrf=csrf,title='Longread test',body='INTRO',summary='',status='draft',material_date='2026-12-28',rich_mode='1',rich_html='<p>INTRO</p>',form_complete='1',longread_form='1',longread_version=version,longread_mode='embedded',longread_source=source)
+                data=dict(csrf=csrf,title='Longread test',body='INTRO',summary='',status='draft',material_date='2026-12-28',rich_mode='1',rich_html='<p>INTRO</p>',field_revision=revision,form_complete='1',longread_form='1',longread_version=version,longread_mode='embedded',longread_source=source)
                 check(request('/admin/material-edit.php?type='+type_id,data)[0]==303,'save longread with ordinary article')
                 mid=sql("""echo $pdo->query("SELECT id FROM `$name`.cms_materials WHERE title='Longread test'")->fetchColumn();""").strip()
                 frame='/material.php?id='+mid+'&longread_frame=1'

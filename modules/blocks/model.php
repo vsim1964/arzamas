@@ -35,6 +35,7 @@ function block_registry(): array
         'material_common_field'=>['label'=>'Общее поле','category'=>'Контекстные: материал','context'=>'material'],
         'material_field'=>['label'=>'Отдельное дополнительное поле','category'=>'Контекстные: материал','context'=>'material'],
         'material_text'=>['label'=>'Текст материала','category'=>'Контекстные: материал','context'=>'material'],
+        'material_toc'=>['label'=>'Оглавление материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_image'=>['label'=>'Основное изображение материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_sidebar_image'=>['label'=>'Прежнее дополнительное изображение материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_fields'=>['label'=>'Группа отображаемых полей','category'=>'Контекстные: материал','context'=>'material'],

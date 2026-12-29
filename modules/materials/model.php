@@ -23,6 +23,14 @@ function material_statuses(): array
     return ['draft'=>'Черновик','review'=>'Редактура','published'=>'Опубликовано'];
 }
 
+// A new material is not a status transition of an existing record.
+function material_creation_statuses(?array $user,int $typeId): array
+{
+    if($typeId<1||!has_permission($user,'create',$typeId)){return [];}
+    $options=['draft'=>'Создать черновик','review'=>'Отправить на редактуру'];
+    return has_permission($user,'publish',$typeId)?['published'=>'Опубликовать материал']+$options:$options;
+}
+
 function material_status_message(string $status): string
 {
     return match($status){

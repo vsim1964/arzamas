@@ -211,9 +211,8 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
             if(!$original||!material_permission($actor,'edit',$original,$typeId)){throw new InvalidArgumentException('Нет разрешения на редактирование материала.');}
         }elseif(!has_permission($actor,'create',$typeId)){throw new InvalidArgumentException('Нет разрешения на создание материала.');}
         if(!isset(material_statuses()[$data['status']])){throw new InvalidArgumentException('Некорректный статус.');}
-        $from=$id?$original['status']:'draft';
-        if(!$id&&$data['status']!=='draft'){throw new InvalidArgumentException('Новый материал сначала сохраняется как черновик.');}
-        if($data['status']!==$from&&!material_status_transition_allowed($from,$data['status'])){throw new InvalidArgumentException('Недопустимый переход между статусами.');}
+        if(!$id&&!isset(material_creation_statuses($actor,$typeId)[$data['status']])){throw new InvalidArgumentException('Нет разрешения на выбранный статус нового материала.');}
+        if($id&&$data['status']!==$original['status']&&!material_status_transition_allowed($original['status'],$data['status'])){throw new InvalidArgumentException('Недопустимый переход между статусами.');}
         if($data['status']==='published'&&!has_permission($actor,'publish',$typeId)){throw new InvalidArgumentException('Нет разрешения на публикацию.');}
         $record=$id?rich_record($id,true):null;$longread=$record['longread']??null;
         $changeLongread=array_key_exists('longread',$data);

@@ -5,7 +5,7 @@ declare(strict_types=1);
 function type_group_standard_defaults(array $settings,int $typeId): array
 {
     $metadata=type_metadata_options($settings,$typeId);
-    return ['title'=>true,'summary'=>true,'body'=>true,'image_name'=>true,'sidebar_image'=>true,
+    return ['title'=>true,'summary'=>true,'body'=>true,'toc'=>false,'image_name'=>true,'sidebar_image'=>true,
         'author_id'=>false,'material_date'=>$metadata['show_date'],'updated_at'=>false,'status'=>false,'type_label'=>$metadata['show_type']];
 }
 function type_group_standard_config(array $settings,int $typeId): ?array
@@ -81,12 +81,13 @@ function type_group_standard_block_kinds(array $settings,int $typeId,array $plac
 {
     if(!$fullLayout||type_group_standard_config($settings,$typeId)===null){return [];}
     $options=type_group_standard_options($settings,$typeId);
-    $map=['title'=>'material_title','summary'=>'material_summary','body'=>'material_text','image_name'=>'material_image',
+    $map=['title'=>'material_title','summary'=>'material_summary','body'=>'material_text','toc'=>'material_toc','image_name'=>'material_image',
         'sidebar_image'=>'material_sidebar_image','author_id'=>'material_author','material_date'=>'material_date',
         'updated_at'=>'material_updated','status'=>'material_status','type_label'=>'material_type_label'];
     $out=[];
     foreach($map as $key=>$kind){
         if(!$options[$key]||in_array($kind,$placed,true)){continue;}
+        if($key==='toc'&&!$options['body']&&!in_array('material_text',$placed,true)){continue;}
         if(in_array($key,['type_label','material_date'],true)&&in_array('material_metadata',$placed,true)){continue;}
         $out[]=$kind;
     }

@@ -41,6 +41,10 @@ function render_context_block(array $block,array $context): void
             foreach($source['fields']??[] as $field){if((int)$field['id']===material_id($block['body']??'')){render_public_fields([$field],theme_render_option('field_paragraphs'),false);break;}}break;
         case 'material_text':
             render_article_body($row);break;
+        case 'material_toc':
+            if((($context['layout_mode']??'native')!=='blocks'||($context['scope']??'')==='home')&&!in_array('material_text',$context['group_standard_placed']??[],true)
+                &&!type_group_standard_options($context['group_settings']??site_settings(),(int)($source['type']['id']??0))['body']){break;}
+            render_material_toc($row);break;
         case 'material_image':
             if(!empty($row['image_name'])){echo '<img class="article-image" src="'.e(url('image.php?id='.$id)).'" alt="'.e($row['title']).'">';}break;
         case 'material_sidebar_image':
@@ -56,6 +60,9 @@ function render_context_block(array $block,array $context): void
                 foreach(type_group_standard_block_kinds($settings,$typeId,$context['group_standard_placed']??[],($context['layout_mode']??'native')==='blocks') as $standardKind){
                     if($standardKind==='material_type_label'){
                         if(!empty($source['type']['label'])){echo '<p class="muted">'.e($source['type']['label']).'</p>';}
+                    }elseif($standardKind==='material_toc'){
+                        ob_start();render_context_block(array_replace($block,['kind'=>$standardKind]),$context);$toc=(string)ob_get_clean();
+                        if($toc!==''){echo '<h2>Оглавление</h2>'.$toc;}
                     }else{render_context_block(array_replace($block,['kind'=>$standardKind]),$context);}
                 }
             }

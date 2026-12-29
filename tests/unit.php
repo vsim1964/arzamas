@@ -142,6 +142,12 @@ $statusAuthor=['id'=>2,'role'=>'member','grants'=>['global'=>['edit_own'],'types
 $statusEditor=['id'=>2,'role'=>'member','grants'=>['global'=>['edit_own','publish'],'types'=>[]]];
 $statusPublisher=['id'=>2,'role'=>'member','grants'=>['global'=>['publish'],'types'=>[]]];
 $statusReview=array_replace($statusDraft,['status'=>'review']);
+check(array_keys(material_creation_statuses($statusAdmin,1))===['published','draft','review'],'new administrator material defaults to published');
+$creator=['id'=>2,'role'=>'member','grants'=>['global'=>[],'types'=>[1=>['create'],2=>['create','publish']]]];
+check(array_keys(material_creation_statuses($creator,1))===['draft','review'],'creator without publication permission defaults to draft');
+check(array_keys(material_creation_statuses($creator,2))===['published','draft','review'],'per-type publish permission');
+check(material_creation_statuses($creator,3)===[]&&material_creation_statuses(null,1)===[]&&material_creation_statuses($statusPublisher,1)===[],'cannot create without create permission');
+
 check(material_can_change_status($statusAdmin,$statusDraft,1,'review')&&material_can_change_status($statusAdmin,$statusReview,1,'published')&&material_can_change_status($statusAdmin,$statusPublished,1,'review'),'admin adjacent transitions');
 check(!material_can_change_status($statusAdmin,$statusDraft,1,'published')&&!material_can_change_status($statusAdmin,$statusPublished,1,'draft'),'even admin cannot skip review');
 check(!material_can_change_status(null,$statusReview,1,'published')&&!material_can_change_status($statusAuthor,$statusReview,1,'published')&&!material_can_change_status($statusPublisher,$statusReview,1,'published'),'publication requires edit and publish');
@@ -216,6 +222,12 @@ $groupSettings=['type_group_standard_7'=>'["summary","author_id"]','field_group_
 check(type_group_standard_options([],7)['title']&&!type_group_standard_options([],7)['author_id'],'legacy standard group defaults');
 check(!type_group_standard_options($groupSettings,7)['title']&&type_group_standard_options($groupSettings,7)['author_id']&&type_group_standard_options($groupSettings,8)['title'],'standard group per type');
 check(type_group_standard_block_kinds($groupSettings,7,['material_summary'],true)===['material_author'],'standard independent blocks avoid duplicates');
+$tocSettings=['type_group_standard_7'=>'["body","toc"]'];
+check(!type_group_standard_options([],7)['toc'],'upgrading does not automatically place an outline');
+check(type_group_standard_block_kinds($tocSettings,7,['material_text'],true)===['material_toc'],'computed outline can join group');
+check(type_group_standard_block_kinds($tocSettings,7,['material_text','material_toc'],true)===[],'explicit outline suppresses grouped copy');
+check(type_group_standard_block_kinds(['type_group_standard_7'=>'["toc"]'],7,[],true)===[],'outline without visible text is not shown in group');
+
 check(type_group_standard_block_kinds($groupSettings,7,[],false)===[]&&type_group_standard_block_kinds([],7,[],true)===[],'native and legacy blocks stay unchanged');
 check(array_column(field_group_filter([['id'=>9],['id'=>8],['id'=>10]],$groupSettings),'id')===[8,10],'group selection preserves order and independent fields');
 $fixtureFields=[['id'=>9,'public_flag'=>1],['id'=>10,'public_flag'=>0],['id'=>8,'public_flag'=>1]];

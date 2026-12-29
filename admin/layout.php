@@ -50,7 +50,11 @@ try{
             if(!in_array($action,['save','add','preset','complete','copy_parent'],true)||post_string('form_complete')!=='1'){throw new InvalidArgumentException('Форма передана не полностью.');}
             $raw=$_POST['items']??[];if(!is_array($raw)){throw new InvalidArgumentException('Некорректные размещения.');}
             if($action==='add'){
-                $blockId=material_id(post_string('add_block'));$region=post_string('add_region');$b=null;
+                $selection=post_string('add_block');$blockId=material_id($selection);$region=post_string('add_region');$b=null;
+                if($selection==='builtin_material_toc'&&in_array($scope,['material','home'],true)&&isset($regions[$region])){
+                    $blockId=material_toc_library_block();
+                    $library=block_library_list();
+                }
                 foreach($library as $candidate){if((int)$candidate['id']===$blockId){$b=$candidate;break;}}
                 if(!$b||!isset($regions[$region])){throw new InvalidArgumentException('Выберите блок и регион.');}
                 $weight=0;foreach($raw as $r){if(is_array($r)&&($r['region']??'')===$region){$weight=max($weight,(int)($r['weight']??0));}}
@@ -145,7 +149,7 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,$group?b
 </section><?php endforeach; ?>
 </div></section>
 <section class="panel"><h2>Добавить блок из библиотеки</h2>
-<?php if($scope==='material'): ?><p><a href="<?= e(url('admin/fields.php')) ?>" target="_blank" rel="noopener">Создать блок из отдельного поля ↗</a>. После создания блока перезагрузите страницу; несохранённые изменения формы будут потеряны.</p><?php endif; ?><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
+<?php if($scope==='material'): ?><p><a href="<?= e(url('admin/fields.php')) ?>" target="_blank" rel="noopener">Создать блок из отдельного поля ↗</a>. После создания блока перезагрузите страницу; несохранённые изменения формы будут потеряны.</p><?php endif; ?><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php if(in_array($scope,['material','home'],true)&&!array_filter($library,static fn($b)=>$b['kind']==='material_toc'&&!empty($b['enabled']))): ?><option value="builtin_material_toc">Оглавление материала (создать автоматически)</option><?php endif; ?><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
 <label for="add_region">Регион</label><select id="add_region" name="add_region"><?php foreach($regions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select><button name="action" value="add">Добавить в компоновку</button></section>
 <input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить компоновку</button><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">К настройкам страницы</a></div></form>
 <?php block_options_assets(); page_end(); ?>

@@ -71,6 +71,8 @@ jobs:
           php tests/layout-appearance.php
           python3 tests/layout-appearance-browser.py
           php tests/field-registry.php
+          php tests/material-toc.php
+          python3 tests/material-toc-browser.py
           php tests/field-settings.php
           php tests/field-image.php
           php tests/page-presentations.php

@@ -21,11 +21,11 @@ function seed_starter_site(PDO $pdo): void
     $pdo->prepare("INSERT INTO cms_views(machine_name,label,description,enabled,config_json) VALUES('recent','Последние материалы','Опубликованные материалы сайта.',1,?)")->execute([json_encode($config,JSON_THROW_ON_ERROR)]);
     $view=(int)$pdo->lastInsertId();
     $ids=[];$library=[];
-    $insert=$pdo->prepare("INSERT INTO cms_blocks(label,kind,body,view_id,region,weight,enabled,show_title,item_limit) VALUES(?,?,?,?,'left',10,1,0,5)");
+    $insert=$pdo->prepare("INSERT INTO cms_blocks(label,kind,body,view_id,region,weight,enabled,show_title,item_limit) VALUES(?,?,?,?,'left',10,1,?,5)");
     $get=static function(string $kind) use(&$ids,&$library,$insert,$pdo,$menu,$view):int{
         if(isset($ids[$kind])){return $ids[$kind];}
         $label=match($kind){'menu'=>'Главное меню','view'=>'Последние материалы',default=>block_kinds()[$kind]};
-        $insert->execute([$label,$kind,$kind==='menu'?(string)$menu:'',$kind==='view'?$view:null]);
+        $insert->execute([$label,$kind,$kind==='menu'?(string)$menu:'',$kind==='view'?$view:null,$kind==='material_toc'?1:0]);
         $id=(int)$pdo->lastInsertId();$ids[$kind]=$id;$library[]=['id'=>$id,'kind'=>$kind,'label'=>$label,'enabled'=>1];
         return $id;
     };
@@ -44,7 +44,7 @@ function seed_starter_site(PDO $pdo): void
         layout_save($pdo,$scope,'draft',$layout);layout_save($pdo,$scope,'active',$layout);
     }
     // Available for optional use, not shown by default (author is the account name).
-    foreach(['material_author','material_updated','material_status'] as $kind){$get($kind);}
+    foreach(['material_author','material_updated','material_status','material_toc'] as $kind){$get($kind);}
 }
 
 function install_cms(array $db, string $site, string $username, string $password, ?string $installKey = null, bool $allowCreateDatabase = true): void

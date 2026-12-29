@@ -23,6 +23,9 @@ $fieldParagraphs=theme_render_option('field_paragraphs');
 <?php if($standard['summary']&&trim((string)($row['summary']??''))!==''): ?><p class="excerpt"><?= e($row['summary']) ?></p><?php endif; ?>
 <?php if($standard['image_name']&&$row['image_name']): ?><img class="article-image" src="<?= e(url('image.php?id='.$row['id'])) ?>" alt=""><?php endif; ?>
 <?php render_positioned_fields($fieldGroups['before'],'before',$fieldParagraphs); ?>
+<?php if($standard['body']&&$standard['toc']&&empty($GLOBALS['cms_page_layout']['rendered_kinds']['material_toc'])): ?>
+<?php ob_start();render_material_toc($row);$tocHtml=(string)ob_get_clean();if($tocHtml!==''): ?><section class="material-toc-inline"><h2>Оглавление</h2><?= $tocHtml ?></section><?php endif; ?>
+<?php endif; ?>
 <?php if($standard['body']){render_article_body($row);} ?>
 <?php render_positioned_fields($fieldGroups['after'],'after',$fieldParagraphs); ?>
 <?php if($standard['sidebar_image']&&$additionalImage!==null): ?><img class="article-image" src="<?= e(url('image.php?id='.$row['id'].'&slot=sidebar')) ?>" alt=""><?php endif; ?>

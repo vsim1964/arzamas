@@ -29,12 +29,13 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
             continue;
         }
         $columns=region_columns($regions);
-        $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>true,'context'=>$context,'layout_mode'=>$layout['mode'],'layout_level'=>$layout['level'],'layout_id'=>$layout['id'],'region_parts'=>$regionParts];
+        $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>true,'context'=>$context,'layout_mode'=>$layout['mode'],'layout_level'=>$layout['level'],'layout_id'=>$layout['id'],'region_parts'=>$regionParts,'rendered_kinds'=>$renderedKinds];
         require CMS_ROOT.'/themes/base/templates/layout-start.php';image_report_render();return;
     }
-    $regions=$themed?prepare_site_menus(prepare_public_regions($context)):[];
+    $renderedKinds=[];
+    $regions=$themed?prepare_site_menus(prepare_public_regions($context,null,$renderedKinds)):[];
     $columns=region_columns($regions);
-    $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>$themed,'context'=>$context];
+    $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>$themed,'context'=>$context,'rendered_kinds'=>$renderedKinds];
     $navUser=null;
     if($admin&&installed()){try{$navUser=current_user();}catch(Throwable $error){error_log('CMS navigation: '.get_class($error));}}
     require theme_template('page-start');

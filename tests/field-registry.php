@@ -4,7 +4,8 @@ if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require __DIR__.'/../modules/types/field-registry.php';
 function check_registry(bool $ok,string $name):void{if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}echo "PASS: $name\n";}
 $standard=array_column(standard_field_registry(),null,'machine_name');
-check_registry(count($standard)===8&&!isset($standard['sidebar_image']),'eight standard fields; legacy image omitted');
+check_registry(count($standard)===9&&!isset($standard['sidebar_image']),'nine standard fields; legacy image omitted');
+check_registry($standard['toc']['block_kind']==='material_toc'&&$standard['toc']['view_keys']===[],'computed outline is a contextual block, not an Arrays column');
 check_registry(field_block_match($standard['title'],['kind'=>'material_title'])==='direct','standard block match');
 $f=['id'=>7,'public_flag'=>1,'machine_name'=>'author','field_type'=>'text','view_keys'=>['f_7']];
 check_registry(field_block_match($f,['kind'=>'material_field','body'=>'7'])==='direct','exact field ID match');

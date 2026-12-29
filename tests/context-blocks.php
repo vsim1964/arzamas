@@ -17,7 +17,7 @@ $v=['scope'=>'vocabulary','key'=>'4','source'=>['kind'=>'vocabulary','row'=>['id
 $t=['scope'=>'term','key'=>'8','source'=>['kind'=>'term','row'=>['id'=>8,'label'=>'Термин','description'=>'','vocabulary_id'=>4,'vocabulary_label'=>'Словарь'],'children'=>[],'materials'=>[],'page'=>1]];
 $contexts=['material'=>$m,'vocabulary'=>$v,'term'=>$t];
 $kinds=array_filter(block_registry(),static fn($d)=>isset($d['context']));
-verify_context(count($kinds)===25&&count(block_registry())===46,'25 contextual kinds, 46 built-in kinds');
+verify_context(count($kinds)===26&&count(block_registry())===47,'26 contextual kinds, 47 built-in kinds');
 foreach($kinds as $kind=>$def){
     verify_context(strlen($kind)<=24,'schema capacity '.$kind);
     foreach($contexts as $name=>$context){verify_context(block_context_available($kind,$context)===($name===$def['context']),$kind.' / '.$name);}

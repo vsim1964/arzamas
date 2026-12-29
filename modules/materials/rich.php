@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/longread.php';
+require_once __DIR__.'/toc.php';
 
 function rich_limit(): int { return 4 * 1024 * 1024; }
 
@@ -316,8 +317,8 @@ function render_article_body(array $row): void
     $record=rich_record((int)$row['id']);
     if($record!==null){
         try{
-            $clean=rich_clean($record['html'],true);
-            echo '<div class="article-body rich-content">'.extension_filter_article($clean,$row,true).'</div>';
+            $article=material_rich_article($row,$record);
+            echo '<div class="article-body rich-content">'.$article['html'].'</div>';
             if($record['longread']!==null){render_longread_embed($row);}
             return;
         }catch(Throwable $error){error_log('CMS rich rendering: '.get_class($error));}

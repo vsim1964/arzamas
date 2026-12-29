@@ -9,6 +9,7 @@ function standard_field_registry(): array
         ['title','Заголовок','text','material_title',['title'],'Обязательное'],
         ['summary','Анонс','textarea','material_summary',['summary','body'],'Необязательное'],
         ['body','Основной текст','html','material_text',['body','summary'],'Необязательное'],
+        ['toc','Оглавление материала','computed_toc','material_toc',[],'Автоматически из заголовков H1–H6 основного текста; не хранится отдельно'],
         ['image_name','Основное изображение','image','material_image',['image'],'Необязательное'],
         ['author_id','Публикатор','user','material_author',['author'],'Автоматически: учётная запись создателя материала'],
         ['material_date','Дата публикации','date','material_date',['date'],'Задаётся редактором'],
@@ -32,7 +33,7 @@ function field_registry_rows(): array
 }
 function field_registry_kind_labels(): array
 {
-    return field_types()+['html'=>'Форматированный текст','image'=>'Изображение','user'=>'Пользователь','datetime'=>'Дата и время','status'=>'Статус'];
+    return field_types()+['computed_toc'=>'Вычисляемое оглавление','html'=>'Форматированный текст','image'=>'Изображение','user'=>'Пользователь','datetime'=>'Дата и время','status'=>'Статус'];
 }
 
 // Only stored configuration dependencies, not a claim about runtime visibility.

@@ -35,6 +35,7 @@ try {
     $currentStatus=$row['status']??'draft';
     $statusOptions=[$currentStatus=>material_statuses()[$currentStatus]];
     if($id){foreach(material_status_targets($currentStatus) as $target=>$label){if(material_can_change_status($user,$row,$typeId,$target)){$statusOptions[$target]=material_statuses()[$target];}}}
+    else{$statusOptions=material_creation_statuses($user,$typeId);$data['status']=array_key_first($statusOptions);}
     $definitions = content_fields($typeId);
     $values = $id ? field_values($id) : [];
     $groups = taxonomy_groups($typeId);

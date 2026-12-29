@@ -368,3 +368,19 @@ html.taxonomy-modal-open{overflow:hidden}
   .admin-nav-group[open]{flex-basis:auto}
   .admin-nav-items{position:absolute;min-width:230px;width:max-content;max-width:min(320px,90vw);margin:0}
 }
+
+/* Material outline: native disclosure controls and ordinary fragment links. */
+.material-toc {min-width:0;overflow-wrap:anywhere;}
+.material-toc-list{list-style:none;margin:0;padding:0;}
+.material-toc-list .material-toc-list{margin:.15rem 0 .25rem 1.15rem;padding-left:.6rem;border-left:1px solid currentColor;}
+.material-toc-list li{margin:.28rem 0;padding:0;}
+.material-toc-list summary,.material-toc-leaf{display:flex;align-items:baseline;gap:.4rem;line-height:1.4;}
+.material-toc-list summary{cursor:pointer;list-style:none;}
+.material-toc-list summary::-webkit-details-marker{display:none;}
+.material-toc-list summary::before{content:"+";flex:0 0 1.15rem;text-align:center;font-weight:bold;}
+.material-toc-list details[open]>summary::before{content:"−";}
+.material-toc-leaf::before{content:"";flex:0 0 1.15rem;}
+.material-toc-list a{min-width:0;text-decoration:underline;text-underline-offset:.15em;}
+.material-toc-list summary:focus-visible,.material-toc-list a:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
+.material-toc-inline{margin:1rem 0 1.5rem;}
+.article-body [id^="cms-toc-"]{scroll-margin-top:1.5rem;}
