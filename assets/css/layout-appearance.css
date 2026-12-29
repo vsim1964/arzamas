@@ -30,6 +30,17 @@
 .public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-header .context-object-title{
     font-size:clamp(1.8rem,4.5vw,3.3rem);line-height:1.13;margin:0;overflow-wrap:anywhere;
 }
+/* An adjacent independent field is part of the heading, not a separate card.
+   Keep the single divider below the whole header. Explicit block styles still win. */
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-header>.site-block[data-block-kind="material_title"]:has(+.site-block:is([data-block-kind="material_subtitle"],[data-block-kind="material_common_field"],[data-block-kind="material_field"])){
+    margin-bottom:8px;
+}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-header>.site-block[data-block-kind="material_subtitle"]>.material-subtitle{
+    margin:0;
+}
+.public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-header>.site-block:is([data-block-kind="material_field"],[data-block-kind="material_common_field"])>.custom-values>dd{
+    line-height:1.4;
+}
 .public-theme.composed-page[data-layout-appearance="unified"] .cms-composition-content>article.material-article{
     background:transparent;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 0 16px;
 }

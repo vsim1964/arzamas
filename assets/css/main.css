@@ -321,8 +321,10 @@ html.taxonomy-modal-open{overflow:hidden}
 .material-editor-heading{font-size:13px;font-weight:600;margin-bottom:8px}
 .material-editor-tools .material-page-actions{margin-bottom:0}
 
-/* A hidden field label must not leave the value in the narrow label column. */
-.site-block[data-block-kind="material_field"] .custom-values{display:block;margin:0;padding:0;border:0}
+/* Independent fields have one wrapper, not an additional framed definition list.
+   This includes shared (common) fields; grouped field lists retain their own styling. */
+.site-block:is([data-block-kind="material_field"],[data-block-kind="material_common_field"]) .custom-values{display:block;margin:0;padding:0;border:0}
+.site-block:is([data-block-kind="material_field"],[data-block-kind="material_common_field"]) .custom-values>dd{margin:0;min-width:0}
 .site-block .custom-values dt[hidden]{display:none}
 .site-block .custom-values dt[hidden]+dd{grid-column:1/-1;margin-inline:0;min-width:0;overflow-wrap:anywhere}
 .block-options{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
