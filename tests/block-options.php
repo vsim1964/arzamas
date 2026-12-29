@@ -74,3 +74,12 @@ expect_option(block_effective_options(['group'=>$g],$changed)['style']===$change
 $layoutWithOptOut=layout_normalize('material','blocks',[['options'=>json_encode(['inherit_style'=>false,'group'=>$g])]+$raw],[$block]);
 expect_option(layout_decode(json_encode($layoutWithOptOut))['items'][0]['options']['inherit_style']===false,'layout save/load retains opt-out');
 try{block_options(['inherit_style'=>'false']);throw new RuntimeException('invalid flag accepted');}catch(InvalidArgumentException){}
+
+$nativeForm=array_fill_keys(array_keys(block_library_style_fields()),'');
+$nativeForm['font-family']='sans-serif';
+expect_option(block_library_style_from_form($nativeForm)===['style'=>['font-family'=>'sans-serif']],'native library form retains requested sans-serif');
+$nativeForm['font-size']='24px';$nativeForm['class']='subtitle';
+expect_option(block_library_style_from_form($nativeForm)===['class'=>'subtitle','style'=>['font-family'=>'sans-serif','font-size'=>'24px']],'native library style validates multiple properties');
+try{block_library_style_from_form(['font-family'=>'sans-serif']);throw new RuntimeException('incomplete form accepted');}catch(InvalidArgumentException){}
+$nativeForm['font-family']='sans-serif;display:none';
+try{block_library_style_from_form($nativeForm);throw new RuntimeException('unsafe native form accepted');}catch(InvalidArgumentException){}

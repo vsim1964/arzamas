@@ -61,6 +61,63 @@ function block_library_style_normalize(mixed $raw): array
 {
     return array_intersect_key(block_options($raw),['class'=>true,'style'=>true]);
 }
+// Native form controls carry library style directly in the block's POST.
+// Unlike placement dialogs they do not depend on a second Apply/hidden JSON step.
+function block_library_style_fields(): array
+{
+    return [
+        'width'=>['Ширина','100%'], 'max-width'=>['Максимальная ширина','none'],
+        'text-align'=>['Выравнивание',['left'=>'Слева','center'=>'По центру','right'=>'Справа','justify'=>'По ширине']],
+        'font-family'=>['Шрифт',['Georgia'=>'Georgia','Arial'=>'Arial','Verdana'=>'Verdana','Tahoma'=>'Tahoma','serif'=>'С засечками','sans-serif'=>'Без засечек']],
+        'font-size'=>['Размер шрифта','24px'], 'line-height'=>['Межстрочный интервал','1.4'],
+        'font-style'=>['Начертание',['normal'=>'Прямое','italic'=>'Курсив']],
+        'font-weight'=>['Насыщенность',['normal'=>'Обычная','bold'=>'Жирная']],
+        'color'=>['Цвет текста','#202020'], 'background-color'=>['Фон','#ffffff или transparent'],
+        'margin'=>['Внешние отступы','0 auto 16px'], 'padding'=>['Внутренние отступы','10px 12px'],
+        'border'=>['Рамка','1px solid #cccccc или none'], 'border-radius'=>['Скругление','4px'],
+        'class'=>['CSS-класс без точки','definition'],
+    ];
+}
+function block_library_style_from_form(mixed $raw): array
+{
+    $fields=block_library_style_fields();
+    if(!is_array($raw)||array_diff_key($fields,$raw)||array_diff_key($raw,$fields)){
+        throw new InvalidArgumentException('Форма оформления блока передана не полностью. Повторите сохранение.');
+    }
+    $options=[];
+    foreach($fields as $key=>$def){
+        $value=$raw[$key];
+        if(!is_string($value)){throw new InvalidArgumentException('Некорректное свойство оформления блока.');}
+        $value=trim($value);
+        if($value===''){continue;}
+        if($key==='class'){$options['class']=$value;}else{$options['style'][$key]=$value;}
+    }
+    return block_library_style_normalize($options);
+}
+function block_library_style_form(array $options): void
+{
+    $options=block_library_style_normalize($options);
+    $fields=block_library_style_fields();
+    $font=$options['style']['font-family']??'';
+    $fontLabel=$fields['font-family'][1][$font]??'По теме';
+    ?>
+    <details class="library-style-form" open>
+    <summary>Оформление блока</summary>
+    <p class="muted" data-library-style-saved>Текущий шрифт: <strong><?= e($fontLabel) ?></strong>. Пустые поля используют оформление темы.</p>
+    <input type="hidden" name="library_style_form" value="1">
+    <div class="block-style-grid">
+    <?php foreach($fields as $key=>[$label,$hint]): $value=$key==='class'?($options['class']??''):($options['style'][$key]??''); $name='library_style_fields['.$key.']'; ?>
+        <label><?= e($label) ?>
+        <?php if(is_array($hint)): ?><select name="<?= e($name) ?>"><option value=""<?= $value===''?' selected':'' ?>>По теме</option><?php foreach($hint as $v=>$title): ?><option value="<?= e($v) ?>"<?= $value===$v?' selected':'' ?>><?= e($title) ?></option><?php endforeach; ?></select>
+        <?php else: ?><input name="<?= e($name) ?>" value="<?= e($value) ?>" placeholder="<?= e($hint) ?>" maxlength="100"><?php endif; ?>
+        </label>
+    <?php endforeach; ?>
+    </div>
+    <p class="muted">Измените нужные свойства и нажмите «Сохранить блок». Отдельно применять настройки не требуется.</p>
+    <button type="button" data-library-style-reset class="secondary">Вернуть оформление темы</button>
+    </details>
+    <?php
+}
 function block_library_style(array $settings,int $id): array
 {
     if($id<1){return [];}

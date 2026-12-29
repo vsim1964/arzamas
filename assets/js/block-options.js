@@ -1,5 +1,11 @@
 (() => {
   'use strict';
+  for(const reset of document.querySelectorAll('[data-library-style-reset]')){
+    reset.addEventListener('click',()=>{
+      const area=reset.closest('.library-style-form');
+      for(const input of area.querySelectorAll('[name^="library_style_fields["]'))input.value='';
+    });
+  }
   const dialog = document.getElementById('block-options-dialog');
   const fields = JSON.parse(dialog.dataset.fields);
   function node(parent, tag, text = '') {

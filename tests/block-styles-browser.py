@@ -13,7 +13,7 @@ fixture = subprocess.check_output(['php', '-r', '''
 require 'core/http.php'; require 'modules/blocks/options.php';
 $base=['class'=>'shared','style'=>['font-family'=>'Georgia','font-size'=>'24px','color'=>'#112233']];
 $local=['group'=>['mode'=>'all','fields'=>[]],'style'=>['font-size'=>'18px']];
-echo '<form id="library">';block_options_editor('library',$base,false,true);echo '</form>';
+echo '<form id="library">';block_library_style_form($base);echo '</form>';
 echo '<form id="placement">';block_options_editor('placement',$local,true,false,$base);echo '</form>';
 echo '<dialog id="block-options-dialog" data-fields="[]"></dialog>';
 foreach(['base'=>[],'override'=>$local,'theme'=>['inherit_style'=>false]] as $id=>$opts){
@@ -29,7 +29,7 @@ script = '''
   try{
     const dialog=document.getElementById('block-options-dialog');
     const local=document.querySelector('#placement [data-option="style"]');
-    const library=document.querySelector('#library [data-option="style"]');
+    const library=document.getElementById('library');
     const field=(label)=>[...dialog.querySelectorAll('label')].find(el=>el.textContent.startsWith(label))?.querySelector('input,select');
     const apply=()=>dialog.querySelector('.form-actions button').click();
     const read=id=>JSON.parse(document.querySelector('#'+id+' input[type=hidden]').value);
@@ -53,11 +53,12 @@ script = '''
     [...dialog.querySelectorAll('button')].find(b=>b.textContent==='Восстановить оформление блока').click();
     apply();
     checks.reset=!('style' in read('placement'))&&!('inherit_style' in read('placement'))&&read('placement').group.mode==='all';
-    library.click();
-    checks.library=field('Размер шрифта').value==='24px'&&!field('Источник оформления');
-    field('Размер шрифта').value='30px';
-    apply();
-    checks.librarySave=read('library').style['font-size']==='30px';
+    const font=library.elements.namedItem('library_style_fields[font-family]');
+    checks.library=font.value==='Georgia'&&library.elements.namedItem('library_style_fields[font-size]').value==='24px';
+    font.value='sans-serif';
+    checks.librarySave=new FormData(library).get('library_style_fields[font-family]')==='sans-serif';
+    library.querySelector('[data-library-style-reset]').click();
+    checks.libraryReset=new FormData(library).get('library_style_fields[font-family]')===''&&new FormData(library).get('library_style_fields[font-size]')==='';
     document.body.dataset.result=Object.values(checks).every(Boolean)?'PASS':'FAIL '+JSON.stringify(checks);
   }catch(error){document.body.dataset.result='FAIL '+error.message;}
 })();

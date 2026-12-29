@@ -290,6 +290,36 @@ def run():
                     check(f"field_id={fid}" in fields_page and f"field=f_{fid}#usage" in fields_page, "field block creation and usage links")
                     status, block_page, _ = request(f"/admin/block-edit.php?type={tid}&kind=material_field&field_id={fid}")
                     check(status == 200 and re.search(r'<option value="'+str(fid)+r'" selected>', block_page) is not None, "new block selects correct field")
+                    # Real block editor POST (multipart), followed by a fresh GET:
+                    # reproduce the exact administrator workflow for the subtitle.
+                    subtitle_path = "/admin/block-edit.php?kind=material_subtitle"
+                    status, subtitle_page, _ = request(subtitle_path)
+                    check(status == 200 and 'name="library_style_fields[font-family]"' in subtitle_page, "subtitle library styling has native inputs")
+                    subtitle_token = re.search(r'name="csrf" value="([a-f0-9]+)"', subtitle_page)[1]
+                    style_names = set(re.findall(r'name="library_style_fields\[([^"]+)\]"', subtitle_page))
+                    check("font-family" in style_names and "class" in style_names and len(style_names) == 15, "all native style controls are submitted")
+                    def save_subtitle(path, font, missing=None):
+                        boundary = "arz-style-" + secrets.token_hex(12)
+                        form = dict(csrf=subtitle_token, action="save", form_complete="1", kind="material_subtitle",
+                                    label="Subtitle native style fixture", body="", enabled="1", item_limit="5", library_style_form="1")
+                        form.update({f"library_style_fields[{key}]": "" for key in sorted(style_names) if key != missing})
+                        form["library_style_fields[font-family]"] = font
+                        chunks = [f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode() for key, value in form.items()]
+                        chunks.append(f"--{boundary}--\r\n".encode())
+                        return request(path, b"".join(chunks), "multipart/form-data; boundary="+boundary)
+                    check(save_subtitle(subtitle_path, "sans-serif")[0] == 303, "create subtitle with sans-serif from native form")
+                    subtitle_bid = php("-r", """require 'core/bootstrap.php';echo database()->query("SELECT id FROM cms_blocks WHERE label='Subtitle native style fixture'")->fetchColumn();""", env=env, cwd=site)
+                    subtitle_path = "/admin/block-edit.php?id=" + subtitle_bid
+                    status, subtitle_page, _ = request(subtitle_path)
+                    check(status == 200 and '<option value="sans-serif" selected>Без засечек</option>' in subtitle_page, "reopened subtitle retains sans-serif after actual HTTP save")
+                    check(json.loads(php("-r", f"require 'core/bootstrap.php';echo json_encode(block_library_style(site_settings(),{subtitle_bid}));", env=env, cwd=site)) == {"style":{"font-family":"sans-serif"}}, "stored font matches form")
+                    check(save_subtitle(subtitle_path, "Georgia", missing="color")[0] == 200, "incomplete native style form rejected")
+                    check('<option value="sans-serif" selected>Без засечек</option>' in request(subtitle_path)[1], "incomplete form does not overwrite prior style")
+                    check(save_subtitle(subtitle_path, "Georgia")[0] == 303, "change existing subtitle font")
+                    check('<option value="Georgia" selected>Georgia</option>' in request(subtitle_path)[1], "new font persists after refresh")
+                    check(save_subtitle(subtitle_path, "sans-serif")[0] == 303 and '<option value="sans-serif" selected>Без засечек</option>' in request(subtitle_path)[1], "existing subtitle switches back to sans-serif")
+                    check(save_subtitle(subtitle_path, "")[0] == 303, "empty font resets theme")
+                    check('<option value="" selected>По теме</option>' in request(subtitle_path)[1] and json.loads(php("-r", f"require 'core/bootstrap.php';echo json_encode(block_library_style(site_settings(),{subtitle_bid}));", env=env, cwd=site)) == [], "theme reset persists on reload")
                     status, publisher_page, _ = request("/admin/fields.php?field=s_author_id")
                     check(status == 200 and "Публикатор" in publisher_page, "legacy field registry key preserved")
                     def bulk_settings(action, ids=None, **overrides):

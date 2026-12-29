@@ -384,3 +384,5 @@ html.taxonomy-modal-open{overflow:hidden}
 .material-toc-list summary:focus-visible,.material-toc-list a:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
 .material-toc-inline{margin:1rem 0 1.5rem;}
 .article-body [id^="cms-toc-"]{scroll-margin-top:1.5rem;}
+
+.library-style-form>summary{cursor:pointer;font-weight:600}.library-style-form .block-style-grid label{display:block}.library-style-form .block-style-grid select,.library-style-form .block-style-grid input{display:block;width:100%;min-width:0}
