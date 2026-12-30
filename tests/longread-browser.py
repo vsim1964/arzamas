@@ -106,10 +106,18 @@ with tempfile.TemporaryDirectory(prefix="arz-longread-") as d:
             done=subprocess.run([CHROME,'--headless','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--no-first-run','--virtual-time-budget=8000','--dump-dom',base+path],capture_output=True,text=True,timeout=40)
             assert done.returncode==0,done.stderr
             return done.stdout
-        dom=browser('/')
+        # Chromium --dump-dom may return before the asynchronous FileReader
+        # and cross-frame postMessage finish. Retry only an inconclusive DOM,
+        # never an explicit failure or an observed sandbox escape.
+        for attempt in range(3):
+            dom=browser('/')
+            assert 'data-escape="FAIL"' not in dom
+            assert not (d/'forbidden').exists()
+            assert 'data-result="FAIL' not in dom,dom[-5000:]
+            if 'data-result="PASS"' in dom:
+                break
+            print('Inconclusive asynchronous browser snapshot; retrying',flush=True)
         assert 'data-result="PASS"' in dom,dom[-5000:]
-        assert 'data-escape="FAIL"' not in dom
-        assert not (d/'forbidden').exists()
         print('PASS: actual file import and unsaved preview, CSS, inline JS, opaque origin, blocked parent/storage/cookies/fetch')
         assert 'data-result="PASS"' in browser('/raw')
         print('PASS: raw URL remains sandboxed when opened directly')
