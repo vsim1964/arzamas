@@ -10,6 +10,9 @@ try{
     if(post_string('stage')==='preview'&&post_string('section')==='materials'&&post_string('operation')==='field_edit'){
         require __DIR__.'/materials-field-edit.php';exit;
     }
+    if(post_string('stage')==='preview'&&post_string('section')==='materials'&&isset(bulk_term_actions()[post_string('operation')])){
+        require __DIR__.'/materials-term-edit.php';exit;
+    }
     if(post_string('stage')==='preview'&&post_string('section')==='fields'&&in_array(post_string('operation'),field_structure_actions(),true)){require __DIR__.'/field-structure.php';exit;}
     try{
         if(post_string('stage')==='preview'){

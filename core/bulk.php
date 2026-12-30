@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/../modules/taxonomy/bulk-terms.php';
 
 function bulk_sections(): array
 {
     return [
-        'materials'=>['Материалы','admin/materials.php','materials','cms_materials','title',['field_edit','publish','review','draft','delete']],
+        'materials'=>['Материалы','admin/materials.php','materials','cms_materials','title',['field_edit','term_add','term_remove','term_replace','publish','review','draft','delete']],
         'types'=>['Типы материалов','admin/types.php','manage_types','cms_content_types','label',['delete']],
         'fields'=>['Поля типа','admin/type-fields.php?id=','manage_types','cms_content_fields','label',['show','hide','field_required','field_optional','field_position','delete'],'type_id'],
         'vocabularies'=>['Словари','admin/taxonomy.php','manage_taxonomy','cms_vocabularies','label',['delete']],
@@ -22,7 +23,7 @@ function bulk_sections(): array
 }
 function bulk_actions(): array
 {
-    return ['field_edit'=>'Изменить значение поля','publish'=>'Опубликовать','review'=>'На редактуру','draft'=>'Перевести в черновики','delete'=>'Удалить','show'=>'Показывать на сайте',
+    return ['field_edit'=>'Изменить значение поля',...bulk_term_actions(),'publish'=>'Опубликовать','review'=>'На редактуру','draft'=>'Перевести в черновики','delete'=>'Удалить','show'=>'Показывать на сайте',
         'hide'=>'Скрыть на сайте','field_required'=>'Сделать обязательными','field_optional'=>'Сделать необязательными','field_position'=>'Изменить место автоматического отображения','attach'=>'Подключить','detach'=>'Отключить словари','enable'=>'Включить',
         'disable'=>'Отключить','block'=>'Заблокировать','unblock'=>'Разблокировать'];
 }
@@ -69,6 +70,7 @@ function bulk_allowed(string $section,string $action,array $row,array $user): bo
     if($section==='types'&&(!is_superadmin($user)||type_deletion_protected($row))){return false;}
     if($section==='users'&&($row['role']??'')!=='member'){return false;}
     if($section==='materials'){
+        if($action==='field_edit'||isset(bulk_term_actions()[$action])){return false;}
         $type=content_type_for_material((int)$row['id']);
         return $type&&($action==='delete'?material_permission($user,'delete',$row,(int)$type['id']):material_can_change_status($user,$row,(int)$type['id'],$action==='publish'?'published':$action));
     }

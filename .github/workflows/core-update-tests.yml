@@ -74,6 +74,7 @@ jobs:
           php tests/type-navigation.php
           php tests/type-deletion.php
           php tests/menu.php
+          php tests/bulk-terms.php
           php tests/common-fields.php
           php tests/layouts.php
           php tests/layout-appearance.php
@@ -136,6 +137,11 @@ jobs:
           ARZ_TEST_DB_USER: root
           ARZ_TEST_DB_PASSWORD: test-only-password
       - run: php tests/material-import-batch.php
+        env:
+          ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          ARZ_TEST_DB_USER: root
+          ARZ_TEST_DB_PASSWORD: test-only-password
+      - run: php tests/bulk-terms.php
         env:
           ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
           ARZ_TEST_DB_USER: root
