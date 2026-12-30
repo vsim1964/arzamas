@@ -97,7 +97,11 @@ function seo_metadata(string $title,string $site,array $context,array $settings,
             $structured=['@context'=>'https://schema.org','@type'=>'WebSite','name'=>$site,'url'=>$canonical];
         }
     }
-    return ['structured'=>$structured,'title'=>$full,'label'=>$label,'site'=>$site,'description'=>$public?$description:'','canonical'=>$canonical,'noindex'=>$blocked,'image'=>$image,'type'=>$isMaterial&&$scope!=='home'?'article':'website','public'=>$public];
+    $meta=['structured'=>$structured,'title'=>$full,'label'=>$label,'site'=>$site,'description'=>$public?$description:'','canonical'=>$canonical,'noindex'=>$blocked,'image'=>$image,'type'=>$isMaterial&&$scope!=='home'?'article':'website','public'=>$public];
+    if($isMaterial&&$scope!=='home'&&function_exists('geo_metadata')){$meta=geo_metadata($meta,$context['source'],$settings);}
+    $meta['social']??=['title'=>$meta['label'],'description'=>$meta['description'],'image'=>$meta['image']?:geo_url((string)($settings['geo_social_image']??''))];
+    $meta['locale']=($settings['geo_locale']??'ru_RU');
+    return $meta;
 }
 function seo_head(array $meta): void
 {
@@ -106,9 +110,11 @@ function seo_head(array $meta): void
     if($meta['description']!==''){echo '<meta name="description" content="'.e($meta['description']).'">'."\n";}
     if($meta['canonical']!==''){echo '<link rel="canonical" href="'.e($meta['canonical']).'">'."\n";}
     if(!$meta['public']||$meta['noindex']){return;}
-    foreach(['og:title'=>$meta['label'],'og:site_name'=>$meta['site'],'og:type'=>$meta['type'],'og:description'=>$meta['description'],'og:url'=>$meta['canonical'],'og:image'=>$meta['image']] as $property=>$value){
+    foreach(['og:title'=>$meta['social']['title'],'og:site_name'=>$meta['site'],'og:type'=>$meta['type'],'og:description'=>$meta['social']['description'],'og:url'=>$meta['canonical'],'og:image'=>$meta['social']['image'],'og:locale'=>$meta['locale']] as $property=>$value){
         if($value!==''){echo '<meta property="'.e($property).'" content="'.e($value).'">'."\n";}
     }
+    foreach($meta['extra_og']??[] as $property=>$values){foreach($values as $value){if($value!==''){echo '<meta property="'.e($property).'" content="'.e($value).'">'."\n";}}}
+    foreach(['twitter:card'=>$meta['social']['image']!==''?'summary_large_image':'summary','twitter:title'=>$meta['social']['title'],'twitter:description'=>$meta['social']['description'],'twitter:image'=>$meta['social']['image']] as $name=>$value){if($value!==''){echo '<meta name="'.e($name).'" content="'.e($value).'">'."\n";}}
     if($meta['structured']!==null){
         echo '<script type="application/ld+json">'.json_encode($meta['structured'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE|JSON_THROW_ON_ERROR)."</script>
 ";
@@ -173,6 +179,11 @@ function seo_endpoint(string $kind): never
         echo "User-agent: *\n";
         foreach(['config/','core/','database/','modules/','site/config/','site/backups/','site/logs/','tools/','tests/'] as $part){
             if(preg_match('~\A/[A-Za-z0-9_/-]*\z~D',$prefix)){echo 'Disallow: '.$prefix.$part."\n";}
+        }
+        foreach(geo_robots() as $bot=>$label){
+            if(($settings['geo_robot_'.$bot]??'0')==='1'){
+                echo "\nUser-agent: ".$bot."\nDisallow: /\n";
+            }
         }
         if($base!==''&&($settings['seo_noindex']??'0')!=='1'){echo 'Sitemap: '.$base."index.php?seo=sitemap\n";}
         exit;

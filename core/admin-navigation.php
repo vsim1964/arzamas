@@ -37,6 +37,7 @@ function admin_navigation_groups(?array $user): array
             [$admin,'Настройки сайта','admin/site.php'],
             [$admin,'Веб-аналитика','admin/analytics.php'],
             [$admin,'SEO и индексация','admin/seo.php'],
+            [$admin,'SEO и GEO — структурированные данные','admin/geo.php'],
         ],
         'Система'=>[
             [$admin,'Модули','admin/modules.php'],
