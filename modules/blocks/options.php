@@ -214,5 +214,5 @@ function placement_options_delete(PDO $pdo,int $id,bool $wholeBlock=false): void
 {
     $column=$wholeBlock?'block_id':'id';
     $pdo->prepare("DELETE FROM cms_settings WHERE name IN (SELECT CONCAT('placement_options_',id) FROM cms_block_placements WHERE $column=?)")->execute([$id]);
-    if($wholeBlock){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['block_library_style_'.$id]);}
+    if($wholeBlock){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['block_library_style_'.$id]);$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['menu_block_mode_'.$id]);}
 }

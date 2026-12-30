@@ -73,6 +73,7 @@ jobs:
           python3 tests/longread-browser.py
           php tests/type-navigation.php
           php tests/type-deletion.php
+          php tests/menu.php
           php tests/common-fields.php
           php tests/layouts.php
           php tests/layout-appearance.php

@@ -175,9 +175,10 @@ function render_library_block(array $block,array $context): void
         case 'site_footer':
             if(trim($block['body'])!==''){echo '<div class="block-html rich-content">'.rich_clean(str_replace('{{year}}',date('Y'),$block['body']),true).'</div>';break;}
             $state=theme_public_state();echo '<span>&copy; '.e(date('Y')).' '.e($state['site_name']).'</span>';break;
+        case 'menu_map':
         case 'menu':
             $menu=menu_find(material_id($block['body']));if(!$menu||!$menu['enabled']){break;}
-            ob_start();render_menu_items(menu_items((int)$menu['id']));$html=(string)ob_get_clean();
-            if($html!==''){echo '<nav class="site-menu" aria-label="'.e($menu['label']).'">'.$html.'</nav>';}break;
+            $mode=$block['kind']==='menu_map'?'tree':menu_mode_resolve(site_settings(),(int)$menu['id'],$block['region']??'',(int)$block['id']);
+            render_site_menu($menu,$mode);break;
     }
 }

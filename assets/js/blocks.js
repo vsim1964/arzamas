@@ -12,7 +12,7 @@
  const kind = form.querySelector("#kind");
  function update() {
    for (const group of form.querySelectorAll("[data-block-kind]")) {
-     group.hidden = group.dataset.blockKind !== kind.value;
+     group.hidden = !group.dataset.blockKind.split(" ").includes(kind.value);
    }
  }
  kind.addEventListener("change", update);

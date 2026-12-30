@@ -221,7 +221,7 @@ function layout_preset(string $scope,array $library): array
     $mode=isset(layout_modes($scope)['blocks'])?'blocks':'native';
     $spec=[
         ['site_logo','header',10],['site_title','header',20],['login','navigation',10],
-        ['site_map','navigation',20],['views_link','navigation',30],['search','right',10],['site_footer','footer',10],
+        ['site_map','navigation',20],['views_link','navigation',30],['search','header',90],['site_footer','footer',10],
     ];
     if(($main=page_main_block_kind($scope))!==null){$spec[]=[$main,'content',10];}
     if($scope==='material'){

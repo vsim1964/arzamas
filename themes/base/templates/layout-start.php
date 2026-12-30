@@ -13,6 +13,7 @@ $appearance=$context['layout_appearance']??'theme';
 <link rel="stylesheet" href="<?= e(url('assets/css/longread.css?v='.CMS_VERSION)) ?>">
 <?php if($appearance!=='theme'): ?><link rel="stylesheet" href="<?= e(url('assets/css/layout-appearance.css?v='.CMS_VERSION)) ?>"><?php endif; ?>
 <?php render_extension_assets(); ?>
+<script src="<?= e(url('assets/js/public-menu.js?v='.CMS_VERSION)) ?>" defer></script>
 <script src="<?= e(url('assets/js/taxonomy-map.js?v='.substr(hash_file('sha256',CMS_ROOT.'/assets/js/taxonomy-map.js'),0,16))) ?>" defer></script>
 <?php render_block_styles(); ?>
 </head><body class="public-theme theme-<?= e($state['key']) ?> composed-page" data-page-scope="<?= e($context['scope']??'') ?>"<?= $appearance!=='theme'?' data-layout-appearance="'.e($appearance).'"':'' ?>>

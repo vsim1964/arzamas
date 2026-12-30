@@ -11,7 +11,7 @@ try{
     $registry=block_registry();$views=views_list();$vocabs=vocabularies();$menus=menu_list();$publicFields=database()->query('SELECT f.id,f.label,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 AND '.field_enabled_sql().' ORDER BY t.label,f.weight,f.id')->fetchAll();
     $commonFields=common_field_catalog();
     $contextFields=$contextType?array_column(content_fields($typeId),null,'id'):[];
-    $data=$row??block_definition_defaults();$libraryStyle=block_library_style(site_settings(),$id);
+    $data=$row??block_definition_defaults();$libraryStyle=block_library_style(site_settings(),$id);$menuBlockMode=site_settings()['menu_block_mode_'.$id]??'inherit';
     if(!$row){$kind=$_GET['kind']??'';if(is_string($kind)&&isset($registry[$kind])){$data['kind']=$kind;$data['label']=$registry[$kind]['label'];$data['show_title']=(in_array($registry[$kind]['category'],['Системные','Источники страниц','Расширения'],true)||block_context_kind($kind)!==null?0:1);}}
     if(!$row&&$data['kind']==='material_field'){
         $fieldId=material_id($_GET['field_id']??'');
@@ -23,7 +23,7 @@ try{
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();
         $raw=[];foreach(array_keys(block_definition_defaults()) as $key){$raw[$key]=post_string($key);}
-        if($raw['kind']==='menu'){$raw['body']=post_string('menu_id');}
+        if(in_array($raw['kind'],['menu','menu_map'],true)){$raw['body']=post_string('menu_id');}
         elseif($raw['kind']==='material_fields'){$raw['body']=post_string('group_options');}
         elseif($raw['kind']==='material_common_field'){$raw['body']=post_string('common_key');}
         elseif($raw['kind']==='material_field'){$raw['body']=post_string('field_id');}
@@ -40,6 +40,8 @@ try{
             if(post_string('library_style_form')==='1'){$libraryStyle=block_library_style_from_form($_POST['library_style_fields']??null);}
             elseif(isset($_POST['library_style'])){$libraryStyle=block_library_style_normalize(post_string('library_style'));}
             $normalized=block_definition_normalize($raw,$views,$vocabs);
+            $menuBlockMode=$normalized['kind']==='menu'?(isset($_POST['menu_block_mode'])?post_string('menu_block_mode'):$menuBlockMode):'inherit';
+            if(!isset((['inherit'=>true]+menu_modes())[$menuBlockMode])){throw new InvalidArgumentException('Выберите способ отображения меню.');}
             if($contextType&&!$id&&!type_block_compatible($normalized,$contextFields)){throw new InvalidArgumentException('Выберите блок, совместимый с этим типом материала.');}
             if($id&&$row['kind']!==$normalized['kind']){
                 foreach(blocks_list() as $placement){
@@ -49,7 +51,7 @@ try{
                 }
             }
             $pdo=database();$pdo->beginTransaction();
-            try{$saved=block_save($id,$normalized);block_library_style_save($pdo,$saved,$libraryStyle);$pdo->commit();}
+            try{$saved=block_save($id,$normalized);block_library_style_save($pdo,$saved,$libraryStyle);menu_mode_save($pdo,'menu_block_mode_'.$saved,$menuBlockMode,true);$pdo->commit();}
             catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
             image_report_flash(['Изображение блока'=>$report??null]);
             redirect($contextType
@@ -82,7 +84,8 @@ page_start($id?'Настройка блока':'Новый блок',true);
 </div>
 <div data-block-kind="material_common_field"><label for="common_key">Общее поле</label><select id="common_key" name="common_key"><option value="">— Выберите —</option><?php foreach($commonFields as $key=>$entry): ?><option value="<?= e($key) ?>" <?= $data['kind']==='material_common_field'&&$data['body']===$key?'selected':'' ?>><?= e($entry['definition']['label']) ?></option><?php endforeach; ?></select><small>Один блок для всех подключённых типов, в которых поле публично. При самостоятельном размещении поле автоматически исключается из группового и автоматического вывода.</small></div>
 <div data-block-kind="material_field"><label for="field_id">Публичное поле</label><select id="field_id" name="field_id"><option value="">— Выберите —</option><?php foreach($publicFields as $f): if($contextType&&!$id&&!isset($contextFields[(int)$f['id']])){continue;} ?><option value="<?= e($f['id']) ?>"<?= $data['kind']==='material_field'&&(int)$data['body']===(int)$f['id']?' selected':'' ?>><?= e($f['type_label'].' — '.$f['label']) ?></option><?php endforeach; ?></select><small>Выводится только на материалах, которым принадлежит поле. Название блока и его показ можно настроить отдельно. Самостоятельное размещение имеет приоритет над группой и автоматическим выводом.</small></div>
-<div data-block-kind="menu"><label for="menu_id">Меню</label><select id="menu_id" name="menu_id"><option value="">— Выберите —</option><?php foreach($menus as $m): ?><option value="<?= e($m['id']) ?>"<?= $data['kind']==='menu'&&(int)$data['body']===(int)$m['id']?' selected':'' ?>><?= e($m['label']) ?></option><?php endforeach; ?></select><small>Чтобы выводить меню только через блок, выберите в настройках меню регион «Только через блок».</small></div>
+<div data-block-kind="menu menu_map"><label for="menu_id">Меню</label><select id="menu_id" name="menu_id"><option value="">— Выберите —</option><?php foreach($menus as $m): ?><option value="<?= e($m['id']) ?>"<?= in_array($data['kind'],['menu','menu_map'],true)&&(int)$data['body']===(int)$m['id']?' selected':'' ?>><?= e($m['label']) ?></option><?php endforeach; ?></select><small>Чтобы выводить меню только через блок, выберите в настройках меню регион «Только через блок».</small></div>
+<div data-block-kind="menu"><label for="menu_block_mode">Способ отображения в этом блоке</label><select id="menu_block_mode" name="menu_block_mode"><?php foreach(['inherit'=>'Как задано в меню']+menu_modes() as $k=>$label): ?><option value="<?= e($k) ?>" <?= $menuBlockMode===$k?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
 <label class="checkbox-label"><input type="checkbox" name="enabled" value="1"<?= $data['enabled']?' checked':'' ?>> Блок включён во всех размещениях</label>
 <label class="checkbox-label"><input type="checkbox" name="show_title" value="1"<?= $data['show_title']?' checked':'' ?>> Показывать название по умолчанию в новых размещениях</label>
 <p class="muted">Контекстный блок автоматически получает данные текущего объекта. Вне подходящей страницы он не отображается. Заголовок самого блока можно скрыть. Регион, порядок, видимость и показ названия настраиваются в каждом размещении отдельно.</p></section>

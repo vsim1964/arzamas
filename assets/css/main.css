@@ -388,3 +388,59 @@ html.taxonomy-modal-open{overflow:hidden}
 .article-body [id^="cms-toc-"]{scroll-margin-top:1.5rem;}
 
 .library-style-form>summary{cursor:pointer;font-weight:600}.library-style-form .block-style-grid label{display:block}.library-style-form .block-style-grid select,.library-style-form .block-style-grid input{display:block;width:100%;min-width:0}
+
+/* Multi-level menus: all links remain visible if JavaScript is unavailable. */
+.site-menu .site-menu-list[hidden],.menu-admin-list[hidden]{display:none!important}
+.site-menu .site-menu-list{list-style:none;margin:0;padding:0}
+.site-menu .site-menu-list .site-menu-list{padding-inline-start:14px;margin-inline-start:8px;border-inline-start:1px solid color-mix(in srgb,currentColor 25%,transparent);border-left-width:1px}
+.site-menu .site-menu-entry{display:flex;align-items:center;gap:5px;min-width:0}
+.site-menu .site-menu-entry>a,.site-menu-heading{color:inherit;overflow-wrap:anywhere}
+.site-menu-heading{font-weight:600}
+.site-menu .site-menu-toggle{display:none}
+.site-menu-enhanced .site-menu-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;min-width:32px;padding:4px 7px;margin:0;border-radius:4px;background:transparent;color:inherit}
+.site-menu-enhanced .site-menu-toggle:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
+.site-menu-enhanced .site-menu-toggle[aria-expanded="true"]>span:last-child{transform:rotate(180deg)}
+.site-menu-enhanced .site-menu-group-toggle{justify-content:space-between;text-align:start;flex:1;font-weight:600}
+.site-menu-enhanced .site-menu-group-toggle .site-menu-heading{transform:none}
+.site-menu-dropdown>ul{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-start}
+.site-menu-dropdown>ul>li{position:relative;margin:0;max-width:100%}
+.site-menu-dropdown .site-menu-entry>a,.site-menu-dropdown .site-menu-heading{padding:6px 0}
+.site-menu-tree>ul,.site-menu-vertical>ul,.region-navigation .site-menu-tree>ul,.region-navigation .site-menu-vertical>ul{display:block}
+@media(min-width:821px){
+ .site-menu-dropdown.site-menu-enhanced>ul>li>ul{position:absolute;z-index:100;inset-block-start:100%;inset-inline-start:0;width:max-content;min-width:185px;max-width:min(360px,85vw);margin:0;padding:10px 14px;background:var(--cms-surface,#fff);color:var(--cms-text,#233044);border:1px solid color-mix(in srgb,var(--cms-text,#233044) 20%,transparent);border-radius:6px;box-shadow:0 8px 24px #0002}
+ .site-menu-dropdown.site-menu-enhanced>ul>li.menu-flyout-right>ul{inset-inline-start:auto;inset-inline-end:0}
+ .site-menu-dropdown.site-menu-enhanced>ul>li>ul>li{margin:2px 0}
+}
+@media(max-width:820px){
+ .site-menu-dropdown>ul,.region-navigation .site-menu-dropdown>ul{display:block}
+ .site-menu-dropdown .site-menu-entry{min-height:42px}
+ .site-menu-dropdown .site-menu-toggle,.site-menu-vertical .site-menu-toggle{min-width:44px;min-height:44px}
+ .site-menu-dropdown.site-menu-enhanced>ul>li>ul{position:static}
+}
+/* Compact header defaults only when a search block is actually placed there. */
+.public-theme .composed-header:has(>[data-block-kind="search"]){gap:12px;min-height:72px;padding-block:12px;border-bottom:1px solid color-mix(in srgb,var(--cms-text) 14%,transparent)}
+.public-theme .composed-header:has(>[data-block-kind="search"])>:is([data-block-kind="site_title"],[data-block-kind="site_logo"],[data-block-kind="search"]){background:transparent;border:0;box-shadow:none;padding:0}
+.public-theme .composed-header:has(>[data-block-kind="search"]) .block-site-title{font-size:clamp(1.45rem,3vw,2rem);font-weight:750;color:var(--cms-text)}
+.public-theme .composed-header>[data-block-kind="search"]{margin-inline-start:auto;width:min(100%,290px);max-width:100%}
+.public-theme .composed-header .library-search{gap:0;flex-wrap:nowrap}
+.public-theme .composed-header .library-search input{border-radius:6px 0 0 6px;min-width:0}
+.public-theme .composed-header .library-search button{border-radius:0 6px 6px 0;display:flex;align-items:center;justify-content:center;min-height:46px;padding:10px 14px}
+.public-theme .composed-header .library-search-label{display:none}
+.public-theme .composed-header:has(>[data-block-kind="search"])+.composed-navigation{min-height:48px;gap:16px;padding-block:7px;border-bottom:1px solid color-mix(in srgb,var(--cms-text) 14%,transparent)}
+.public-theme .composed-header:has(>[data-block-kind="search"])+.composed-navigation>:is([data-block-kind="menu"],[data-block-kind="login"]){background:transparent;border:0;box-shadow:none;padding:0}
+.public-theme .composed-header:has(>[data-block-kind="search"])+.composed-navigation a{color:var(--cms-text)}
+@media(max-width:520px){.public-theme .composed-header>[data-block-kind="search"]{width:100%;margin:4px 0 0}.public-theme .composed-navigation{align-items:flex-start}}
+/* Tree editor. Indentation comes from nesting, not from arbitrary style attributes. */
+.menu-admin-tree{overflow:auto}
+.menu-admin-list{list-style:none;padding-inline-start:18px;margin:0}
+.menu-admin-tree>.menu-admin-list{padding:0}
+.menu-admin-list>li{margin:4px 0}
+.menu-admin-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-height:44px;border:1px solid #dce2e8;border-radius:6px;background:#fff;padding:7px 10px}
+.menu-admin-name{font-weight:600;flex:1;min-width:100px}
+.menu-drag-handle{cursor:grab;font-size:20px;color:#53687e;user-select:none}
+.menu-tree-toggle{padding:0;width:28px;height:28px;margin:0;font-size:17px;background:#526478}
+.menu-tree-spacer{width:28px;flex-shrink:0}
+.menu-root-drop{padding:10px;border:1px dashed #a7b3ba;border-radius:6px;text-align:center;margin-bottom:8px}
+.menu-admin-row[data-drop-position="before"]{border-top:3px solid #175fa8}
+.menu-admin-row[data-drop-position="after"]{border-bottom:3px solid #175fa8}
+.menu-admin-row[data-drop-position="inside"],.menu-root-drop[data-drop-position="root"]{outline:2px dashed #175fa8;background:#eaf3ff}

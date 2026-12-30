@@ -29,7 +29,7 @@ function seed_starter_site(PDO $pdo): void
         $id=(int)$pdo->lastInsertId();$ids[$kind]=$id;$library[]=['id'=>$id,'kind'=>$kind,'label'=>$label,'enabled'=>1];
         return $id;
     };
-    $common=[['site_title','header',10,false],['menu','navigation',10,false],['login','navigation',20,false],['search','right',10,true],['view','right',20,true],['site_footer','footer',10,false]];
+    $common=[['site_logo','header',5,false],['site_title','header',10,false],['menu','navigation',10,false],['login','navigation',20,false],['search','header',90,false],['view','right',20,true],['site_footer','footer',10,false]];
     $material=[['material_title','page_header',10,false],['material_date','page_header',20,false],['material_summary','content',10,false],['material_image','content',20,false],['material_text','content',30,false],['material_sidebar_image','after_content',10,false],['material_fields','after_content',20,false],['material_terms','after_content',30,false],['material_incoming','after_content',40,false]];
     foreach(page_registry() as $scope=>$def){
         $spec=$common;
