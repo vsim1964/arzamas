@@ -34,6 +34,7 @@ page_start('Поисковая оптимизация (SEO)',true);
 <div class="admin-header"><h1>Поисковая оптимизация (SEO)</h1><a href="<?= e(url('admin/site.php')) ?>">Настройки сайта</a></div>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Настройки сохранены.</p><?php endif; ?>
 <?php if($error!==''): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
+<p><a href="<?= e(url('admin/geo.php')) ?>">SEO и GEO: авторство, структурированные данные, соцсети, роботы и диагностика</a></p>
 <section class="panel">
 <form method="post"><?= csrf_field() ?>
 <label for="base">Публичный адрес сайта</label>

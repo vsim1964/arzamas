@@ -53,7 +53,7 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start('Настройки сайта',true);
 ?>
-<div class="admin-header"><h1>Настройки сайта</h1><div class="actions"><a href="<?= e(url('admin/analytics.php')) ?>">Веб-аналитика</a> <a href="<?= e(url('admin/seo.php')) ?>">SEO</a> <a href="<?= e(url('admin/pages.php')) ?>">Страницы</a> <a class="button" href="<?= e(url('admin/menus.php')) ?>">Меню</a></div></div>
+<div class="admin-header"><h1>Настройки сайта</h1><div class="actions"><a href="<?= e(url('admin/analytics.php')) ?>">Веб-аналитика</a> <a href="<?= e(url('admin/seo.php')) ?>">SEO</a> <a href="<?= e(url('admin/geo.php')) ?>">SEO и GEO</a> <a href="<?= e(url('admin/pages.php')) ?>">Страницы</a> <a class="button" href="<?= e(url('admin/menus.php')) ?>">Меню</a></div></div>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Настройки сохранены.</p><?php endif; ?><?php if($error): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <section class="panel"><h2>Главная страница</h2><form method="post" data-target-form><?= csrf_field() ?><input type="hidden" name="action" value="home">
 <label>Источник<select name="kind" data-target-kind><?php foreach(['default'=>'Каталог по профилю сайта','material'=>'Материал','view'=>'Массив данных'] as $k=>$label): ?><option value="<?= e($k) ?>" <?= ($settings['home_kind']??'default')===$k?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
