@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
         $_SERVER['SERVER_NAME']='cms.example'; $_SERVER['HTTPS']='on';
         $p=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
         $p=match($p){'/'=>'/index.php','/install/'=>'/install/index.php',default=>$p};
-        if(!in_array($p,['/index.php','/install/index.php','/admin/login.php','/admin/material-edit.php','/admin/material-preview.php','/admin/longread-preview.php','/material.php'],true)){http_response_code(404);exit;}
+        if(!in_array($p,['/index.php','/install/index.php','/admin/login.php','/admin/analytics.php','/admin/material-edit.php','/admin/material-preview.php','/admin/longread-preview.php','/material.php'],true)){http_response_code(404);exit;}
         $_SERVER['SCRIPT_NAME']=$p; require getcwd().$p;
     """)
     sessions=tmp/'sessions'; sessions.mkdir()
@@ -59,9 +59,10 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
             try:
                 cookie=''
                 last_headers={}
-                def request(path, form=None):
+                def request(path, form=None, host="cms.example"):
                     global cookie,last_headers
                     headers={'Cookie': cookie} if cookie else {}
+                    headers['Host']=host
                     if form is not None: headers['Content-Type']='application/x-www-form-urlencoded'
                     conn=http.client.HTTPConnection('127.0.0.1',port,timeout=20)
                     try:
@@ -105,6 +106,21 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                 status,body,_=request('/admin/login.php')
                 csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',body)[1]
                 check(request('/admin/login.php',dict(csrf=csrf,username='testadmin',password='Test-only-password-2026'))[0]==303,'administrator login for longread')
+                status,body,_=request('/admin/analytics.php')
+                check(status==200 and 'analytics.js' not in body,'analytics settings accessible without tracker')
+                csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',body)[1]
+                analytics=dict(csrf=csrf,analytics_host='cms.example',analytics_ga_id='G-TEST12345',analytics_ga_enabled='1',analytics_ym_id='12345678',analytics_ym_enabled='1')
+                check(request('/admin/analytics.php',dict(analytics,csrf='invalid'))[0]==403,'analytics CSRF protected')
+                check(request('/admin/analytics.php',dict(analytics,analytics_ga_id='invalid'))[0]==200,'invalid analytics ID rejected')
+                check(request('/admin/analytics.php',analytics)[0]==303,'save both analytics counters')
+                status,body,_=request('/')
+                check(status==200 and body.count('analytics.js')==1 and 'data-ga="G-TEST12345"' in body and 'data-ym="12345678"' in body,'public counters injected once')
+                check('https://www.googletagmanager.com' in last_headers['Content-Security-Policy'] and 'https://mc.yandex.ru' in last_headers['Content-Security-Policy'],'public CSP permits enabled counters')
+                check('analytics.js' not in request('/',host='localhost')[1],'local host excluded')
+                check('analytics.js' not in request('/admin/analytics.php')[1] and 'googletagmanager' not in last_headers['Content-Security-Policy'],'admin excluded, original CSP')
+                check(request('/admin/analytics.php',dict(analytics,analytics_ga_enabled='0'))[0]==303,'disable Google independently')
+                check('data-ga=' not in request('/')[1],'disabled Google not emitted')
+                check(request('/admin/analytics.php',analytics)[0]==303,'re-enable Google')
                 type_id=sql("""echo $pdo->query("SELECT id FROM `$name`.cms_content_types WHERE machine_name='page'")->fetchColumn();""").strip()
                 status,body,_=request('/admin/material-edit.php?type='+type_id)
                 check(status==200 and 'Импорт HTML-лонгрида' in body and '7S Longread' in body,'longread import in real editor')
@@ -150,8 +166,10 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                 check(status==200 and 'sandbox="allow-scripts"' in body and 'INTRO' in body and 'LONGREAD-JS-ONLY' not in body,'embedded parent has intro and isolated frame')
                 check('data-layout-appearance="unified"' in body and 'cms-composition-surface' in body,'embedded longread inside unified material layout')
                 status,body,_=request(frame)
+                check('analytics.js' not in body and 'googletagmanager' not in last_headers['Content-Security-Policy'],'iframe excluded from analytics')
                 check(status==200 and body==source and last_headers['X-Frame-Options']=='SAMEORIGIN' and last_headers['X-Robots-Tag']=='noindex, nofollow','public raw frame headers and source')
                 status,body,_=request('/material.php?id='+mid+'&longread_full=1')
+                check(body.count('analytics.js')==1,'full-screen public longread counted once')
                 check(status==200 and 'class="longread-full"' in body and 'cms-composition-surface' not in body and '<p>INTRO</p>' not in body and 'LONGREAD-JS-ONLY' not in body,'full-page wrapper without source in parent')
                 data.update(status='published',longread_mode='standalone')
                 check(request(edit,data)[0]==303,'change to standalone mode')

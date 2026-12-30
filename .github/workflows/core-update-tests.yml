@@ -59,6 +59,8 @@ jobs:
           php -l tools/build-update.php
           php -l tests/package-installers.php
           find admin core install modules tests tools -name "*.php" -print0 | xargs -0 -n1 php -l
+          php tests/analytics.php
+          node tests/analytics.js
           php tests/image-optimization.php
           php tests/unit.php
           php tests/block-options.php

@@ -121,8 +121,10 @@ function render_longread_embed(array $row): void
 }
 function render_longread_full(array $row,array $meta,bool $draft=false,?array $user=null): never
 {
+    $analytics=analytics_prepare(!$draft&&($meta['public']??false));
     echo '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">';
     seo_head($meta);
+    echo analytics_head($analytics);
     echo '<link rel="stylesheet" href="'.e(url('assets/css/longread.css?v='.CMS_VERSION)).'"></head><body class="longread-full"><nav class="longread-nav"><a href="'.e(url($draft?'admin/material-preview.php?id='.(int)$row['id']:'')).'">'.($draft?'К предпросмотру':'На сайт').'</a>';
     echo '<span>'.e($row['title']).'</span>';
     if(!$draft&&($_GET['longread_full']??'')==='1'){echo '<a href="'.e(url('material.php?id='.(int)$row['id'])).'">К материалу</a>';}
