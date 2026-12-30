@@ -91,7 +91,7 @@ function view_string(mixed $v): string{return is_string($v)?trim($v):'';}
 
 function view_default_config(): array
 {
-    return ['types'=>[],'columns'=>['title','date','body'],'conditions'=>[],'filters'=>[],'sort'=>'date','direction'=>'desc','format'=>'list','page_size'=>20];
+    return ['types'=>[],'columns'=>['title','date','body'],'conditions'=>[],'filters'=>[],'sort'=>'date','direction'=>'desc','format'=>'list','page_size'=>'all'];
 }
 
 function view_normalize_config(array $raw,array $catalog,array $types): array
@@ -138,10 +138,23 @@ function view_normalize_config(array $raw,array $catalog,array $types): array
     $config['direction']=view_string($raw['direction']??'');
     $config['format']=view_string($raw['format']??'');
     if(!in_array($config['direction'],['asc','desc'],true)||!in_array($config['format'],['list','table','cards'],true)){throw new InvalidArgumentException('Проверьте формат и направление сортировки.');}
-    $size=filter_var($raw['page_size']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>100]]);
-    if($size===false){throw new InvalidArgumentException('Число материалов на странице: от 1 до 100.');}
-    $config['page_size']=$size;
+    $config['page_size']=view_page_size($raw['page_size']??'all');
     return $config;
+}
+
+// Existing numeric settings stay valid; the new sentinel means no SQL LIMIT.
+function view_page_size(mixed $raw): int|string
+{
+    if($raw==='all'){return 'all';}
+    if(!is_int($raw)&&!is_string($raw)){throw new InvalidArgumentException('Выберите все материалы или число от 1 до 100.');}
+    $size=filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>100]]);
+    if($size===false){throw new InvalidArgumentException('Выберите все материалы или число от 1 до 100.');}
+    return $size;
+}
+
+function view_page_number(array $config,int $page): int
+{
+    return $config['page_size']==='all'?1:max(1,min(100000,$page));
 }
 
 function view_decode(array $row): array
@@ -209,9 +222,10 @@ function view_query_plan(array $config,array $catalog,array $active,int $page): 
     }
     $sort=$config['sort']==='type'?'t.label':view_value_expr($catalog[$config['sort']]);
     $dir=$config['direction']==='asc'?'ASC':'DESC';
-    $size=(int)$config['page_size'];$offset=(max(1,min(100000,$page))-1)*$size;
+    $size=view_page_size($config['page_size']);
+    $limit=$size==='all'?'':' LIMIT '.($size+1).' OFFSET '.((view_page_number($config,$page)-1)*$size);
     $select='m.id,m.title,m.material_date,m.created_at,m.updated_at,COALESCE(mv.view_count,0) AS view_count,m.image_name,m.summary,m.status,(SELECT u.username FROM cms_users u WHERE u.id=m.author_id) AS author_name,LEFT(m.body,360) AS excerpt,t.label AS type_label,'.$sort.' AS sort_value';
-    $sql='SELECT '.$select.' FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types t ON t.id=mm.type_id LEFT JOIN cms_material_views mv ON mv.material_id=m.id WHERE '.implode(' AND ',$conditions).' ORDER BY (sort_value IS NULL) ASC,sort_value '.$dir.',m.id DESC LIMIT '.($size+1).' OFFSET '.$offset;
+    $sql='SELECT '.$select.' FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types t ON t.id=mm.type_id LEFT JOIN cms_material_views mv ON mv.material_id=m.id WHERE '.implode(' AND ',$conditions).' ORDER BY (sort_value IS NULL) ASC,sort_value '.$dir.',m.id DESC'.$limit;
     return [$sql,$params];
 }
 
@@ -219,31 +233,37 @@ function view_results(array $config,array $catalog,array $active,int $page): arr
 {
     [$sql,$params]=view_query_plan($config,$catalog,$active,$page);
     $stmt=database()->prepare($sql);$stmt->execute($params);$rows=$stmt->fetchAll();
-    $more=count($rows)>$config['page_size'];$rows=array_slice($rows,0,$config['page_size']);
+    $size=view_page_size($config['page_size']);
+    $more=$size!=='all'&&count($rows)>$size;
+    if($size!=='all'){$rows=array_slice($rows,0,$size);}
     if(!$rows){return [$rows,$more];}
     if(in_array('body',$config['columns'],true)||in_array('summary',$config['columns'],true)){$rows=material_excerpts($rows);}
-    // Batch-load only selected public values; taxonomy links are also fetched in one query.
+    // Batch-load only selected public values and taxonomy links.
     $ids=array_map('intval',array_column($rows,'id'));
-    $marks=implode(',',array_fill(0,count($ids),'?'));
     $custom=[];$vocabs=[];$referenceFields=[];
     foreach($config['columns'] as $key){
         if(isset($catalog[$key]['custom'])){$custom[]=(int)substr($key,2);}
         if(isset($catalog[$key]['reference'])){$referenceFields[]=$catalog[$key]['reference'];}
         if(isset($catalog[$key]['vocab'])){$vocabs[]=$catalog[$key]['vocab'];}
     }
-    $values=[];$terms=[];
-    if($custom){
-        $stmt=database()->prepare('SELECT fv.material_id,fv.field_id,CASE WHEN f.field_type=\'image\' THEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fv.field_value),fv.field_value,\'{}\'),\'$.alt\')),\'\') ELSE fv.field_value END AS field_value FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 AND '.field_enabled_sql().' WHERE fv.material_id IN ('.$marks.') AND fv.field_id IN ('.implode(',',array_fill(0,count($custom),'?')).')');
-        $stmt->execute(array_merge($ids,$custom));
-        foreach($stmt->fetchAll() as $v){$values[$v['material_id']]['f_'.$v['field_id']]=$v['field_value'];}
+    $values=[];$terms=[];$references=[];
+    // Unbounded pages may contain thousands of rows. Keep IN lists bounded.
+    if($custom||$vocabs||$referenceFields){
+        foreach(array_chunk($ids,500) as $batch){
+            $marks=implode(',',array_fill(0,count($batch),'?'));
+            if($custom){
+                $stmt=database()->prepare('SELECT fv.material_id,fv.field_id,CASE WHEN f.field_type=\'image\' THEN COALESCE(JSON_UNQUOTE(JSON_EXTRACT(IF(JSON_VALID(fv.field_value),fv.field_value,\'{}\'),\'$.alt\')),\'\') ELSE fv.field_value END AS field_value FROM cms_field_values fv JOIN cms_content_fields f ON f.id=fv.field_id AND f.public_flag=1 AND '.field_enabled_sql().' WHERE fv.material_id IN ('.$marks.') AND fv.field_id IN ('.implode(',',array_fill(0,count($custom),'?')).')');
+                $stmt->execute(array_merge($batch,$custom));
+                foreach($stmt->fetchAll() as $v){$values[$v['material_id']]['f_'.$v['field_id']]=$v['field_value'];}
+            }
+            if($vocabs){
+                $stmt=database()->prepare('SELECT mt.material_id,t.id,t.label,t.vocabulary_id FROM cms_material_terms mt JOIN cms_terms t ON t.id=mt.term_id WHERE mt.material_id IN ('.$marks.') AND t.vocabulary_id IN ('.implode(',',array_fill(0,count($vocabs),'?')).') ORDER BY t.weight,t.label,t.id');
+                $stmt->execute(array_merge($batch,$vocabs));
+                foreach($stmt->fetchAll() as $t){$terms[$t['material_id']]['v_'.$t['vocabulary_id']][]=$t;}
+            }
+            if($referenceFields){foreach(public_reference_rows($batch,$referenceFields) as $ref){$references[$ref['source_id']]['f_'.$ref['field_id']][]=$ref;}}
+        }
     }
-    if($vocabs){
-        $stmt=database()->prepare('SELECT mt.material_id,t.id,t.label,t.vocabulary_id FROM cms_material_terms mt JOIN cms_terms t ON t.id=mt.term_id WHERE mt.material_id IN ('.$marks.') AND t.vocabulary_id IN ('.implode(',',array_fill(0,count($vocabs),'?')).') ORDER BY t.weight,t.label,t.id');
-        $stmt->execute(array_merge($ids,$vocabs));
-        foreach($stmt->fetchAll() as $t){$terms[$t['material_id']]['v_'.$t['vocabulary_id']][]=$t;}
-    }
-    $references=[];
-    if($referenceFields){foreach(public_reference_rows($ids,$referenceFields) as $ref){$references[$ref['source_id']]['f_'.$ref['field_id']][]=$ref;}}
     foreach($rows as &$row){$row['values']=$values[$row['id']]??[];$row['terms']=$terms[$row['id']]??[];$row['references']=$references[$row['id']]??[];}
     unset($row);
     return [$rows,$more];

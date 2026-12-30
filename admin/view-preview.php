@@ -7,7 +7,7 @@ try{
  $row=view_find(material_id($_GET['id']??''));if(!$row){not_found();}
  $catalog=view_catalog();$config=view_normalize_config(view_decode($row),$catalog,content_types());
  $active=view_public_filters($config,$catalog,$_GET);
- $page=max(1,min(100000,material_id($_GET['page']??'1')));
+ $page=view_page_number($config,material_id($_GET['page']??'1'));
  [$rows,$more]=view_results($config,$catalog,$active,$page);
 }catch(InvalidArgumentException $error){
  http_response_code(400);page_start('Массив требует настройки',true);

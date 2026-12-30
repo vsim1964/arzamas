@@ -10,7 +10,7 @@ try{
   http_response_code(503);page_start($row['label']);echo '<section class="panel"><h1>Представление временно недоступно</h1><p>Необходимо обновить его настройки.</p></section>';page_end();exit;
  }
  $active=view_public_filters($config,$catalog,$_GET);
- $page=max(1,min(100000,material_id($_GET['page']??'1')));
+ $page=view_page_number($config,material_id($_GET['page']??'1'));
  [$rows,$more]=view_results($config,$catalog,$active,$page);
  if($page>1&&!$rows){not_found();}
 }catch(InvalidArgumentException $error){

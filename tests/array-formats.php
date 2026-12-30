@@ -19,12 +19,12 @@ $rows=[
 ];
 if(($argv[1]??'')==='--html'){
     $css=file_get_contents(__DIR__.'/../assets/css/main.css').file_get_contents(__DIR__.'/../themes/base/style.css');
-    echo '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'.$css.'</style><body class="public-theme" style="--cms-text:#222;--cms-surface:white"><nav class="site-menu site-menu-dropdown site-menu-enhanced">';
+    echo '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'.$css.'</style><body class="public-theme" style="--cms-text:#222;--cms-surface:white">';
     $index=[];
     for($i=1;$i<=5;$i++){
         $index[$i-1]=[['id'=>$i,'enabled'=>1,'target_kind'=>'heading','target_id'=>0,'external_url'=>'','label'=>'Уровень '.$i]];
     }
-    echo menu_public_branch($index,0,'dropdown').'</nav><main style="margin-top:320px"><div id="list">'.render_fixture('list',['title'], $rows).'</div><div id="cards">'.render_fixture('cards',['title'],$rows).'</div><div id="table">'.render_fixture('table',['title'],$rows).'</div></main></body></html>';
+    echo menu_public_markup($index,'dropdown','Меню').'<main style="margin-top:320px"><div id="list">'.render_fixture('list',['title'], $rows).'</div><div id="cards">'.render_fixture('cards',['title'],$rows).'</div><div id="table">'.render_fixture('table',['title'],$rows).'</div></main></body></html>';
     exit;
 }
 foreach(['list','table','cards'] as $format){
@@ -40,4 +40,4 @@ check(substr_count(render_fixture('cards',['title'],$rows),'<article class="pane
 check(str_contains(render_fixture('table',['title'],$rows),'<table>'),'table remains a table');
 check(str_contains(render_fixture('list',['title'],[]),'Нет материалов'),'empty selection');
 $css=file_get_contents(__DIR__.'/../assets/css/main.css');
-check(str_contains($css,'.site-menu-dropdown .site-menu-list .site-menu-list{padding:10px}')&&preg_match('/\.site-menu-dropdown\.site-menu-enhanced>ul>li>ul\{[^}]*padding:10px;/', $css)===1,'all nested dropdowns use 10px padding');
+check(str_contains($css,'.site-menu-dropdown .site-menu-list .site-menu-list{padding:16px}')&&preg_match('/\.site-menu-dropdown\.site-menu-enhanced>ul>li>ul\{[^}]*padding:16px;/', $css)===1,'all nested dropdowns use 16px padding');

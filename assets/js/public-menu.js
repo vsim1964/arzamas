@@ -28,7 +28,7 @@
       const button=entry?.querySelector('.site-menu-toggle');if(!button)continue;
       button.addEventListener('click',()=>{if(hoverOpened.has(branch)){hoverOpened.delete(branch);return;}button.getAttribute('aria-expanded')==='true'?setOpen(branch,false):openBranch(branch);});
       const heading=entry.querySelector('.site-menu-heading');
-      if(heading){button.prepend(heading);button.classList.add('site-menu-group-toggle');}
+      if(heading){if(!button.contains(heading))button.prepend(heading);button.classList.add('site-menu-group-toggle');}
       branch.addEventListener('keydown',e=>{
         if(e.key==='Escape'&&button.getAttribute('aria-expanded')==='true'){e.stopPropagation();e.preventDefault();setOpen(branch,false);button.focus();}
       });

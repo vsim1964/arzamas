@@ -18,19 +18,33 @@ function menu_public_branch(array $index,int $parent,string $mode,array $seen=[]
             $href=$item['target_kind']==='external'?$path:url(public_path($path));
             $link='<a href="'.e($href).'"'.($item['target_kind']==='external'?' rel="noopener noreferrer"':'').'>'.$label.'</a>';
         }
-        $toggle=$children!==''&&$mode!=='tree'?'<button type="button" class="site-menu-toggle" aria-expanded="true" aria-label="'.e('Раскрыть или свернуть '.$item['label']).'"><span aria-hidden="true">▾</span></button>':'';
+        $toggle='';
+        if($children!==''&&$mode!=='tree'){
+            // Render precisely the closed state from the server; no flash or
+            // label movement while the deferred script initializes.
+            $toggle='<button type="button" class="site-menu-toggle'.($heading?' site-menu-group-toggle':'').'" aria-expanded="false" aria-label="'.e('Раскрыть или свернуть '.$item['label']).'">'.($heading?$link:'').'<span aria-hidden="true">▾</span></button>';
+            if($heading){$link='';}
+        }
         $html.='<li'.($children!==''?' class="site-menu-branch"':'').'><div class="site-menu-entry">'.$link.$toggle.'</div>'.$children.'</li>';
     }
-    return $html!==''?'<ul class="site-menu-list">'.$html.'</ul>':'';
+    return $html!==''?'<ul class="site-menu-list"'.($parent!==0&&$mode!=='tree'?' hidden':'').'>'.$html.'</ul>':'';
 }
 function render_menu_items(array $items,int $parent=0,array $seen=[]): void
 {
     echo menu_public_branch(menu_child_index($items),$parent,'tree',$seen);
 }
+function menu_public_markup(array $index,string $mode,string $label): string
+{
+    $html=menu_public_branch($index,0,$mode);
+    if($html===''){return '';}
+    // The fallback is parsed as markup only when JavaScript is disabled.
+    // It retains all links without expanding the interactive menu at first paint.
+    if($mode!=='tree'){$html.='<noscript><div class="site-menu-fallback site-menu-tree">'.menu_public_branch($index,0,'tree').'</div></noscript>';}
+    return '<nav class="site-menu site-menu-'.e($mode).'" data-site-menu aria-label="'.e($label).'">'.$html.'</nav>';
+}
 function render_site_menu(array $menu,string $mode): void
 {
-    $html=menu_public_branch(menu_child_index(menu_items((int)$menu['id'])),0,$mode);
-    if($html!==''){echo '<nav class="site-menu site-menu-'.e($mode).'" data-site-menu aria-label="'.e($menu['label']).'">'.$html.'</nav>';}
+    echo menu_public_markup(menu_child_index(menu_items((int)$menu['id'])),$mode,$menu['label']);
 }
 function prepare_site_menus(array $regions): array
 {

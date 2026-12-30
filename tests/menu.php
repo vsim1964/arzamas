@@ -31,6 +31,13 @@ $html=menu_public_branch(menu_child_index($rows),0,'dropdown');
 check(str_contains($html,'&lt;Group&gt;')&&str_contains($html,'a=1&amp;b=2'),'escaping');
 check(!str_contains($html,'Invisible')&&!str_contains($html,'Unsafe'),'disabled subtree and unsafe URL omitted');
 check(substr_count($html,'site-menu-toggle')===2,'nested toggles');
+check(substr_count($html,'aria-expanded="false"')===2&&substr_count($html,'class="site-menu-list" hidden')===2,'all branches initially closed in server HTML');
+check(str_contains($html,'site-menu-group-toggle" aria-expanded="false"')&&str_contains($html,'site-menu-heading">&lt;Group&gt;</span>'),'heading already inside toggle');
+$tree=menu_public_branch(menu_child_index($rows),0,'tree');
+check(!str_contains($tree,' hidden')&&!str_contains($tree,'aria-expanded'),'map has no hidden nested lists');
+$markup=menu_public_markup(menu_child_index($rows),'dropdown','Main');
+check(str_contains($markup,'<noscript><div class="site-menu-fallback site-menu-tree">')&&str_contains($markup,$tree),'no-script full tree fallback');
+
 check(!str_contains(menu_public_branch(menu_child_index($rows),0,'tree'),'site-menu-toggle'),'map fully expanded');
 check(isset(menu_item_kinds()['heading'])&&!isset(site_target_kinds()['heading']),'heading only in menus');
 check(isset(block_kinds()['menu_map']),'map library block');

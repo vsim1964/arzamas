@@ -17,7 +17,7 @@ function seed_starter_site(PDO $pdo): void
     $menu=(int)$pdo->lastInsertId();
     $q=$pdo->prepare('INSERT INTO cms_menu_items(menu_id,label,target_kind,target_id,weight,enabled) VALUES(?,?,?,?,?,1)');
     $q->execute([$menu,'Главная','home',0,10]);$q->execute([$menu,'Материалы','catalog',0,20]);
-    $config=['types'=>[],'columns'=>['title','summary','date'],'conditions'=>[],'filters'=>[],'sort'=>'created_at','direction'=>'desc','format'=>'list','page_size'=>10];
+    $config=['types'=>[],'columns'=>['title','summary','date'],'conditions'=>[],'filters'=>[],'sort'=>'created_at','direction'=>'desc','format'=>'list','page_size'=>'all'];
     $pdo->prepare("INSERT INTO cms_views(machine_name,label,description,enabled,config_json) VALUES('recent','Последние материалы','Опубликованные материалы сайта.',1,?)")->execute([json_encode($config,JSON_THROW_ON_ERROR)]);
     $view=(int)$pdo->lastInsertId();
     $ids=[];$library=[];

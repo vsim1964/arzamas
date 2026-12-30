@@ -24,7 +24,7 @@ function render_view_cell(string $key,array $field,array $row): void
         case 'views': echo e((string)($row['view_count']??0));return;
         case 'type': echo e($row['type_label']);return;
         case 'summary': case 'body': echo e($row['excerpt']);return;
-        case 'image': if($row['image_name']): ?><a href="<?= e(url('material.php?id='.$row['id'])) ?>"><img class="view-image" src="<?= e(url('image.php?id='.$row['id'])) ?>" alt=""></a><?php endif;return;
+        case 'image': if($row['image_name']): ?><a href="<?= e(url('material.php?id='.$row['id'])) ?>"><img class="view-image" loading="lazy" src="<?= e(url('image.php?id='.$row['id'])) ?>" alt=""></a><?php endif;return;
     }
     if($field['kind']==='term'){
         foreach($row['terms'][$key]??[] as $term){?><a class="term-chip" href="<?= e(url('term.php?id='.$term['id'])) ?>"><?= e($term['label']) ?></a> <?php }
@@ -64,5 +64,5 @@ function render_view_page(array $row,array $config,array $catalog,array $active,
     <div class="view-filters"><?php foreach($config['filters'] as $key): ?><label><?= e($catalog[$key]['label']) ?><?php render_view_input($catalog[$key],'filter['.$key.']',$active[$key]??''); ?></label><?php endforeach; ?></div>
     <div class="form-actions"><button>Применить фильтры</button><a href="<?= e(url($path.'?'.http_build_query($identity))) ?>">Сбросить</a></div></form><?php endif; ?>
     <?php render_view_results($config,$catalog,$rows); ?>
-    <div class="pagination"><?php if($page>1): ?><a href="<?= e(url($path.'?'.http_build_query($base+['page'=>$page-1]))) ?>">Назад</a><?php endif; ?><span>Страница <?= e($page) ?></span><?php if($more&&$page<100000): ?><a href="<?= e(url($path.'?'.http_build_query($base+['page'=>$page+1]))) ?>">Далее</a><?php endif; ?></div><?php
+    <?php if($config['page_size']!=='all'): ?><div class="pagination"><?php if($page>1): ?><a href="<?= e(url($path.'?'.http_build_query($base+['page'=>$page-1]))) ?>">Назад</a><?php endif; ?><span>Страница <?= e($page) ?></span><?php if($more&&$page<100000): ?><a href="<?= e(url($path.'?'.http_build_query($base+['page'=>$page+1]))) ?>">Далее</a><?php endif; ?></div><?php endif;
 }

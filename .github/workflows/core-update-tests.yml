@@ -63,6 +63,7 @@ jobs:
           php tests/geo.php
           php tests/seo.php
           node tests/analytics.js
+          node tests/public-menu.js
           php tests/image-optimization.php
           php tests/unit.php
           php tests/block-options.php
@@ -76,6 +77,7 @@ jobs:
           php tests/menu.php
           php tests/bulk-terms.php
           php tests/array-formats.php
+          php tests/view-all.php
           python3 tests/array-formats-browser.py
           php tests/common-fields.php
           php tests/layouts.php
