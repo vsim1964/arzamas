@@ -24,3 +24,8 @@ $meta['noindex']=false;$src['fields']=[$f(11,'<script>alert(1)</script>Авто�
 geo_check(!isset(geo_field_options([],'author',[])['s_author_id']),'publisher not selectable');
 $settings['geo_type_2']=json_encode(['type'=>'Person','map'=>['identifier'=>'f_11']]);$src['fields']=[$f(11,'0000-0002-1825-0097')];$m=geo_metadata($meta,$src,$settings);
 geo_check($m['structured']['mainEntity']['identifier']['value']==='0000-0002-1825-0097','profile and ORCID');
+
+$meta['noindex']=false;$settings['geo_type_2']=json_encode(['type'=>'Article','map'=>['author'=>'f_11']]);$src['fields']=[array_replace($f(11,'Private'),['public_flag'=>0])];
+geo_check(!isset(geo_metadata($meta,$src,$settings)['structured']['author']),'explicit private field ignored');
+$src['fields']=[$f(11,'Disabled')];$settings['field_disabled_11']='1';
+geo_check(!isset(geo_metadata($meta,$src,$settings)['structured']['author']),'disabled field ignored');

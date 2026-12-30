@@ -403,6 +403,42 @@ def run():
                     check(status == 301 and location == "/seo-published", "legacy numeric URL redirects to alias")
                     status, page, _ = request("/seo-published?utm_source=test")
                     check(status == 200 and 'href="http://example.test/seo-published"' in page and 'SEO &amp; описание' in page and 'og:type" content="article"' in page, "article canonical, escaped description and Open Graph")
+                    # GEO fixture uses the existing author/reference and public field model.
+                    geo_fixture = """require 'core/bootstrap.php';$p=database();
+                    $p->exec("INSERT INTO cms_content_types(machine_name,label,description) VALUES('geo_person','GEO Person','')");
+                    $personType=(int)$p->lastInsertId();
+                    $articleType=(int)$p->query("SELECT mm.type_id FROM cms_material_type_map mm JOIN cms_materials m ON m.id=mm.material_id WHERE m.title='SEO published'")->fetchColumn();
+                    $field=$p->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,public_flag,options_json,help_text) VALUES(?,?,?,?,?,'[]','')");
+                    $field->execute([$personType,'geo_orcid','ORCID','text',1]);$orcid=(int)$p->lastInsertId();
+                    $field->execute([$articleType,'geo_authors','Authors','entity_reference',1]);$authors=(int)$p->lastInsertId();
+                    $p->prepare("INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,1)")->execute([$authors,$personType]);
+                    $source=(int)$p->query("SELECT id FROM cms_materials WHERE title='SEO published'")->fetchColumn();
+                    foreach([['GEO Author A','published'],['GEO Author B','published'],['GEO Private Author','draft']] as $i=>$v){
+                    $id=material_save(0,['title'=>$v[0],'body'=>'Biography','summary'=>'Biography','material_date'=>'2026-12-19','status'=>$v[1]],null,1);
+                    $p->prepare("INSERT INTO cms_material_type_map(material_id,type_id) VALUES(?,?)")->execute([$id,$personType]);
+                    $p->prepare("INSERT INTO cms_material_references(source_id,field_id,target_id,position) VALUES(?,?,?,?)")->execute([$source,$authors,$id,$i]);
+                    if($i===0){$p->prepare("INSERT INTO cms_field_values(material_id,field_id,field_value) VALUES(?,?,?)")->execute([$id,$orcid,'0000-0002-1825-0097']);}}
+                    echo json_encode([$personType,$articleType,$orcid,$authors]);"""
+                    person_type, article_type, orcid_field, author_field = json.loads(php("-r", geo_fixture, env=env, cwd=site))
+                    status, geo_page, _ = request(f"/admin/geo.php?type={person_type}&kind=Person")
+                    check(status == 200 and "Семантические типы" in geo_page, "GEO admin page")
+                    geo_csrf = re.search(r'name="csrf" value="([a-f0-9]+)"', geo_page)[1]
+                    def geo_save(t, kind, **mapping):
+                        form = {"csrf":geo_csrf, "action":"mapping", "type":kind, **mapping}
+                        return request(f"/admin/geo.php?type={t}&kind={kind}", urllib.parse.urlencode(form), "application/x-www-form-urlencoded")
+                    check(geo_save(person_type,"Person",csrf="bad")[0]==403,"GEO CSRF rejected")
+                    check(geo_save(person_type,"Person",**{"map[identifier]":f"f_{orcid_field}"})[0]==303,"Person mappings saved")
+                    check(geo_save(article_type,"Article",**{"map[author]":f"f_{author_field}","map[datePublished]":"s_material_date"})[0]==303,"Article mappings saved")
+                    status, html, _ = request("/seo-published")
+                    data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>',html,re.S)[1])
+                    check(status==200 and len(data["author"])==2 and data["author"][0]["name"]=="GEO Author A" and data["author"][0]["identifier"]["value"]=="0000-0002-1825-0097","public typed coauthors and ORCID")
+                    check("GEO Private Author" not in html and 'name="twitter:card"' in html,"draft author omitted and Twitter meta emitted")
+                    php("-r",f"require 'core/bootstrap.php';database()->exec('UPDATE cms_content_fields SET public_flag=0 WHERE id={orcid_field}');",env=env,cwd=site)
+                    html=request("/seo-published")[1]
+                    check("0000-0002-1825-0097" not in html,"private profile field is omitted")
+                    check(request("/admin/geo.php?type="+str(article_type))[0]==200,"GEO diagnostics render")
+                    # Restore public metadata and clear fixture mappings for subsequent legacy assertions.
+                    php("-r",f"require 'core/bootstrap.php';database()->exec(\"DELETE FROM cms_settings WHERE name IN ('geo_type_{person_type}','geo_type_{article_type}')\");",env=env,cwd=site)
                     check(request("/seo-draft")[0] == 404 and request("/seo-review")[0] == 404, "unpublished pages not public")
                     check('noindex' in request("/search.php?q=SEO")[1] and 'rel="canonical"' not in request("/search.php?q=SEO")[1], "search results noindex")
                     check('noindex' in request("/catalog.php?letter=latin")[1], "filtered catalog noindex")
@@ -442,6 +478,7 @@ def run():
                     check(request(f"/admin/type-blocks.php?id={tid}")[0] == 403, "member cannot manage contextual blocks")
                     check(request("/admin/field-structure.php", urllib.parse.urlencode(dict(field_settings_stage="preview")), "application/x-www-form-urlencoded")[0] == 403, "member cannot change field settings")
                     check(request("/admin/seo.php")[0] == 403, "member cannot access SEO settings")
+                    check(request("/admin/geo.php")[0] == 403, "member cannot access GEO settings")
                     for name in ("maintenance", "users", "user-edit", "roles", "role-edit", "modules", "module-install", "site", "layout", "menus", "materials-export", "materials-import", "types", "taxonomy", "views", "blocks", "themes", "materials"):
                         check(request("/admin/" + name + ".php")[0] == 403, "member without grants denied: " + name)
                     cookie = ""

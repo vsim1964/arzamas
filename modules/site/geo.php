@@ -20,7 +20,8 @@ function geo_config(array $settings,int $typeId): array
 {
     $v=json_decode((string)($settings['geo_type_'.$typeId]??''),true);
     if(!is_array($v)||!is_string($v['type']??null)||!isset(geo_types()[$v['type']])){return ['type'=>'Article','map'=>[],'social'=>[]];}
-    return ['type'=>$v['type'],'map'=>is_array($v['map']??null)?$v['map']:[],'social'=>is_array($v['social']??null)?$v['social']:[]];
+    $map=static fn($raw):array=>is_array($raw)?array_filter($raw,'is_string'):[];
+    return ['type'=>$v['type'],'map'=>$map($v['map']??null),'social'=>$map($v['social']??null)];
 }
 function geo_social_properties(): array{return ['title'=>'Заголовок карточки','description'=>'Описание карточки','image'=>'Изображение карточки'];}
 function geo_field_options(array $fields,string $property,array $settings): array
@@ -53,6 +54,7 @@ function geo_field_options(array $fields,string $property,array $settings): arra
 function geo_normalize(array $input,array $fields,array $settings): array
 {
     $type=$input['type']??'';
+    foreach(['map','social'] as $g){if(isset($input[$g])&&!is_array($input[$g])){throw new InvalidArgumentException('Некорректное сопоставление.');}}
     if(!is_string($type)||!isset(geo_types()[$type])){throw new InvalidArgumentException('Выберите семантический тип.');}
     $out=['type'=>$type,'map'=>[],'social'=>[]];
     foreach(['map'=>geo_properties($type),'social'=>geo_social_properties()] as $group=>$props){
@@ -123,7 +125,7 @@ function geo_source(array $source,string $key,array $settings): array
     elseif(preg_match('/\Af_([1-9][0-9]*)\z/D',$key,$m)){
         foreach($source['fields']??[] as $candidate){if((int)$candidate['id']===(int)$m[1]){$f=$candidate;break;}}
     }
-    if(!$f||!field_attachment_enabled($settings,(int)$f['id'])){return [];}
+    if(!$f||(isset($f['public_flag'])&&!$f['public_flag'])||!field_attachment_enabled($settings,(int)$f['id'])){return [];}
     if($f['field_type']==='entity_reference'){
         $def=content_field((int)($source['type']['id']??0),(int)$f['id']);
         if(!$def||empty($def['public_flag'])){return [];}
@@ -167,7 +169,7 @@ function geo_value(string $prop,array $values,array $settings): mixed
                 elseif(in_array($prop,['about','knowsAbout','isPartOf','citation','publisher'],true)){
                     $target=material_find($v['material_id'],true);if(!$target){continue;}
                     $type=content_type_for_material((int)$target['id']);$kind=$type?geo_config($settings,(int)$type['id'])['type']:'WebPage';
-                    $v=['@type'=>$prop==='publisher'?'Organization':$kind,'name'=>seo_text($target['title'],255),'url'=>geo_entity_url('material',(int)$target['id'],$settings)];
+                    $v=['@type'=>$prop==='publisher'?($kind==='Person'?'Person':'Organization'):$kind,'name'=>seo_text($target['title'],255),'url'=>geo_entity_url('material',(int)$target['id'],$settings)];
                 }else{continue;}
             }elseif($prop==='author'){$v=['@type'=>'Person','name'=>$v['name'],'url'=>$v['url']??''];}
             elseif(!in_array($prop,['about','knowsAbout','isPartOf','citation'],true)){continue;}
