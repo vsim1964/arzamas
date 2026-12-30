@@ -2,13 +2,13 @@
 declare(strict_types=1);
 require __DIR__.'/../core/bootstrap.php';
 require_installation();
-$batch=null;$report=null;$error='';$ids=[];$targetId=0;
+$batch=null;$report=null;$error='';$ids=[];$targetId=0;$returnType=0;
 try{
     $user=require_material_access();
     if(!is_superadmin($user)){access_denied();}
     if(!materials_ready()){redirect('admin/');}
     if($_SERVER['REQUEST_METHOD']!=='POST'){redirect('admin/materials.php');}
-    verify_csrf();
+    verify_csrf();$returnType=material_id($_POST['return_type']??'');
     try{
         $ids=bulk_ids(post_string('ids'));
         $targetId=material_id($_POST['target']??'');
@@ -53,7 +53,7 @@ page_start('Массовое изменение типа',true);
 <ul><?php foreach($batch['errors'] as $issue): ?><li><?= e($issue) ?></li><?php endforeach; ?></ul>
 <?php elseif($batch['items']): ?>
 <form method="post">
-<?= csrf_field() ?>
+<?= csrf_field() ?><input type="hidden" name="return_type" value="<?= e($returnType) ?>">
 <input type="hidden" name="ids" value="<?= e(json_encode($ids,JSON_THROW_ON_ERROR)) ?>">
 <input type="hidden" name="target" value="<?= $targetId ?>">
 <input type="hidden" name="plan_token" value="<?= e($batch['token']) ?>">
@@ -65,4 +65,5 @@ page_start('Массовое изменение типа',true);
 <?php endif; ?>
 <p><a href="<?= e(url('admin/materials.php')) ?>">Вернуться к списку материалов</a></p>
 </section>
+<?php if($returnType&&content_type($returnType)): ?><p><a href="<?= e(url('admin/type-delete.php?id='.$returnType)) ?>">Вернуться к проверке удаления типа</a></p><?php endif; ?>
 <?php page_end(); ?>

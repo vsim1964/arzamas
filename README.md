@@ -1,4 +1,6 @@
-# Арзамас 3.5.7
+# Арзамас 3.5.8
+
+В версии 3.5.8 — [безопасное удаление типов материалов](docs/TYPE_DELETION.md). Схема 22; сборка tools/build-3.5.8.cmd и tools/build-install-3.5.8.cmd.
 
 В версии 3.5.7 — [SEO, GEO, авторство и социальные сети](docs/GEO.md). Схема 22; сборка tools/build-3.5.7.cmd и tools/build-install-3.5.7.cmd.
 
