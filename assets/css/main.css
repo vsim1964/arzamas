@@ -96,6 +96,12 @@ th{font-size:14px;color:#53687e;background:#f4f6f8}
 .view-image{display:block;max-width:100%;max-height:220px;object-fit:contain;border-radius:6px}
 .view-cell{white-space:pre-wrap;overflow-wrap:anywhere}
 .view-item .view-cell{margin:8px 0}
+/* Arrays: list rows share the surrounding surface; only cards have panels. */
+.view-list{list-style:none;margin:0;padding:0}
+.view-list>.view-item{list-style:none;margin:0;padding:3px 0;min-width:0;overflow-wrap:anywhere}
+.view-list .view-title,.public-theme .view-list .view-title,.site-block .view-list .view-title{font-size:inherit;line-height:1.4;margin:0}
+.view-list .view-cell,.view-list .view-open{margin:3px 0 0}
+.view-list .view-title a:hover{text-decoration:underline}
 .topbar nav{flex-wrap:wrap}
 @media(max-width:680px){.view-condition,.view-settings-grid,.view-filters,.view-filter-options{grid-template-columns:1fr}}
 
@@ -405,9 +411,11 @@ html.taxonomy-modal-open{overflow:hidden}
 .site-menu-dropdown>ul{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-start}
 .site-menu-dropdown>ul>li{position:relative;margin:0;max-width:100%}
 .site-menu-dropdown .site-menu-entry>a,.site-menu-dropdown .site-menu-heading{padding:6px 0}
+/* Consistent interior clearance in every nested dropdown, including mobile. */
+.site-menu-dropdown .site-menu-list .site-menu-list{padding:10px}
 .site-menu-tree>ul,.site-menu-vertical>ul,.region-navigation .site-menu-tree>ul,.region-navigation .site-menu-vertical>ul{display:block}
 @media(min-width:821px){
- .site-menu-dropdown.site-menu-enhanced>ul>li>ul{position:absolute;z-index:100;inset-block-start:100%;inset-inline-start:0;width:max-content;min-width:185px;max-width:min(360px,85vw);margin:0;padding:10px 14px;background:var(--cms-surface,#fff);color:var(--cms-text,#233044);border:1px solid color-mix(in srgb,var(--cms-text,#233044) 20%,transparent);border-radius:6px;box-shadow:0 8px 24px #0002}
+ .site-menu-dropdown.site-menu-enhanced>ul>li>ul{position:absolute;z-index:100;inset-block-start:100%;inset-inline-start:0;width:max-content;min-width:185px;max-width:min(360px,85vw);margin:0;padding:10px;background:var(--cms-surface,#fff);color:var(--cms-text,#233044);border:1px solid color-mix(in srgb,var(--cms-text,#233044) 20%,transparent);border-radius:6px;box-shadow:0 8px 24px #0002}
  .site-menu-dropdown.site-menu-enhanced>ul>li.menu-flyout-right>ul{inset-inline-start:auto;inset-inline-end:0}
  .site-menu-dropdown.site-menu-enhanced>ul>li>ul>li{margin:2px 0}
 }

@@ -75,6 +75,8 @@ jobs:
           php tests/type-deletion.php
           php tests/menu.php
           php tests/bulk-terms.php
+          php tests/array-formats.php
+          python3 tests/array-formats-browser.py
           php tests/common-fields.php
           php tests/layouts.php
           php tests/layout-appearance.php
