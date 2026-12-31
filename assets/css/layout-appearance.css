@@ -58,3 +58,58 @@
     border-radius:var(--cms-radius);box-shadow:0 1px 4px color-mix(in srgb,var(--cms-text) 5%,transparent);
     padding:16px;margin:0 0 16px;min-width:0;
 }
+
+/* Unified material layouts use cms-composition-right, not material-region-sidebar.
+   Scope to the material page and the right region; leave left/other page regions
+   and the classic/cards layouts alone. Explicit block styles remain important. */
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]{
+    padding:14px;border-radius:12px;
+    background:var(--cms-surface,#fff);
+    background:color-mix(in srgb,var(--cms-surface,#fff) 96%,var(--cms-text,#233044));
+    font-family:var(--cms-sidebar-font,system-ui,-apple-system,"Segoe UI",sans-serif);
+    font-size:14px;line-height:1.45;text-indent:0;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]){
+    font-family:inherit;font-size:inherit;line-height:inherit;text-indent:0;
+}
+/* The automatic and individually placed field renderers both use site-block.
+   The grouped renderer contributes one dt/dd pair for each field. */
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]){
+    margin:0 0 10px;padding:0;min-width:0;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]):last-child{
+    margin-bottom:0;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) :is(.custom-values,.article-body){
+    display:block;margin:0;padding:0;border:0;
+    font-family:inherit;font-size:inherit;line-height:inherit;text-indent:0;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) :is(.custom-values>dt,.block-title){
+    font-family:inherit;font-size:11px;font-weight:600;line-height:1.45;
+    margin:0 0 3px;padding:0;border:0;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) .custom-values>dt[hidden]{
+    display:none;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) .custom-values>dd{
+    margin:0;padding:0;border:0;font-family:inherit;font-size:inherit;line-height:inherit;text-indent:0;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) :is(p,.external-source-list li,.material-subtitle,time){
+    font-family:inherit;font-size:inherit;line-height:inherit;text-indent:0;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) p:last-child{margin-bottom:0}
+/* Use the block's full width for the divider, independently of its inner dl.
+   Do not put a divider after the final actual field, even if a menu follows. */
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]):has(~.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"])){
+    position:relative;padding-bottom:10px;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]):has(~.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]))::after{
+    content:"";position:absolute;bottom:0;left:0;right:0;border-bottom:1px solid var(--cms-sidebar-divider,#c9c9c5);pointer-events:none;
+}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) .custom-values>dd:not(:last-child){
+    border-bottom:1px solid var(--cms-sidebar-divider,#c9c9c5);padding-bottom:10px;margin-bottom:10px;
+}
+/* Individual font size/family/line-height on a grouped field applies to its label too.
+   Core nonce declarations on the block itself retain precedence. */
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"])[data-style-props~="font-size"] .custom-values>dt{font-size:inherit!important}
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"])[data-style-props~="line-height"] .custom-values>dt{line-height:inherit!important}
