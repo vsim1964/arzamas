@@ -157,7 +157,7 @@ function type_deletion_plan(PDO $pdo,int $id): array
             }
         }
     }
-    foreach(['type_metadata_'.$id.'_type','type_metadata_'.$id.'_date','type_group_standard_'.$id,'geo_type_'.$id] as $key){
+    foreach(['type_metadata_'.$id.'_type','type_metadata_'.$id.'_date','type_group_standard_'.$id,'type_taxonomy_editor_hidden_'.$id,'geo_type_'.$id] as $key){
         if(isset($settings[$key])){$removeSettings[]=$key;$change('Настройки типа',$key);}
     }
     foreach($deleteBlocks as $bid=>$b){$removeSettings[]='block_library_style_'.$bid;}

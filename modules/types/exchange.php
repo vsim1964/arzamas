@@ -82,7 +82,7 @@ function type_json_decode(string $raw): array
         if(!($display instanceof stdClass)){throw new InvalidArgumentException('Некорректные настройки отображения.');}
         $out[$name]=['machine_name'=>$name,'label'=>type_json_text($row->label??null,true),
             'description'=>type_json_text($row->description??''),
-            'display'=>['show_type'=>type_json_bool($display,'show_type',false),'show_date'=>type_json_bool($display,'show_date',false),'group_standard'=>isset($display->group_standard)?type_group_standard_normalize($display->group_standard):null],
+            'display'=>['show_type'=>type_json_bool($display,'show_type',false),'show_date'=>type_json_bool($display,'show_date',false),'taxonomy_editor'=>type_json_bool($display,'taxonomy_editor',true),'group_standard'=>isset($display->group_standard)?type_group_standard_normalize($display->group_standard):null],
             'fields'=>$fields,'vocabularies'=>array_values($vocabs)];
     }
     $commons=[];
@@ -106,7 +106,7 @@ function type_json_snapshot(PDO $pdo,bool $lock=false): array
     $fields=$pdo->query('SELECT * FROM cms_content_fields ORDER BY id'.$suffix)->fetchAll();
     $refs=$pdo->query('SELECT * FROM cms_reference_fields ORDER BY field_id'.$suffix)->fetchAll();
     $bindings=$pdo->query('SELECT * FROM cms_type_vocabularies ORDER BY type_id,vocabulary_id'.$suffix)->fetchAll();
-    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' OR name LIKE 'field_shared_%' OR name LIKE 'common_field_%' OR name LIKE 'field_disabled_%' OR name LIKE 'field_group_hidden_%' OR name LIKE 'type_group_standard_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' OR name LIKE 'field_shared_%' OR name LIKE 'common_field_%' OR name LIKE 'field_disabled_%' OR name LIKE 'field_group_hidden_%' OR name LIKE 'type_group_standard_%' OR name LIKE 'type_taxonomy_editor_hidden_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
     return compact('types','vocabs','fields','refs','bindings','settings');
 }
 function type_json_catalog(array $snapshot): array
@@ -115,7 +115,7 @@ function type_json_catalog(array $snapshot): array
     foreach($snapshot['types'] as $t){
         $id=(int)$t['id'];$name=$t['machine_name'];$byId[$id]=$name;
         $types[$name]=['id'=>$id,'machine_name'=>$name,'label'=>$t['label'],'description'=>$t['description'],
-            'display'=>type_metadata_options($snapshot['settings'],$id)+['group_standard'=>type_group_standard_config($snapshot['settings'],$id)],'fields'=>[],'vocabularies'=>[]];
+            'display'=>type_metadata_options($snapshot['settings'],$id)+['group_standard'=>type_group_standard_config($snapshot['settings'],$id),'taxonomy_editor'=>type_taxonomy_editor_visible($snapshot['settings'],$id)],'fields'=>[],'vocabularies'=>[]];
     }
     foreach($snapshot['vocabs'] as $v){$vocabs[$v['machine_name']]=(int)$v['id'];$vById[(int)$v['id']]=$v['machine_name'];}
     foreach($snapshot['refs'] as $r){$refs[(int)$r['field_id']]=$r;}
@@ -206,6 +206,7 @@ function type_json_apply(PDO $pdo,array $input,string $expected): array
             $create->execute([$name,$row['label'],$row['description']]);$ids[$name]=(int)$pdo->lastInsertId();
             if(is_array($row['display']['group_standard']??null)){type_group_standard_save($pdo,$ids[$name],$row['display']['group_standard']);}
             else{type_metadata_save($pdo,$ids[$name],$row['display']['show_type'],$row['display']['show_date']);}
+            type_taxonomy_editor_save($pdo,$ids[$name],$row['display']['taxonomy_editor']??true);
         }
         foreach($commonInput as $key=>$d){if($plan['common'][$key]||!isset(common_field_stored(site_settings())[$key])){common_field_store($pdo,$key,$d);}}
         $insert=$pdo->prepare('INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?,?,?,?,?,?,?,?,?)');

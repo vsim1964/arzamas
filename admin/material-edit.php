@@ -38,8 +38,9 @@ try {
     else{$statusOptions=material_creation_statuses($user,$typeId);$data['status']=array_key_first($statusOptions);}
     $definitions = content_fields($typeId);
     $values = $id ? field_values($id) : [];
-    $groups = taxonomy_groups($typeId);
-    $selectedTerms = $id ? material_term_ids($id) : [];
+    $taxonomyVisible = type_taxonomy_editor_visible(site_settings(),$typeId);
+    $groups = $taxonomyVisible ? taxonomy_groups($typeId) : [];
+    $selectedTerms = $taxonomyVisible && $id ? material_term_ids($id) : [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($_POST === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
             $errors[] = 'Запрос слишком велик. Проверьте размер изображения и лимит post_max_size в PHP.';
@@ -76,13 +77,16 @@ try {
                 }catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }
             $errors = array_merge($errors,validate_material($data));
+            $data['taxonomy_editor']=post_string('taxonomy_editor');
+            try{type_taxonomy_editor_check($taxonomyVisible,$data['taxonomy_editor']);}
+            catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             $data['field_revision']=post_string('field_revision');
             if(!hash_equals(field_form_revision($definitions),$data['field_revision'])){$errors[]='Состав полей изменился. Скопируйте правки и откройте редактор заново.';}
             [$values,$fieldErrors] = submitted_fields($definitions,$_POST['custom'] ?? [],$id);
             $errors = array_merge($errors,$fieldErrors);
             if(post_string('form_complete')!=='1'){
                 $errors[]='Форма передана не полностью. Проверьте лимит max_input_vars в PHP.';
-            }else{
+            }elseif($taxonomyVisible && $data['taxonomy_editor']==='1'){
                 try{$selectedTerms=validated_term_ids($groups,$_POST['terms']??[],false);taxonomy_dependency_validate_selection($groups,$selectedTerms);}
                 catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }
@@ -154,7 +158,8 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
 <small>Сохранено для совместимости. Для новых изображений добавьте поле типа «Изображение». Основное изображение не изменяется.</small></details><?php endif; ?>
 <?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
-<?php render_taxonomy_fields($groups,$selectedTerms); ?>
+<?php if($taxonomyVisible){render_taxonomy_fields($groups,$selectedTerms);} ?>
+<input type="hidden" name="taxonomy_editor" value="<?= $taxonomyVisible?'1':'0' ?>">
 <input type="hidden" name="field_revision" value="<?= e(field_form_revision($definitions)) ?>">
 <input type="hidden" name="form_complete" value="1">
 <div class="form-actions"><button>Сохранить</button><a href="<?= e(url($returnPath)) ?>">Отмена</a></div>

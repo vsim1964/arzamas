@@ -23,3 +23,12 @@ try{type_json_plan($input,$s);check(false,'missing vocabulary');}catch(InvalidAr
 foreach(['{','{"format":"wrong","version":1,"types":[]}','{"format":"arzamas-content-types","version":1,"types":{}}'] as $raw){
  try{type_json_decode($raw);check(false,'invalid document');}catch(InvalidArgumentException $e){check(true,'invalid document rejected');}
 }
+
+check($input['test_book']['display']['taxonomy_editor']===true,'legacy JSON defaults to visible taxonomy');
+$s['settings']['type_taxonomy_editor_hidden_1']='1';
+$catalog=type_json_catalog($s);
+check($catalog['types']['test_book']['display']['taxonomy_editor']===false,'hidden taxonomy exported');
+$raw=json_decode(file_get_contents(__DIR__.'/fixtures/content-types.json'));
+$raw->types[0]->display=(object)['taxonomy_editor'=>false];
+$decoded=type_json_decode(json_encode($raw));
+check($decoded[array_key_first($decoded)]['display']['taxonomy_editor']===false,'hidden taxonomy imported');

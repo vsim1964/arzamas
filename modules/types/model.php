@@ -28,6 +28,37 @@ function content_type_for_material(int $id): ?array
     return $stmt->fetch() ?: null;
 }
 
+// Editor-only taxonomy visibility; an absent setting preserves legacy behavior.
+function type_taxonomy_editor_visible(array $settings,int $typeId): bool
+{
+    return ($settings['type_taxonomy_editor_hidden_'.$typeId]??'0')!=='1';
+}
+
+function type_taxonomy_editor_save(PDO $pdo,int $typeId,bool $visible): void
+{
+    // Caller holds the content type lock in a transaction.
+    $key='type_taxonomy_editor_hidden_'.$typeId;
+    $pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute([$key]);
+    if(!$visible){$pdo->prepare('INSERT INTO cms_settings(name,value) VALUES(?,?)')->execute([$key,'1']);}
+}
+
+function type_taxonomy_editor_check(bool $visible,string $marker): void
+{
+    if($marker!==($visible?'1':'0')){
+        throw new InvalidArgumentException('Настройка таксономии изменилась. Скопируйте правки и откройте редактор заново.');
+    }
+}
+
+// The material save already holds the type lock. Never replace assignments when hidden.
+function type_taxonomy_editor_apply_terms(PDO $pdo,int $id,int $typeId,array $termIds,?string $marker): void
+{
+    $stmt=$pdo->prepare('SELECT value FROM cms_settings WHERE name=? FOR UPDATE');
+    $stmt->execute(['type_taxonomy_editor_hidden_'.$typeId]);
+    $visible=$stmt->fetchColumn()!=='1';
+    if($marker!==null){type_taxonomy_editor_check($visible,$marker);}
+    if($visible){save_material_terms($pdo,$id,$typeId,$termIds);}
+}
+
 // Display options are independent of storage and validation of the standard fields.
 function type_metadata_options(array $settings,int $typeId): array
 {
@@ -242,7 +273,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         }
         save_active_scalar_fields($pdo,$saved,$definitions,$checked);
         save_material_references($pdo,$saved,$definitions,$checked);
-        save_material_terms($pdo,$saved,$typeId,$termIds);
+        type_taxonomy_editor_apply_terms($pdo,$saved,$typeId,$termIds,$data['taxonomy_editor']??null);
         $pdo->commit();
         if($changeSidebar&&empty($data['keep_old_sidebar'])){remove_image($oldSidebar);}
         return $saved;

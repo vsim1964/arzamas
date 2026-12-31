@@ -51,6 +51,39 @@ try{
         'INSERT INTO cms_material_type_map VALUES(1,1),(2,2),(3,1)',
         'INSERT INTO cms_material_terms VALUES(1,1),(1,4),(1,6),(2,2),(2,5),(3,4)'
     ] as $sql){$pdo->exec($sql);}
+    $settings=fn()=>$pdo->query('SELECT name,value FROM cms_settings')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $setMode=function(int $type,bool $visible)use($pdo):void{
+        $pdo->beginTransaction();
+        $lock=$pdo->prepare('SELECT id FROM cms_content_types WHERE id=? FOR UPDATE');$lock->execute([$type]);$lock->fetchColumn();
+        type_taxonomy_editor_save($pdo,$type,$visible);$pdo->commit();
+    };
+    $editorSave=function(int $id,int $type,array $terms,string $marker)use($pdo):void{
+        $pdo->beginTransaction();
+        try{
+            $lock=$pdo->prepare('SELECT id FROM cms_content_types WHERE id=? FOR UPDATE');$lock->execute([$type]);$lock->fetchColumn();
+            type_taxonomy_editor_apply_terms($pdo,$id,$type,$terms,$marker);$pdo->commit();
+        }catch(Throwable $error){$pdo->rollBack();throw $error;}
+    };
+    check(type_taxonomy_editor_visible($settings(),1),'legacy types show taxonomy by default');
+    $setMode(1,false);
+    check(!type_taxonomy_editor_visible($settings(),1)&&type_taxonomy_editor_visible($settings(),2),'visibility independent per type');
+    $editorSave(1,1,[],'0');
+    check(material_term_ids(1)===[1,4,6],'hidden editor preserves existing assignments');
+    $editorSave(1,1,[999,2],'0');
+    check(material_term_ids(1)===[1,4,6],'hidden editor ignores forged term selection');
+    rejected(fn()=>$editorSave(1,1,[],'1'),'previously visible form rejected after hiding');
+    $pdo->exec("INSERT INTO cms_materials VALUES(4,'New hidden','draft',1,'2000-01-01','New')");$pdo->exec('INSERT INTO cms_material_type_map VALUES(4,1)');
+    $editorSave(4,1,[1],'0');
+    check(material_term_ids(4)===[],'new hidden editor cannot assign automatic taxonomy');
+    $editorSave(2,2,[2],'1');check(material_term_ids(2)===[2],'visible other type can change assignments');
+    $editorSave(2,2,[2,5],'1');
+    $setMode(1,true);
+    rejected(fn()=>$editorSave(1,1,[],'0'),'previously hidden form rejected after enabling');
+    rejected(fn()=>$editorSave(1,1,[],''),'missing marker rejected');
+    check(material_term_ids(1)===[1,4,6],'stale and incomplete forms preserve assignments');
+    $editorSave(1,1,[],'1');check(material_term_ids(1)===[],'visible editor can explicitly clear assignments');
+    $editorSave(1,1,[1,4,6],'1');
+    check(count(type_vocabularies(1))===4,'bindings preserved after visibility changes');
     $before=material_term_ids(3);
     check(validated_term_ids(taxonomy_groups(1),[4,5,6])===[4,5,6],'no rules: legacy behavior');
     taxonomy_dependency_save(20,10,[1]);taxonomy_dependency_save(30,10,[2]);
