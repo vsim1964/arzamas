@@ -373,6 +373,33 @@ try{
     [$rows]=view_results($config,$cat,[],1);
     $byId=array_column($rows,null,'id');
     expect(isset($byId[$positionId])&&($byId[$positionId]['values']['f_'.$coverId]??null)==='Book cover','array reads alt not base64');
+    // Dependency rules are checked during preview and again in the locked import.
+    $pdo->exec("INSERT INTO cms_vocabularies(machine_name,label,description) VALUES('dep_encyclopedia','Encyclopedia','')");
+    $controlVocab=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO cms_terms(vocabulary_id,label,description) VALUES(?,'Postmodern','')")->execute([$controlVocab]);
+    $controlTerm=(int)$pdo->lastInsertId();
+    $pdo->exec("INSERT INTO cms_vocabularies(machine_name,label,description) VALUES('dep_topics','Topics','')");
+    $dependentVocab=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO cms_terms(vocabulary_id,label,description) VALUES(?,'Topic','')")->execute([$dependentVocab]);
+    $dependentTerm=(int)$pdo->lastInsertId();
+    taxonomy_set_binding($type,$controlVocab,true);taxonomy_set_binding($type,$dependentVocab,true);
+    taxonomy_dependency_save($dependentVocab,$controlVocab,[$controlTerm]);
+    $r=row('dependency_test','Dependency test');
+    $r['taxonomy']=['dep_topics'=>[['Topic']]];
+    $input=material_json_decode(pack_rows($r),'2026-12-31');$before=snapshot($pdo);
+    try{material_json_preview($pdo,$input);throw new RuntimeException('Expected dependency rejection');}
+    catch(InvalidArgumentException $e){expect(snapshot($pdo)===$before,'dependency rejects invalid material import preview without writes');}
+    $r['taxonomy']['dep_encyclopedia']=[['Postmodern']];
+    $input=material_json_decode(pack_rows($r),'2026-12-31');
+    $plan=material_json_preview($pdo,$input);material_json_apply($pdo,$input,$plan['hash'],$author);
+    $importId=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='dependency_test'")->fetchColumn();
+    expect(material_term_ids($importId)===[$controlTerm,$dependentTerm],'import persists controlling and dependent terms together');
+    $backupFile=tempnam(sys_get_temp_dir(),'arz-dependency-');
+    try{
+        file_put_contents($backupFile,backup_create());
+        $settings=array_column(backup_read($backupFile)['tables']['cms_settings'],'value','name');
+        expect(isset($settings['taxonomy_dependency_'.$dependentVocab]),'full backup includes dependency settings');
+    }finally{@unlink($backupFile);}
 }finally{
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }

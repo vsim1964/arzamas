@@ -250,6 +250,7 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false,array $source
         foreach($r['taxonomy'] as $name=>$paths){
             foreach($paths as $path){$id=material_json_term_path($groupNames[$name]['terms'],$path);$termIds[$id]=$id;}
         }
+        $termIds=validated_term_ids($groups,array_values($termIds));
         $imageBytes=0;foreach($defs as $definition){if($definition['field_type']==='image'){$imageBytes+=strlen($values[(int)$definition['id']]??'');}}
         if($imageBytes>4200000){throw new InvalidArgumentException('Общий объём дополнительных изображений превышает 3 МБ.');}
         $new++;$termsCount+=count($termIds);$fieldCount+=count($values)+count($refs);

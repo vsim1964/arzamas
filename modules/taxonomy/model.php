@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__.'/dependencies.php';
 
 function vocabularies(): array
 {
@@ -89,7 +90,11 @@ function type_vocabularies(int $typeId): array
 function taxonomy_groups(int $typeId): array
 {
     $groups=type_vocabularies($typeId);
-    foreach($groups as &$group){$group['terms']=taxonomy_tree(vocabulary_terms((int)$group['id']));}
+    if(!$groups){return [];}
+    $rules=taxonomy_dependency_rules(database());
+    foreach($groups as &$group){$group['terms']=taxonomy_tree(vocabulary_terms((int)$group['id']));$group['dependency']=$rules[(int)$group['id']]??null;}
+    // Controlling and ordinary vocabularies precede dependent vocabularies.
+    usort($groups,static fn($a,$b)=>(int)(bool)$a['dependency']<=>(int)(bool)$b['dependency']);
     unset($group);
     return $groups;
 }
@@ -100,7 +105,7 @@ function material_term_ids(int $id): array
     $stmt->execute([$id]);return array_map('intval',$stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 
-function validated_term_ids(array $groups,mixed $raw): array
+function validated_term_ids(array $groups,mixed $raw,bool $checkDependencies=true): array
 {
     if(!is_array($raw)){throw new InvalidArgumentException('Некорректный выбор терминов.');}
     $allowed=[];
@@ -111,7 +116,9 @@ function validated_term_ids(array $groups,mixed $raw): array
         if(!$id||!isset($allowed[$id])){throw new InvalidArgumentException('Выбранный термин не принадлежит словарям этого типа материала.');}
         $ids[$id]=$id;
     }
-    return array_values($ids);
+    $ids=array_values($ids);
+    if($checkDependencies){taxonomy_dependency_validate_selection($groups,$ids);}
+    return $ids;
 }
 
 // Called inside the same transaction as the material and custom fields.
@@ -139,6 +146,11 @@ function taxonomy_set_binding(int $typeId,int $vocabId,bool $attach): void
         if($attach){
             $pdo->prepare('INSERT INTO cms_type_vocabularies(type_id,vocabulary_id) VALUES(?,?) ON DUPLICATE KEY UPDATE type_id=VALUES(type_id)')->execute([$typeId,$vocabId]);
         }else{
+            $rules=taxonomy_dependency_rules($pdo);
+            foreach(type_vocabularies($typeId) as $attached){
+                $rule=$rules[(int)$attached['id']]??null;
+                if($rule&&$rule['controller']===$vocabId){throw new InvalidArgumentException('Сначала отключите зависимый словарь «'.$attached['label'].'».');}
+            }
             $stmt=$pdo->prepare('SELECT 1 FROM cms_material_terms mt JOIN cms_terms t ON t.id=mt.term_id JOIN cms_material_type_map m ON m.material_id=mt.material_id WHERE m.type_id=? AND t.vocabulary_id=? LIMIT 1');
             $stmt->execute([$typeId,$vocabId]);
             if($stmt->fetchColumn()){throw new InvalidArgumentException('Словарь уже используется в материалах этого типа. Сначала снимите назначенные термины.');}

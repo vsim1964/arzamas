@@ -294,6 +294,7 @@ function field_structure_lock(PDO $pdo): void
 }
 function field_term_require_deletable(PDO $pdo,int $vocabId,int $termId=0): void
 {
+    taxonomy_dependency_require_deletable($pdo,$vocabId,$termId);
     $v=vocabulary($vocabId);if(!$v){throw new InvalidArgumentException('Словарь не найден.');}
     if(!$termId){foreach(common_field_stored(site_settings()) as $d){if($d['field_type']==='term_reference'&&($d['options'][0]??null)===$v['machine_name']){throw new InvalidArgumentException('Словарь используется общим полем «'.$d['label'].'».');}}}
     $q=$pdo->query("SELECT * FROM cms_content_fields WHERE field_type='term_reference'");

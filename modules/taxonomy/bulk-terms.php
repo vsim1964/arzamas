@@ -42,7 +42,7 @@ function bulk_term_plan(array $ids,string $action,int $vocabId,int $termId,int $
     if($action==='term_replace'){
         if($termId===$replacementId||!isset($terms[$replacementId])){throw new InvalidArgumentException('Выберите другой термин того же словаря.');}
     }elseif($replacementId!==0){throw new InvalidArgumentException('Лишний термин замены.');}
-    $items=[];$changed=0;$unchanged=0;$digest=[];
+    $items=[];$changed=0;$unchanged=0;$digest=[];$groupsByType=[];
     foreach($selection['rows'] as $id=>$row){
         $all=material_term_ids($id);
         $before=array_values(array_filter($all,fn($tid)=>isset($terms[$tid])));
@@ -59,11 +59,17 @@ function bulk_term_plan(array $ids,string $action,int $vocabId,int $termId,int $
         $remove=array_values(array_diff($before,$after));
         $add=array_values(array_diff($after,$before));
         $state=$remove||$add?'changed':'unchanged';
+        $typeId=(int)$row['type_id'];
+        $groups=$groupsByType[$typeId]??=taxonomy_groups($typeId);
+        if($state==='changed'){
+            try{validated_term_ids($groups,array_merge(array_diff($all,$remove),$add));}
+            catch(InvalidArgumentException $e){throw new InvalidArgumentException('Материал «'.$row['title'].'»: '.$e->getMessage(),0,$e);}
+        }
         if($state==='changed'){$changed++;}else{$unchanged++;}
         $items[$id]=['id'=>$id,'title'=>$row['title'],'type_label'=>$row['type_label'],'before'=>$before,'after'=>$after,'remove'=>$remove,'add'=>$add,'state'=>$state];
         $digest[]=[$row,$all,$remove,$add];
     }
-    $token=hash('sha256',serialize([$selection['ids'],$action,$vocab,$terms,$termId,$replacementId,$digest]));
+    $token=hash('sha256',serialize([$selection['ids'],$action,$vocab,$terms,$termId,$replacementId,$digest,$groupsByType]));
     return compact('vocab','terms','items','changed','unchanged','token');
 }
 

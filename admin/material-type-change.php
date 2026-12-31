@@ -35,7 +35,7 @@ try{
                 }catch(InvalidArgumentException $error){
                     $errors[]=$error->getMessage();
                     [$values]=submitted_fields($plan['definitions'],$_POST['custom']??[],$id);
-                    try{$terms=validated_term_ids($plan['groups'],$_POST['terms']??[]);}catch(InvalidArgumentException $e){$errors[]=$e->getMessage();}
+                    try{$terms=validated_term_ids($plan['groups'],$_POST['terms']??[],false);taxonomy_dependency_validate_selection($plan['groups'],$terms);}catch(InvalidArgumentException $e){$errors[]=$e->getMessage();}
                 }
             }
         }

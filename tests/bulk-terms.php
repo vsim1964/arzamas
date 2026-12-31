@@ -33,6 +33,7 @@ function execute_plan(array $ids,string $action,int $vid,int $tid,int $replaceme
 }
 try{
     foreach([
+        'CREATE TABLE cms_settings(name VARCHAR(100) PRIMARY KEY,value TEXT)',
         'CREATE TABLE cms_content_types(id INTEGER PRIMARY KEY,label VARCHAR(160))',
         'CREATE TABLE cms_materials(id INTEGER PRIMARY KEY,title VARCHAR(160),status VARCHAR(20),author_id INTEGER,updated_at VARCHAR(30),body TEXT)',
         'CREATE TABLE cms_material_type_map(material_id INTEGER PRIMARY KEY REFERENCES cms_materials(id),type_id INTEGER REFERENCES cms_content_types(id))',

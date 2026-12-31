@@ -83,7 +83,7 @@ try {
             if(post_string('form_complete')!=='1'){
                 $errors[]='Форма передана не полностью. Проверьте лимит max_input_vars в PHP.';
             }else{
-                try{$selectedTerms=validated_term_ids($groups,$_POST['terms']??[]);}
+                try{$selectedTerms=validated_term_ids($groups,$_POST['terms']??[],false);taxonomy_dependency_validate_selection($groups,$selectedTerms);}
                 catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }
             if (!$errors) {

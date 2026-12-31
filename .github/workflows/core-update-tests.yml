@@ -76,6 +76,9 @@ jobs:
           php tests/type-deletion.php
           php tests/menu.php
           php tests/bulk-terms.php
+          php tests/taxonomy-dependencies.php
+          node tests/taxonomy-dependencies.js
+          python3 tests/taxonomy-dependencies-browser.py
           php tests/array-formats.php
           php tests/view-all.php
           python3 tests/array-formats-browser.py
@@ -146,6 +149,11 @@ jobs:
           ARZ_TEST_DB_USER: root
           ARZ_TEST_DB_PASSWORD: test-only-password
       - run: php tests/bulk-terms.php
+        env:
+          ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          ARZ_TEST_DB_USER: root
+          ARZ_TEST_DB_PASSWORD: test-only-password
+      - run: php tests/taxonomy-dependencies.php
         env:
           ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
           ARZ_TEST_DB_USER: root

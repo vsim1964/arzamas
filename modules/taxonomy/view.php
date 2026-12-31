@@ -5,12 +5,15 @@ function render_taxonomy_fields(array $groups,array $selected): void
 {
     if(!$groups){return;}
     ?><h2 class="field-heading">Таксономия</h2>
-    <?php foreach($groups as $group): ?>
-    <fieldset class="taxonomy-group"><legend><?= e($group['label']) ?></legend>
+    <div data-taxonomy-fields>
+    <?php foreach($groups as $group): $rule=$group['dependency']??null; ?>
+    <fieldset class="taxonomy-group" data-taxonomy-vocab="<?= e($group['id']) ?>"<?php if($rule): ?> data-taxonomy-controller="<?= e($rule['controller']) ?>" data-taxonomy-required="<?= e(implode(',',$rule['terms'])) ?>"<?php endif; ?>><legend><?= e($group['label']) ?></legend>
+    <?php if($rule): ?><p class="notice error" data-taxonomy-conflict<?= taxonomy_dependency_active($group,$groups,$selected)?' hidden':'' ?>>Условие доступности не выполнено. Выберите подходящий управляющий термин или снимите отмеченные термины этого словаря. Сохранённые данные не удаляются автоматически.</p><?php endif; ?>
     <?php if(!$group['terms']): ?><p class="muted">В словаре пока нет терминов.</p><?php endif; ?>
     <?php foreach($group['terms'] as $term): ?>
     <label class="checkbox-label"><input type="checkbox" name="terms[]" value="<?= e($term['id']) ?>" <?= in_array((int)$term['id'],$selected,true)?'checked':'' ?>> <?= e(str_repeat('— ',min(20,$term['depth'])).$term['label']) ?></label>
-    <?php endforeach; ?></fieldset><?php endforeach;
+    <?php endforeach; ?></fieldset><?php endforeach; ?></div>
+    <script src="<?= e(url('assets/js/taxonomy-dependencies.js?v='.CMS_VERSION)) ?>" defer></script><?php
 }
 
 function render_material_terms(array $terms): void

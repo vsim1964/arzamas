@@ -124,6 +124,7 @@ function type_conversion_batch_plan(array $ids,int $targetId): array
     foreach($items as $id=>&$item){
         $plan=type_conversion_plan($id,$item['source'],$target,$future);
         [, $issues]=submitted_fields($plan['definitions'],$plan['values'],$id,$future);
+        try{validated_term_ids($plan['groups'],$plan['terms']);}catch(InvalidArgumentException $e){$issues[]=$e->getMessage();}
         foreach($issues as $issue){$errors[]=$item['title'].': '.$issue;}
         $item['plan']=$plan;
         $incoming=array_merge($incoming,$plan['incoming']);

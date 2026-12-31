@@ -29,4 +29,5 @@ page_start('Настройка словаря',true);
 <label for="machine_name">Системное имя</label><input id="machine_name" name="machine_name" required pattern="[a-z][a-z0-9_]{0,63}" maxlength="64" value="<?= e($data['machine_name']) ?>" <?= $id?'readonly':'' ?>>
 <small>Латинские строчные буквы, цифры, подчёркивания. После создания не меняется.</small>
 <label for="description">Описание</label><textarea id="description" name="description" rows="4"><?= e($data['description']) ?></textarea>
+<?php if($id): ?><p><a href="<?= e(url('admin/taxonomy-dependency.php?id='.$id)) ?>">Настроить доступность словаря</a></p><?php endif; ?>
 <div class="form-actions"><button>Сохранить</button><a href="<?= e(url('admin/taxonomy.php')) ?>">Отмена</a></div></form></section><?php page_end(); ?>
