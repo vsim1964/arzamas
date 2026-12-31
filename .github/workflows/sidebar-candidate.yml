@@ -1,0 +1,18 @@
+name: Unified material sidebar browser gate
+on:
+  push:
+    branches: [test/sidebar-3.5.29]
+permissions:
+  contents: read
+jobs:
+  exact-markup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Chromium computed layout before and after
+        run: |
+          google-chrome --version
+          python3 tests/unified-material-sidebar-browser.py tests/fixtures/sidebar-candidate/elita.html tests/fixtures/sidebar-candidate/macrohistory.css tests/fixtures/sidebar-candidate/variables.css --before tests/fixtures/sidebar-candidate/before.css

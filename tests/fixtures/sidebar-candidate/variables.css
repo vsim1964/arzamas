@@ -1,0 +1,19 @@
+:root {
+  --cms-background: #f0ece4;
+  --cms-surface: #fcfaf5;
+  --cms-text: #36332e;
+  --cms-accent: #536d78;
+  --cms-header: #e6dfd3;
+  --cms-header-text: #36332e;
+  --cms-font: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cms-heading-font: system-ui,-apple-system,"Segoe UI",sans-serif;
+  --cms-sidebar-font: var(--cms-font);
+  --cms-font-size: 16px;
+  --cms-site-width: 1200px;
+  --cms-sidebar-width: 240px;
+  --cms-radius: 8px;
+}
+/* MACROHISTORY SETTINGS BEGIN */
+:root { --cms-font: "Macrohistory Inter", system-ui, sans-serif; --cms-heading-font: "Macrohistory Inter", system-ui, sans-serif; --mh-leading: 1.6; --mh-muted: #81796e; --mh-line: #ddd5c8; }
+/* MACROHISTORY SETTINGS END */
+
