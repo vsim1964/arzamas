@@ -88,5 +88,6 @@ page_start('Общее поле',true);
 <input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить общее поле</button><a href="<?= e(url('admin/fields.php?type=common')) ?>">Отмена</a></div>
 </form>
 <?php if($entry&&has_permission(current_user(),'manage_blocks')): ?><p><a class="button secondary" href="<?= e(url('admin/block-edit.php?kind=material_common_field&common_key='.$key)) ?>">Создать единый блок этого поля</a></p><?php endif; ?>
+<?php if($entry&&is_superadmin(current_user())): ?><p><a class="button secondary" href="<?= e(url('admin/field-clear.php?key='.$key)) ?>">Очистить все значения поля</a></p><?php endif; ?>
 <?php if($entry&&!array_filter($entry['attachments'],static fn($f)=>$f['attached'])): ?><form method="post"><?= csrf_field() ?><p>Удаление возможно только без сохранённых значений и зависимостей.</p><label class="checkbox-label"><input type="checkbox" name="confirm_delete" value="1" required> Подтверждаю удаление общего поля</label><button class="danger" name="action" value="delete">Удалить общее поле</button></form><?php endif; ?>
 <?php endif; ?></section><script src="<?= e(url('assets/js/references.js?v='.CMS_VERSION)) ?>" defer></script><?php page_end(); ?>

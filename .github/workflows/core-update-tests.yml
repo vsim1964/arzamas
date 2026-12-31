@@ -83,6 +83,7 @@ jobs:
           php tests/view-all.php
           python3 tests/array-formats-browser.py
           php tests/common-fields.php
+          php tests/field-clear.php
           php tests/layouts.php
           php tests/layout-appearance.php
           python3 tests/layout-appearance-browser.py
@@ -154,6 +155,11 @@ jobs:
           ARZ_TEST_DB_USER: root
           ARZ_TEST_DB_PASSWORD: test-only-password
       - run: php tests/taxonomy-dependencies.php
+        env:
+          ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          ARZ_TEST_DB_USER: root
+          ARZ_TEST_DB_PASSWORD: test-only-password
+      - run: php tests/field-clear.php
         env:
           ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
           ARZ_TEST_DB_USER: root
