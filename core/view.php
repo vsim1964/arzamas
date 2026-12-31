@@ -38,10 +38,10 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
         if($analytics){echo analytics_insert_head(ob_get_clean(),$analytics);}
         image_report_render();return;
     }
-    $renderedKinds=[];$placedFieldIds=[];
-    $regions=$themed?prepare_site_menus(prepare_public_regions($context,null,$renderedKinds,placedFieldIds:$placedFieldIds)):[];
+    $renderedKinds=[];$placedFieldIds=[];$regionParts=[];
+    $regions=$themed?prepare_site_menus(prepare_public_regions($context,null,$renderedKinds,$regionParts,$placedFieldIds)):[];
     $columns=region_columns($regions);
-    $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>$themed,'context'=>$context,'rendered_kinds'=>$renderedKinds,'material_explicit_field_ids'=>$placedFieldIds];
+    $GLOBALS['cms_page_layout']=['regions'=>$regions,'state'=>$state,'themed'=>$themed,'context'=>$context,'region_parts'=>$regionParts,'rendered_kinds'=>$renderedKinds,'material_explicit_field_ids'=>$placedFieldIds];
     $navUser=null;
     if($admin&&installed()){try{$navUser=current_user();}catch(Throwable $error){error_log('CMS navigation: '.get_class($error));}}
     if($analytics){ob_start();}

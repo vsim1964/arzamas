@@ -14,7 +14,7 @@ try{
  $nextWeight=0;foreach(content_fields($typeId) as $existing){$nextWeight=max($nextWeight,(int)$existing['weight']);}
  $nextWeight=min(10000,$nextWeight+10);
  $data=$field??['machine_name'=>'','label'=>'','field_type'=>'text','required_flag'=>0,'public_flag'=>1,'weight'=>$nextWeight,'options_json'=>'[]','help_text'=>''];
- $position=$id?field_display_position(site_settings(),$id):'after';
+ $position=$id?layout_field_type_position(site_settings(),$field):'after';
  $optionsText=implode("\n",field_options($data));
  $types=content_types();$vocabs=vocabularies();$termVocab=$field&&$field['field_type']==='term_reference'?(field_options($field)[0]??''):'';
  $reference=$field&&$field['field_type']==='entity_reference'?reference_settings($id):null;
@@ -27,7 +27,7 @@ try{
   $position=isset($_POST['display_position'])?post_string('display_position'):$position;
   try{
    if($field&&post_string('original_kind')!==$field['field_type']){throw new InvalidArgumentException('Вид поля изменился. Откройте форму заново.');}
-   if(!isset(field_display_positions()[$position])){throw new InvalidArgumentException('Выберите допустимое место отображения поля.');}
+   if(!isset(layout_field_position_options()[$position])){throw new InvalidArgumentException('Выберите допустимое место отображения поля.');}
    if(!valid_machine_name($data['machine_name'])||!valid_label($data['label'])||!isset($kindChoices[$data['field_type']])||filter_var($data['weight'],FILTER_VALIDATE_INT,['options'=>['min_range'=>-10000,'max_range'=>10000]])===false||strlen($data['help_text'])>10000||preg_match('//u',$data['help_text'])!==1){throw new InvalidArgumentException('Проверьте имя, вид поля, порядок и подсказку.');}
    if(!$field&&$data['field_type']==='select'){$data['options_json']=json_encode(parse_field_options($optionsText),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);}
    $pdo=database();$pdo->beginTransaction();
@@ -50,7 +50,11 @@ try{
      $newId=(int)$pdo->lastInsertId();
      if($data['field_type']==='entity_reference'){$pdo->prepare('INSERT INTO cms_reference_fields(field_id,target_type_id,multiple_flag) VALUES(?,?,?)')->execute([$newId,$targetId,(int)$multiple]);}
     }
-    field_display_save($pdo,$newId,$position);
+    if($id){layout_field_type_position_save($pdo,$field,$position,(int)$data['weight']);}
+    else{
+     field_display_save($pdo,$newId,isset(field_display_positions()[$position])?$position:'legacy');
+     if(!isset(field_display_positions()[$position])){layout_field_type_position_save($pdo,['id'=>$newId,'type_id'=>$typeId,'weight'=>(int)$data['weight']],$position);}
+    }
     $pdo->commit();
    }catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
    redirect($back.(str_contains($back,'?')?'&':'?').'saved=1');
@@ -77,8 +81,8 @@ page_start('Настройка поля',true);
 <?php if($id&&field_shared_key(site_settings(),$id)): ?><p class="notice">Общее поле: название и подсказка изменятся во всех подключённых типах. Вид меняется в едином определении общего поля. Обязательность, видимость и место вывода настраиваются отдельно. <a href="<?= e(url('admin/common-field.php?key='.field_shared_key(site_settings(),$id))) ?>">Настроить общее поле и подключения</a>.</p><?php endif; ?>
 <label class="checkbox-label"><input type="checkbox" name="required_flag" value="1" <?= $data['required_flag']?'checked':'' ?>> Обязательное поле</label>
 <label class="checkbox-label"><input type="checkbox" name="public_flag" value="1" <?= $data['public_flag']?'checked':'' ?>> Показывать на публичной странице</label>
-<label for="display_position">Место автоматического отображения на странице материала</label><select id="display_position" name="display_position"><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>" <?= $position===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
-<small>Поле автоматически появляется в редакторе материалов типа «<?= e($type['label']) ?>». Выбранное место выводит заполненное публичное поле автоматически, без создания блока. При выборе «Как раньше» сохраняется обычный вывод шаблона или ручных блоков. Изменение действует сразу.</small>
+<label for="display_position">Место отображения на странице и в компоновке</label><select id="display_position" name="display_position"><?php foreach(layout_field_position_options() as $key=>$label): ?><option value="<?= e($key) ?>" <?= $position===$key?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select>
+<small>Поле автоматически появляется в редакторе материалов типа «<?= e($type['label']) ?>». Выбранное место выводит заполненное публичное поле автоматически, без создания блока. При выборе «Как раньше» сохраняется обычный вывод шаблона или ручных блоков. Изменение сразу отражается в компоновке типа. «Не размещено» сохраняет все значения поля, но скрывает его на сайте.</small>
 <label for="weight">Порядок (меньшее число — выше)</label><input id="weight" name="weight" type="number" min="-10000" max="10000" required value="<?= e($data['weight']) ?>"><small>Для нового поля автоматически предлагается следующий номер с шагом 10. Можно изменить.</small>
 <label for="help_text">Подсказка при заполнении</label><textarea id="help_text" name="help_text" rows="3"><?= e($data['help_text']) ?></textarea>
 <div class="form-actions"><button>Сохранить</button><a href="<?= e(url($back)) ?>">Отмена</a></div></form><?php if($id&&!$sharedKey): ?><p><a class="button danger" href="<?= e(url('admin/field-delete.php?type='.$typeId.'&id='.$id.(($_GET['return']??'')==='fields'?'&return=fields':''))) ?>">Удалить поле</a></p><?php elseif($sharedKey): ?><p><a class="button secondary" href="<?= e(url('admin/common-field.php?key='.$sharedKey.'#attachments')) ?>">Отключить общее поле от типа</a> · <a href="<?= e(url('admin/common-field.php?key='.$sharedKey.'#delete-field')) ?>">Удаление общего поля</a></p><?php endif; ?><?php if($id&&is_superadmin(current_user())): ?><p><a class="button secondary" href="<?= e(url('admin/field-clear.php?type='.$typeId.'&id='.$id)) ?>">Очистить все значения поля в этом типе</a></p><?php endif; ?></section><script src="<?= e(url('assets/js/references.js')) ?>" defer></script><?php page_end(); ?>

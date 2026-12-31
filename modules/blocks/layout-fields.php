@@ -16,9 +16,9 @@ function layout_field_choices(array $standard,array $fields,array $settings,?int
         if(!$id||($typeId!==null&&(int)$f['type_id']!==$typeId)||empty($f['public_flag'])||!field_attachment_enabled($settings,$id)){continue;}
         $key=field_shared_key($settings,$id);
         if($key!==''){
-            $out['common']['c_'.$key]=['label'=>$f['label'],'kind'=>'material_common_field','body'=>$key,'show_title'=>true,'field_id'=>$id,'position'=>field_display_position($settings,$id),'weight'=>(int)($f['weight']??10)];
+            $out['common']['c_'.$key]=['label'=>$f['label'],'kind'=>'material_common_field','body'=>$key,'show_title'=>true,'field_id'=>$id,'position'=>field_display_position($settings,$id),'automatic'=>$typeId!==null&&field_group_included($settings,$id)&&field_display_position($settings,$id)!=='legacy','weight'=>(int)($f['weight']??10)];
         }else{
-            $out['typed']['f_'.$id]=['label'=>$f['label'],'display_label'=>$f['label'].($typeId===null?' · '.$f['type_label']:''),'kind'=>'material_field','body'=>(string)$id,'show_title'=>true,'field_id'=>$id,'position'=>field_display_position($settings,$id),'weight'=>(int)($f['weight']??10)];
+            $out['typed']['f_'.$id]=['label'=>$f['label'],'display_label'=>$f['label'].($typeId===null?' · '.$f['type_label']:''),'kind'=>'material_field','body'=>(string)$id,'show_title'=>true,'field_id'=>$id,'position'=>field_display_position($settings,$id),'automatic'=>$typeId!==null&&field_group_included($settings,$id)&&field_display_position($settings,$id)!=='legacy','weight'=>(int)($f['weight']??10)];
         }
     }
     return $out;
@@ -133,25 +133,98 @@ function layout_field_form_config(array $raw,array $choices,array $previous): ar
     }
     return $out;
 }
-// The palette is independent from the sparse set of actual individual placements.
-function layout_field_placed(array $choices,array $parent,array $local): array
+// The grid is a projection of explicit placements AND automatic field assignments.
+// Legacy group members (without an assigned position) remain in the palette.
+// Do not materialize the automatic assignment as a second database record.
+function layout_field_placed(array $choices,array $parent,array $local,string $mode='native'): array
 {
     $known=array_merge(...array_values($choices?:[[]]));
-    return array_filter(array_intersect_key(layout_field_merge($parent,$local),$known),static fn($row)=>$row['mode']==='custom');
+    $effective=layout_field_merge($parent,$local);
+    $out=[];
+    foreach($known as $key=>$field){
+        if(isset($effective[$key])){
+            if($effective[$key]['mode']==='custom'){$out[$key]=$effective[$key];}
+        }elseif(!empty($field['automatic'])){
+            $out[$key]=layout_field_default($field,$key,[],$mode);
+            if($mode==='blocks'&&isset($field['automatic_region'])){$out[$key]['region']=$field['automatic_region'];}
+        }
+    }
+    return $out;
 }
-function layout_field_placement_form(array $raw,array $choices,array $previous,array $parent): array
+function layout_field_placement_form(array $raw,array $choices,array $previous,array $parent,string $mode='native'): array
 {
     $known=array_merge(...array_values($choices?:[[]]));
-    $expected=layout_field_placed($choices,$parent,$previous);
+    $expected=layout_field_placed($choices,$parent,$previous,$mode);
     if(array_diff_key($raw,$known)||array_diff_key($expected,$raw)){throw new InvalidArgumentException('Состав размещений изменился или форма передана не полностью. Откройте компоновку заново.');}
     $out=$previous;
     foreach($raw as $key=>$row){
         if(!is_array($row)){throw new InvalidArgumentException('Некорректные настройки поля.');}
-        if(!empty($row['remove'])){if(isset($parent[$key])){$out[$key]=['mode'=>'group'];}else{unset($out[$key]);}continue;}
+        if(!empty($row['remove'])){
+            $out[$key]=layout_field_override(['mode'=>'hidden'],$key);continue;
+        }
         if(($row['mode']??'')==='inherit'){unset($out[$key]);continue;}
         $out[$key]=layout_field_override($row,$key);
     }
     return $out;
+}
+
+// Both admin interfaces read the effective type-level placement. Page overrides
+// deliberately do not change the default for other materials of the type.
+function layout_field_position_options(): array
+{
+    $out=field_display_positions()+['hidden'=>'Не размещено (не выводить на сайте)'];
+    foreach(region_registry() as $key=>$region){$out['region:'.$key]=$region['label'].' (индивидуально)';}
+    return $out;
+}
+function layout_field_type_position(array $settings,array $field): string
+{
+    $id=(int)$field['id'];$typeId=(int)$field['type_id'];
+    $key=layout_field_identity($field,$settings);
+    $effective=layout_field_effective($settings,layout_chain('material',0,$typeId))[$key]??null;
+    if(($effective['mode']??'')==='hidden'){return 'hidden';}
+    if(($effective['mode']??'')==='custom'){return 'region:'.$effective['region'];}
+    return field_display_position($settings,$id);
+}
+function layout_field_type_position_save(PDO $pdo,array $field,string $position,?int $weight=null): void
+{
+    if(!isset(layout_field_position_options()[$position])){throw new InvalidArgumentException('Выберите допустимое место отображения поля.');}
+    $settings=site_settings();$id=(int)$field['id'];$typeId=(int)$field['type_id'];$key=layout_field_identity($field,$settings);
+    $current=layout_field_type_position($settings,$field);
+    $config=layout_field_config($settings,'type',$typeId);
+    $effective=layout_field_effective($settings,layout_chain('material',0,$typeId))[$key]??null;
+    if($current===$position){
+        // Weight in the definition is also the automatic placement order.
+        if($weight!==null&&($effective['mode']??'')==='custom'&&$weight!==(int)$field['weight']){
+            $config[$key]=array_replace($effective,['weight'=>$weight]);
+            layout_field_save($pdo,'type',$typeId,$config);
+        }
+        return;
+    }
+    if($position==='hidden'){$config[$key]=['mode'=>'hidden'];}
+    elseif(str_starts_with($position,'region:')||(($effective['mode']??'')==='custom'&&$position!=='legacy')){
+        $mode=layout_type_mode($settings,$typeId);
+        $region=str_starts_with($position,'region:')?substr($position,7):layout_field_default(['position'=>$position,'show_title'=>true],$key,$settings,$mode)['region'];
+        $base=($effective['mode']??'')==='custom'?$effective:['weight'=>(int)$field['weight'],'show_title'=>true,'options'=>[]];
+        $config[$key]=layout_field_override(array_replace($base,['mode'=>'custom','region'=>$region,'weight'=>$weight??$base['weight']]),$key);
+        if(isset(field_display_positions()[$position])){field_display_save($pdo,$id,$position);}
+    }else{
+        field_display_save($pdo,$id,$position);
+        if($position!=='legacy'){field_group_save($pdo,$id,true);}
+        // Explicit choice of automatic output cancels an inherited override.
+        $parent=layout_field_effective($settings,layout_chain('material'));
+        if(isset($parent[$key])){$config[$key]=['mode'=>'group'];}else{unset($config[$key]);}
+    }
+    layout_field_save($pdo,'type',$typeId,$config);
+}
+function layout_type_mode(array $settings,int $typeId): string
+{
+    foreach(layout_chain('material',0,$typeId) as $target){
+        try{
+            $raw=$settings[layout_key('material','active',$target['level'],$target['id'])]??'';
+            if($raw!==''){return layout_decode($raw)['mode'];}
+        }catch(Throwable $e){continue;}
+    }
+    return 'native';
 }
 function layout_field_editor_legacy_match(array $block,array $field,array $settings): bool
 {
@@ -160,11 +233,44 @@ function layout_field_editor_legacy_match(array $block,array $field,array $setti
     return $field['kind']==='material_common_field'&&($block['kind']??'')==='material_field'
         &&field_shared_key($settings,material_id($block['body']??''))===$field['body'];
 }
+// A legacy standalone block already represents the placement. Keep it in
+// the existing block editor; do not add a second automatic tile for it.
+function layout_field_editor_choices(array $choices,array $draft,array $library,array $settings,array $effective): array
+{
+    $byId=array_column($library,null,'id');
+    $items=$draft['items']??[];
+    usort($items,static fn($a,$b)=>$a['weight']<=>$b['weight']);
+    $anchors=[];
+    foreach($items as $item){
+        $block=$byId[$item['block_id']]??null;
+        if(!$block||empty($item['enabled'])||empty($block['enabled'])){continue;}
+        $anchors[$block['kind']]??=$item['region'];
+        foreach($choices as &$category){
+            foreach($category as $key=>&$choice){
+                if(!empty($choice['automatic'])&&layout_field_editor_legacy_match($block,$choice,$settings)){
+                    $choice['automatic']=false;
+                }
+            }unset($choice);
+        }unset($category);
+    }
+    if(($draft['mode']??'native')==='blocks'){
+        $title=$effective['s_title']['region']??$anchors['material_title']??'page_header';
+        $body=$effective['s_body']['region']??$anchors['material_text']??'content';
+        foreach($choices as &$category){foreach($category as &$field){
+            if(!empty($field['automatic'])){
+                $field['automatic_region']=match($field['position']){
+                    'header'=>$title,'before','after'=>$body,'sidebar'=>'right',default=>'after_content'
+                };
+            }
+        }unset($field);}unset($category);
+    }
+    return $choices;
+}
 function layout_field_add_placement(array $choices,array $parent,array $local,string $key,string $region,array $settings,string $mode): array
 {
     $known=array_merge(...array_values($choices?:[[]]));
     if(!isset($known[$key],region_registry()[$region])){throw new InvalidArgumentException('Выберите доступное поле и регион.');}
-    if(isset(layout_field_placed($choices,$parent,$local)[$key])){throw new InvalidArgumentException('Поле уже размещено.');}
+    if(isset(layout_field_placed($choices,$parent,$local,$mode)[$key])){throw new InvalidArgumentException('Поле уже размещено.');}
     $local[$key]=layout_field_override(array_replace(layout_field_default($known[$key],$key,$settings,$mode),['mode'=>'custom','region'=>$region]),$key);
     return $local;
 }
@@ -192,7 +298,7 @@ function layout_field_default(array $field,string $key,array $settings,string $m
         $weight=match($key){'s_title'=>-100,'s_summary'=>-80,'s_image_name'=>-60,'s_toc'=>-40,'s_body'=>0,default=>10};
     }else{
         $position=$field['position']??'legacy';
-        $region=match($position){'header'=>$mode==='blocks'?'page_header':'material_header','before'=>'content','sidebar'=>$mode==='blocks'?'right':'material_sidebar','after','legacy'=>$mode==='blocks'?'after_content':'material_body',default=>'content'};
+        $region=match($position){'header'=>$mode==='blocks'?'page_header':'material_header','before'=>'content','sidebar'=>$mode==='blocks'?'right':'material_sidebar','after'=>$mode==='blocks'?'content':'material_body','legacy'=>$mode==='blocks'?'after_content':'material_body',default=>'content'};
         $weight=(int)($field['weight']??10);
     }
     return ['mode'=>'inherit','region'=>$region,'weight'=>$weight,'show_title'=>$field['show_title'],'options'=>[]];

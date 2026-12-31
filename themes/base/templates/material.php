@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 $articleRegions=$GLOBALS['cms_page_layout']['regions']??[];
+$articleParts=$GLOBALS['cms_page_layout']['region_parts']??[];
 $additionalImage=material_sidebar_image((int)$row['id']);
 $fieldSettings=site_settings();
 $placedFieldIds=$context['material_explicit_field_ids']??$GLOBALS['cms_page_layout']['material_explicit_field_ids']??[];
@@ -31,8 +32,7 @@ $fieldParagraphs=theme_render_option('field_paragraphs');
 <?php if($standard['author_id']): $q=database()->prepare('SELECT username FROM cms_users WHERE id=?');$q->execute([(int)$row['author_id']]);$publisher=$q->fetchColumn();if($publisher!==false): ?><p class="muted">Публикатор: <?= e($publisher) ?></p><?php endif;endif; ?>
 <?php if($standard['updated_at']&&!empty($row['updated_at'])): ?><p class="muted">Дата изменения: <time><?= e($row['updated_at']) ?></time></p><?php endif; ?>
 <?php if($standard['status']): ?><p class="muted">Статус: <?= e(material_statuses()[$row['status']]??'') ?></p><?php endif; ?>
-<?php render_positioned_fields($fieldGroups['header'],'header',$fieldParagraphs); ?>
-<?= $articleRegions['material_header']??'' ?>
+<?php render_positioned_region($fieldGroups['header'],'header',$fieldParagraphs,$articleRegions['material_header']??'',$articleParts['material_header']??[]); ?>
 </header>
 <div class="material-layout<?= $hasSidebar?' has-material-sidebar':'' ?>">
 <div class="material-region-body">
@@ -48,7 +48,7 @@ $fieldParagraphs=theme_render_option('field_paragraphs');
 <?php render_public_fields($fieldGroups['legacy'],$fieldParagraphs); ?>
 <?= $articleRegions['material_body']??'' ?>
 </div>
-<?php if($hasSidebar): ?><aside class="material-region-sidebar"><?php render_positioned_fields($fieldGroups['sidebar'],'sidebar',$fieldParagraphs); ?><?= $articleRegions['material_sidebar']??'' ?></aside><?php endif; ?>
+<?php if($hasSidebar): ?><aside class="material-region-sidebar"><?php render_positioned_region($fieldGroups['sidebar'],'sidebar',$fieldParagraphs,$articleRegions['material_sidebar']??'',$articleParts['material_sidebar']??[]); ?></aside><?php endif; ?>
 </div>
 <?php render_material_terms($terms);render_reverse_references($related,(int)$row['id'],$relatedPage); ?>
 <?= $articleRegions['material_related']??'' ?>

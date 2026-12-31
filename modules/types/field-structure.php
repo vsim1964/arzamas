@@ -39,18 +39,18 @@ function field_structure_plan(PDO $pdo,int $scope,array $ids,string $action,stri
     if(!in_array($action,field_structure_actions(),true)||!$ids||count($ids)>250||!content_type($scope)){
         throw new InvalidArgumentException('Выберите от 1 до 250 полей существующего типа.');
     }
-    if($action==='field_position'&&!isset(field_display_positions()[$position])){
+    if($action==='field_position'&&!isset(layout_field_position_options()[$position])){
         throw new InvalidArgumentException('Выберите место автоматического отображения.');
     }
     $settings=site_settings();$rows=[];$changed=0;$blocked=0;$snapshot=[];
     foreach($ids as $id){
         $field=content_field($scope,$id);
         if(!$field){throw new InvalidArgumentException('Одно из выбранных полей отсутствует или относится к другому типу.');}
-        $oldPosition=field_display_position($settings,$id);
+        $oldPosition=layout_field_type_position($settings,$field);
         $oldRequired=(bool)$field['required_flag'];
         $missing=0;$error='';
         if($action==='field_position'){
-            $old=field_display_positions()[$oldPosition];$new=field_display_positions()[$position];$change=$oldPosition!==$position;
+            $old=layout_field_position_options()[$oldPosition];$new=layout_field_position_options()[$position];$change=$oldPosition!==$position;
         }else{
             $required=$action==='field_required';$old=$oldRequired?'Обязательное':'Необязательное';$new=$required?'Обязательное':'Необязательное';
             $change=$oldRequired!==$required;
@@ -79,7 +79,7 @@ function field_structure_apply(PDO $pdo,int $scope,array $ids,string $action,str
         }
         foreach($plan['rows'] as $row){
             if(!$row['change']){continue;}
-            if($action==='field_position'){field_display_save($pdo,$row['id'],$position);}
+            if($action==='field_position'){layout_field_type_position_save($pdo,content_field($scope,$row['id']),$position);}
             else{$pdo->prepare('UPDATE cms_content_fields SET required_flag=? WHERE id=? AND type_id=?')->execute([(int)($action==='field_required'),$row['id'],$scope]);if($action==='field_required'){field_editor_save($pdo,(int)$row['id'],true);}}
         }
         $pdo->commit();return $plan['changed'];

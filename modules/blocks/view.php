@@ -20,7 +20,7 @@ function field_display_block_plan(array $blocks,array $context,array $groups): a
         foreach($fields as $field){
             $items[]=array_replace($anchor,['id'=>0,'placement_id'=>0,'kind'=>'material_field','label'=>$field['label'],
                 'body'=>(string)$field['id'],'show_title'=>false,'options'=>[],'region'=>$region??$anchor['region'],
-                'auto_field'=>$field,'auto_position'=>$position]);
+                'auto_field'=>$field,'auto_position'=>$position,'weight'=>(int)$field['weight']]);
         }
         return $items;
     };
@@ -32,6 +32,13 @@ function field_display_block_plan(array $blocks,array $context,array $groups): a
         if($i===$text){array_push($out,...$virtual($groups['after'],'after',$b));}
     }
     array_push($out,...$virtual($groups['sidebar'],'sidebar',$blocks[$title],'right'));
+    // Full-layout sidebar fields and blocks share the same ordering.
+    $right=[];foreach($out as $i=>$item){if($item['region']==='right'){$right[$i]=$item;}}
+    if($groups['sidebar']&&$right){
+        uasort($right,static fn($a,$b)=>(int)$a['weight']<=>(int)$b['weight']);
+        $indices=array_keys(array_filter($out,static fn($item)=>$item['region']==='right'));
+        foreach(array_values($right) as $i=>$item){$out[$indices[$i]]=$item;}
+    }
     return [$out,true];
 }
 
@@ -148,7 +155,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             $blockHtml=(string)ob_get_clean();
             $regions[$block['region']].=$blockHtml;
             if($standardKind){$standardRendered[$block['kind']]=true;}
-            if($regionParts!==null){$regionParts[$block['region']][]=['kind'=>$block['kind'],'html'=>$blockHtml];}
+            if($regionParts!==null){$regionParts[$block['region']][]=['kind'=>$block['kind'],'html'=>$blockHtml,'weight'=>(int)$block['weight'],'field_element'=>$block['field_element']??null];}
             if($renderedKinds!==null){$renderedKinds[$block['kind']]=($renderedKinds[$block['kind']]??0)+1;}
         }catch(Throwable $error){
             while(ob_get_level()>$level){ob_end_clean();}

@@ -36,11 +36,11 @@ try{
                     $fieldId=material_id(post_string('field_id'));
                     $position=post_string('display_position');
                     $weight=filter_var(post_string('weight'),FILTER_VALIDATE_INT,['options'=>['min_range'=>-10000,'max_range'=>10000]]);
-                    if(!content_field($id,$fieldId)||!isset(field_display_positions()[$position])||$weight===false){
+                    if(!($oldField=content_field($id,$fieldId))||!isset(layout_field_position_options()[$position])||$weight===false){
                         throw new InvalidArgumentException('Проверьте поле, место отображения и порядок.');
                     }
                     $pdo->prepare('UPDATE cms_content_fields SET public_flag=?,weight=? WHERE id=? AND type_id=?')->execute([post_string('public_flag')==='1'?1:0,$weight,$fieldId,$id]);
-                    field_display_save($pdo,$fieldId,$position);
+                    layout_field_type_position_save($pdo,$oldField,$position,$weight);
                 }else{throw new InvalidArgumentException('Неизвестная операция.');}
                 $pdo->commit();
             }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
@@ -73,12 +73,12 @@ page_start('Настройка группового вывода полей',tru
 <p>Публичные поля можно включать и исключать из группы. Поля с запрещённым публичным выводом недоступны читателю. Порядок и место сохраняются отдельной кнопкой в строке; состав группы — общей кнопкой ниже. Самостоятельный блок в действующей компоновке имеет приоритет: его поле не повторяется автоматически или в групповых блоках, в том числе с собственным составом. Сохранённые настройки группы не меняются.</p>
 <?php if(!$fields): ?><p>Подключённых общих полей и полей этого типа пока нет. <a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Добавить новое поле</a>.</p><?php else: ?>
 <div class="form-actions"><button type="button" class="secondary" data-group-choice="all">Выбрать все публичные</button><button type="button" class="secondary" data-group-choice="none">Снять все</button></div>
-<div class="table-wrap"><table><thead><tr><th>Поле</th><th>В группе</th><th>На сайте</th><th>Автоматическое отображение</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>Поле</th><th>В группе</th><th>На сайте</th><th>Место отображения</th><th>Порядок</th><th>Действие</th></tr></thead><tbody>
 <?php foreach($fields as $field): $fid=(int)$field['id'];$form='field-display-'.$fid; ?>
 <tr><td><?= e($field['label']) ?> <small><?= e($field['machine_name']) ?></small></td>
 <td><input type="checkbox" form="type-group-form" name="group_fields[]" value="<?= e($fid) ?>" aria-label="<?= e('В группе: '.$field['label']) ?>"<?= $field['public_flag']&&field_group_included($settings,$fid)?' checked':'' ?><?= !$field['public_flag']?' disabled':'' ?>></td>
 <td><input type="checkbox" form="<?= e($form) ?>" name="public_flag" value="1" aria-label="<?= e('Публичное поле: '.$field['label']) ?>"<?= $field['public_flag']?' checked':'' ?>></td>
-<td><select form="<?= e($form) ?>" name="display_position" aria-label="<?= e('Место: '.$field['label']) ?>"><?php foreach(field_display_positions() as $key=>$label): ?><option value="<?= e($key) ?>"<?= field_display_position($settings,$fid)===$key?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></td>
+<td><select form="<?= e($form) ?>" name="display_position" aria-label="<?= e('Место: '.$field['label']) ?>"><?php foreach(layout_field_position_options() as $key=>$label): ?><option value="<?= e($key) ?>"<?= layout_field_type_position($settings,$field)===$key?' selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></td>
 <td><input form="<?= e($form) ?>" type="number" name="weight" min="-10000" max="10000" required value="<?= e($field['weight']) ?>" aria-label="<?= e('Порядок: '.$field['label']) ?>"></td>
 <td><form method="post" id="<?= e($form) ?>"><?= csrf_field() ?><input type="hidden" name="field_id" value="<?= e($fid) ?>"><input type="hidden" name="form_complete" value="1"><button name="action" value="field">Сохранить строку</button></form></td></tr>
 <?php endforeach; ?></tbody></table></div><?php endif; ?></section>

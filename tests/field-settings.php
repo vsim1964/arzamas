@@ -4,6 +4,9 @@ if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 require __DIR__.'/../modules/types/model.php';
 require __DIR__.'/../modules/types/field-structure.php';
 require __DIR__.'/../core/bulk.php';
+require __DIR__.'/../modules/site/pages.php';
+require __DIR__.'/../modules/blocks/regions.php';
+require __DIR__.'/../modules/blocks/layout.php';
 function verify_settings(bool $ok,string $name):void{if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}echo "PASS: $name\n";}
 verify_settings(bulk_sections()['fields'][5]===['show','hide','field_required','field_optional','field_position','delete'],'approved operations only');
 if(!in_array('sqlite',PDO::getAvailableDrivers(),true)){echo "SKIP: SQLite driver unavailable; HTTP integration suite uses MariaDB.\n";exit;}

@@ -102,6 +102,23 @@ function render_positioned_fields(array $fields,string $position,bool $paragraph
     }
 }
 
+// An automatic field and an individually styled field in the same native
+// sidebar/header must obey the same weight. Only change the rendering order
+// when a direct field element is present; keep previous group markup otherwise.
+function render_positioned_region(array $fields,string $position,bool $paragraphs,string $html,array $parts): void
+{
+    $prefix=implode('',array_column($parts,'html'));
+    if(!$parts||!array_filter($parts,static fn($part)=>!empty($part['field_element']))||!str_starts_with($html,$prefix)){
+        render_positioned_fields($fields,$position,$paragraphs);echo $html;return;
+    }
+    foreach($fields as $field){
+        ob_start();render_positioned_fields([$field],$position,$paragraphs);
+        $parts[]=['weight'=>(int)$field['weight'],'html'=>(string)ob_get_clean()];
+    }
+    usort($parts,static fn($a,$b)=>(int)($a['weight']??10)<=>(int)($b['weight']??10));
+    echo implode('',array_column($parts,'html')).substr($html,strlen($prefix));
+}
+
 function render_public_fields(array $fields,bool $paragraphs=false,bool $labels=true): void
 {
     if (!$fields) { return; }
