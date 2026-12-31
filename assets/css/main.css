@@ -505,3 +505,11 @@ html.taxonomy-modal-open{overflow:hidden}
 :is(.material-region-sidebar, .composed-page[data-page-scope="material"][data-layout-appearance="unified"] .cms-composition-right) .custom-values > dd:not(:last-child) {
     margin-bottom: 18px !important;
 }
+
+/* Правая колонка статьи — единый размер текста и подписей */
+.material-region-sidebar,
+.material-region-sidebar *,
+.public-theme[data-page-scope="material"] :is(.cms-composition-right, .region-right),
+.public-theme[data-page-scope="material"] :is(.cms-composition-right, .region-right) * {
+    font-size: 12px !important;
+}
