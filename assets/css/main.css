@@ -489,3 +489,19 @@ html.taxonomy-modal-open{overflow:hidden}
 .export-choice-list label{margin:8px 0}
 .export-scope .filterbar{margin-top:4px}
 .export-scope .filterbar input{flex:1;min-width:180px}
+
+/* Интервалы между полями правой колонки */
+:is(.material-region-sidebar, .composed-page[data-page-scope="material"][data-layout-appearance="unified"] .cms-composition-right) .custom-values > dd {
+    white-space: normal;
+}
+
+:is(.material-region-sidebar, .composed-page[data-page-scope="material"][data-layout-appearance="unified"] .cms-composition-right) .custom-values > dd > p:first-child {
+    margin-top: 0;
+}
+
+.material-region-sidebar > .material-sidebar-item:not(:last-child),
+.material-region-sidebar > .site-block:not(:last-child),
+.composed-page[data-page-scope="material"][data-layout-appearance="unified"] .cms-composition-right > .site-block:is([data-field-element], [data-block-kind^="material_field"], [data-block-kind="material_common_field"]):not(:last-child),
+:is(.material-region-sidebar, .composed-page[data-page-scope="material"][data-layout-appearance="unified"] .cms-composition-right) .custom-values > dd:not(:last-child) {
+    margin-bottom: 18px !important;
+}
