@@ -26,8 +26,18 @@ function render_custom_field(array $field, mixed $value,int $sourceId=0): void
     <?php $inputType=match($kind){'date'=>'date','url'=>'url','integer','decimal'=>'number',default=>'text'}; ?>
     <input id="custom_<?= $id ?>" name="<?= e($name) ?>" type="<?= e($inputType) ?>" value="<?= e($value) ?>" <?= $required?'required':'' ?> <?= $kind==='integer'?'step="1"':($kind==='decimal'?'step="any"':($kind==='text'?'maxlength="255"':'')) ?>>
     <?php endif; ?>
+    <?php if (is_external_sources_field($field)): ?>
+    <small>Каждый источник пишите с новой строки. Пример: [Название](https://example.org) — аннотация.</small>
+    <?php endif; ?>
     <?php if ($field['help_text']!==''): ?><small><?= e($field['help_text']) ?></small><?php endif; ?>
     <?php
+}
+
+function is_external_sources_field(array $field): bool
+{
+    return in_array($field['field_type'],['text','textarea'],true)
+        && (($field['machine_name']??'')==='external_links'
+            || preg_match('/^Внешние\s+ссылки:?$/iu',trim($field['label']??''))===1);
 }
 
 // Existing text fields keep their data; only the public presentation changes.
@@ -49,6 +59,13 @@ function external_source_url_parts(string $candidate): array
 
 function external_source_line(string $line): string
 {
+    // Parse only a leading named link. Never interpret the annotation as HTML.
+    if(preg_match('~^(?:[-*•]\s+)?\[([^\]]+)\]\((https?://[^\s<>"]+)\)(.*)$~iu',$line,$parts)){
+        $title=trim($parts[1]);
+        if($title!=='' && valid_field_value(['field_type'=>'url','required_flag'=>0],$parts[2])){
+            return external_source_anchor($parts[2],$title).e($parts[3]);
+        }
+    }
     // One source per line: "Name — https://..." or a bare URL.
     $pattern='~https?://[^\s<>"\x00-\x1f]+~iu';
     $n=preg_match_all($pattern,$line,$matches,PREG_OFFSET_CAPTURE);
@@ -59,6 +76,11 @@ function external_source_line(string $line): string
         $before=trim(substr($line,0,$offset));
         $after=substr($line,$offset+strlen($candidate));
         $label=trim(preg_replace('/(?:\s+[—–\-|]\s*|:\s*)$/u','',$before)??$before);
+        if($label!=='' && $suffix==='' && preg_match('/\s+[—–|\-]$/u',$before)
+            && preg_match('/^\s+[—–|\-]\s+(.+)$/u',$after,$note)
+            && valid_field_value(['field_type'=>'url','required_flag'=>0],$url)){
+            return external_source_anchor($url,$label).' — '.e($note[1]);
+        }
         if($label!==''&&trim($after)===''&&valid_field_value(['field_type'=>'url','required_flag'=>0],$url)){
             return external_source_anchor($url,$label).e($suffix);
         }
@@ -96,7 +118,7 @@ function render_field_paragraphs(string $value): void
 function render_positioned_fields(array $fields,string $position,bool $paragraphs=false): void
 {
     foreach($fields as $field){
-        if($position==='header'&&in_array($field['field_type'],['text','term_reference'],true)&&($field['machine_name']??'')!=='external_links'){
+        if($position==='header'&&in_array($field['field_type'],['text','term_reference'],true)&&!is_external_sources_field($field)){
             echo '<p class="muted material-positioned-field"><strong>'.e(rtrim($field['label'],": ")).':</strong> ';if($field['field_type']==='term_reference'){render_term_reference($field,$field['field_value']);}else{echo e($field['field_value']);}echo '</p>';
         }else{render_public_fields([$field],$paragraphs);}
     }
@@ -139,7 +161,7 @@ function render_public_fields(array $fields,bool $paragraphs=false,bool $labels=
 {
     if (!$fields) { return; }
     ?><dl class="custom-values"><?php foreach($fields as $field):
-    $external=($field['machine_name']??'')==='external_links'&&in_array($field['field_type'],['text','textarea'],true);
+    $external=is_external_sources_field($field);
     $asParagraphs=$paragraphs&&!$external&&$field['field_type']==='textarea'&&preg_match('/\R/u',$field['field_value'])===1;
     ?>
     <dt<?= $labels&&empty($field['hide_label'])?'':' hidden' ?>><?= e($field['label']) ?></dt><dd class="article-body<?= $external?' external-sources':($asParagraphs?' field-paragraphs':'') ?>">

@@ -24,3 +24,13 @@ ob_start();
 render_public_fields([['machine_name'=>'external_links','label'=>'Источники','field_type'=>'textarea','field_value'=>"https://example.org/a\nhttps://example.org/b"]],true);
 $html=ob_get_clean();
 check(substr_count($html,'<li>')===2&&substr_count($html,'<a href=')===2,'source list retains two clickable links');
+
+$expected='<a href="https://example.org/a" rel="nofollow noreferrer">Élite — CNRTL</a> — текст &lt;b&gt;';
+foreach(['- [Élite — CNRTL](https://example.org/a) — текст <b>','Élite — CNRTL | https://example.org/a | текст <b>'] as $line){
+    check(external_source_line($line)===$expected,'annotation outside anchor');
+}
+check(!str_contains(external_source_line('[X](javascript:alert(1)) — текст'),'<a '),'unsafe annotated link');
+ob_start();
+render_public_fields([['machine_name'=>'links','label'=>'Внешние ссылки','field_type'=>'textarea','field_value'=>"[A](https://example.org/a_(b)) — текст\nПросто текст"]],false,false);
+$html=ob_get_clean();
+check(str_contains($html,'href="https://example.org/a_(b)"') && str_contains($html,'</a> — текст</li><li>Просто текст</li>'),'custom name, parentheses and plain text');
