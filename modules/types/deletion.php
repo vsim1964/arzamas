@@ -160,6 +160,7 @@ function type_deletion_plan(PDO $pdo,int $id): array
     foreach(['type_metadata_'.$id.'_type','type_metadata_'.$id.'_date','type_group_standard_'.$id,'type_taxonomy_editor_hidden_'.$id,'geo_type_'.$id] as $key){
         if(isset($settings[$key])){$removeSettings[]=$key;$change('Настройки типа',$key);}
     }
+    foreach($settings as $key=>$value){if(preg_match('/\Atype_taxonomy_hidden_'.$id.'_[1-9][0-9]*\z/D',$key)){$removeSettings[]=$key;$change('Настройки типа',$key);}}
     foreach($deleteBlocks as $bid=>$b){$removeSettings[]='block_library_style_'.$bid;}
     $bindings=type_deletion_rows($pdo,'SELECT v.id,v.label FROM cms_type_vocabularies tv JOIN cms_vocabularies v ON v.id=tv.vocabulary_id WHERE tv.type_id=? ORDER BY v.id',[$id]);
     foreach($bindings as $v){$change('Словари',$v['label'].' — отключить, словарь и термины сохранить');}

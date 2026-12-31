@@ -125,6 +125,46 @@ try{
     taxonomy_dependency_save(20,0,[]);
     check(validated_term_ids(taxonomy_groups(1),[4])===[4],'removing condition restores unrestricted selection');
     check($pdo->query("SELECT COUNT(*) FROM cms_materials WHERE body='Preserve text'")->fetchColumn()==3,'material text untouched');
+    // 3.5.16: retained links and individually hidden vocabularies.
+    $editorGroups=fn($type)=>taxonomy_editor_groups(taxonomy_groups($type),taxonomy_binding_settings($pdo),$type);
+    $apply=function($type,$vocabs,$op,$confirm=false)use($pdo){
+        $p=taxonomy_binding_plan($pdo,$type,$vocabs,$op);
+        return taxonomy_binding_apply($type,$vocabs,$op,$p['token'],$confirm);
+    };
+    write_terms(1,1,[1,4,6]);write_terms(2,2,[2,5]);
+    $revision=taxonomy_editor_revision($editorGroups(1));
+    $apply(1,[40],'hide');
+    check(!in_array(40,array_map('intval',array_column($editorGroups(1),'id')),true)&&count(type_vocabularies(1))===4,'individual hide keeps binding');
+    rejected(fn()=>type_taxonomy_editor_apply_terms($pdo,1,1,[],'1',$revision),'stale vocabulary form rejected');
+    $editorSave(1,1,[1,4],'1');check(material_term_ids(1)===[1,4,6],'ordinary edit preserves hidden term');
+    rejected(fn()=>$editorSave(1,1,[1,4,6],'1'),'forged hidden term rejected');
+    $apply(1,[40],'show');check(in_array(40,array_map('intval',array_column($editorGroups(1),'id')),true),'show restores vocabulary');
+    $apply(1,[40],'detach_keep');check(count(type_vocabularies(1))===3&&material_term_ids(1)===[1,4,6],'detach retains actual links');
+    $editorSave(1,1,[1,4],'1');check(material_term_ids(1)===[1,4,6],'ordinary edit preserves detached term');
+    $plan=bulk_term_plan([1],'term_remove',20,4,0,current_user());bulk_term_apply([1],'term_remove',20,4,0,$plan['token'],1);
+    check(material_term_ids(1)===[1,6],'bulk edit preserves detached terms');
+    $editorSave(1,1,[1,4],'1');
+    $apply(1,[40],'attach');check(material_term_ids(1)===[1,4,6]&&count(type_vocabularies(1))===4,'reattach restores old selection');
+    taxonomy_dependency_save(20,10,[1]);
+    $apply(1,[10],'hide');check(array_map('intval',array_column($editorGroups(1),'id'))===[40],'hide controller also hides dependent vocabularies');
+    $editorSave(1,1,[6],'1');check(material_term_ids(1)===[1,4,6],'hidden controller and children preserved');
+    $apply(1,[10],'show');$apply(1,[20],'hide');
+    rejected(fn()=>$editorSave(1,1,[2,6],'1'),'cannot invalidate hidden dependent by changing controller');
+    $apply(1,[20],'show');
+    rejected(fn()=>$apply(1,[10],'detach_keep'),'controller cannot detach alone');
+    $apply(1,[10,20,30],'detach_keep');
+    check(count(type_vocabularies(1))===1&&material_term_ids(1)===[1,4,6],'mass detach controller and dependents succeeds atomically');
+    check(material_term_ids(2)===[2,5]&&count(type_vocabularies(2))===3,'other type untouched');
+    $preview=taxonomy_binding_plan($pdo,1,[10,20],'detach_clear');
+    check($preview['items'][10]['links']===2&&$preview['items'][20]['links']===2,'preview counts retained assignments');
+    rejected(fn()=>taxonomy_binding_apply(1,[10,20],'detach_clear',$preview['token'],false),'destructive operation requires confirmation');
+    $pdo->exec('INSERT INTO cms_material_terms VALUES(4,1)');
+    rejected(fn()=>taxonomy_binding_apply(1,[10,20],'detach_clear',$preview['token'],true),'changed assignments reject destructive preview');
+    check(material_term_ids(1)===[1,4,6]&&material_term_ids(4)===[1],'stale confirmation changes nothing');
+    $apply(1,[10,20],'detach_clear',true);
+    check(material_term_ids(1)===[6]&&material_term_ids(3)===[]&&material_term_ids(4)===[]&&material_term_ids(2)===[2,5],'explicit cleanup affects only selected type and vocabularies');
+    check(count(vocabularies())===4&&count(vocabulary_terms(10))===3,'vocabularies and terms not deleted');
+    $apply(1,[10,20,30],'attach');
     if(in_array('--html',$argv,true)){
         taxonomy_dependency_save(20,10,[1]);
         // The real renderer, with actual dependency metadata, for the browser test.

@@ -39,7 +39,8 @@ try {
     $definitions = content_fields($typeId);
     $values = $id ? field_values($id) : [];
     $taxonomyVisible = type_taxonomy_editor_visible(site_settings(),$typeId);
-    $groups = $taxonomyVisible ? taxonomy_groups($typeId) : [];
+    $groups = $taxonomyVisible ? taxonomy_editor_groups(taxonomy_groups($typeId),taxonomy_binding_settings(database()),$typeId) : [];
+    $taxonomyRevision=taxonomy_editor_revision($groups);
     $selectedTerms = $taxonomyVisible && $id ? material_term_ids($id) : [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($_POST === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
@@ -78,6 +79,8 @@ try {
             }
             $errors = array_merge($errors,validate_material($data));
             $data['taxonomy_editor']=post_string('taxonomy_editor');
+            $data['taxonomy_revision']=post_string('taxonomy_revision');
+            if(!hash_equals($taxonomyRevision,$data['taxonomy_revision'])){$errors[]='Состав словарей изменился. Скопируйте правки и откройте редактор заново.';}
             try{type_taxonomy_editor_check($taxonomyVisible,$data['taxonomy_editor']);}
             catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             $data['field_revision']=post_string('field_revision');
@@ -86,8 +89,8 @@ try {
             $errors = array_merge($errors,$fieldErrors);
             if(post_string('form_complete')!=='1'){
                 $errors[]='Форма передана не полностью. Проверьте лимит max_input_vars в PHP.';
-            }elseif($taxonomyVisible && $data['taxonomy_editor']==='1'){
-                try{$selectedTerms=validated_term_ids($groups,$_POST['terms']??[],false);taxonomy_dependency_validate_selection($groups,$selectedTerms);}
+            }elseif($taxonomyVisible && $data['taxonomy_editor']==='1' && hash_equals($taxonomyRevision,$data['taxonomy_revision'])){
+                try{$selectedTerms=validated_term_ids($groups,$_POST['terms']??[],false);taxonomy_editor_selection(taxonomy_groups($typeId),$groups,$id?material_term_ids($id):[],$selectedTerms);}
                 catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             }
             if (!$errors) {
@@ -159,6 +162,7 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <small>Сохранено для совместимости. Для новых изображений добавьте поле типа «Изображение». Основное изображение не изменяется.</small></details><?php endif; ?>
 <?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
 <?php if($taxonomyVisible){render_taxonomy_fields($groups,$selectedTerms);} ?>
+<input type="hidden" name="taxonomy_revision" value="<?= e($taxonomyRevision) ?>">
 <input type="hidden" name="taxonomy_editor" value="<?= $taxonomyVisible?'1':'0' ?>">
 <input type="hidden" name="field_revision" value="<?= e(field_form_revision($definitions)) ?>">
 <input type="hidden" name="form_complete" value="1">

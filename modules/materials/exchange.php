@@ -34,7 +34,7 @@ function material_json_decode(string $raw,string $today): array
     if(!$rows){throw new InvalidArgumentException('Файл не содержит материалов.');}
     foreach($rows as $r){
         $r=material_json_object($r,'material');
-        if(array_diff(array_keys($r),['key','type','title','status','body','body_format','material_date','summary','fields','taxonomy','longread'])){
+        if(array_diff(array_keys($r),['key','type','title','status','body','body_format','material_date','summary','fields','taxonomy','retained_taxonomy','longread'])){
             throw new InvalidArgumentException('Неизвестное свойство материала; изображения обложки пока не импортируются.');
         }
         $key=material_json_key($r['key']??null);
@@ -59,8 +59,10 @@ function material_json_decode(string $raw,string $today): array
         $data=['title'=>trim($title),'body'=>$plain,'summary'=>$r['summary']??'','material_date'=>$date,'status'=>'draft'];
         if($errors=validate_material($data)){throw new InvalidArgumentException($key.': '.implode(' ',$errors));}
         $fields=material_json_object($r['fields']??new stdClass(),'fields');$taxonomy=material_json_object($r['taxonomy']??new stdClass(),'taxonomy');
+        $retained=material_json_object($r['retained_taxonomy']??new stdClass(),'retained_taxonomy');
+        if(array_intersect_key($taxonomy,$retained)){throw new InvalidArgumentException('Словарь повторяется в обычной и сохранённой таксономии.');}
         foreach($fields as $name=>$value){material_json_key($name);}
-        foreach($taxonomy as $name=>$paths){
+        foreach($taxonomy+$retained as $name=>$paths){
             material_json_key($name);
             foreach(material_json_list($paths,5000,'термины') as $path){
                 if(!material_json_list($path,64,'путь термина')){throw new InvalidArgumentException('Пустой путь термина.');}
@@ -68,6 +70,7 @@ function material_json_decode(string $raw,string $today): array
             }
         }
         $out[$key]=['key'=>$key,'type'=>$type,'data'=>$data,'html'=>$html,'longread'=>$longread,'fields'=>$fields,'taxonomy'=>$taxonomy,'requested_status'=>$status];
+        if($retained){$out[$key]['retained_taxonomy']=$retained;}
     }
     return $out;
 }
@@ -250,12 +253,28 @@ function material_json_plan(PDO $pdo,array $input,bool $lock=false,array $source
         foreach($r['taxonomy'] as $name=>$paths){
             foreach($paths as $path){$id=material_json_term_path($groupNames[$name]['terms'],$path);$termIds[$id]=$id;}
         }
+        $retainedIds=[];$retainedGroups=[];
+        if(!empty($r['retained_taxonomy'])){
+            $allVocab=array_column(vocabularies(),null,'machine_name');
+            foreach($r['retained_taxonomy'] as $name=>$paths){
+                $v=$allVocab[$name]??null;
+                if(!$v){throw new InvalidArgumentException('Словарь сохранённых рубрик не найден: '.$name);}
+                $tree=taxonomy_tree(vocabulary_terms((int)$v['id']));
+                $retainedGroups[$name]=[$v,$tree];
+                foreach($paths as $path){
+                    $tid=material_json_term_path($tree,$path);
+                    // When attached on the destination site, the normal dependency checks apply.
+                    if(isset($groupNames[$name])){$termIds[$tid]=$tid;}
+                    else{$retainedIds[$tid]=$tid;}
+                }
+            }
+        }
         $termIds=validated_term_ids($groups,array_values($termIds));
         $imageBytes=0;foreach($defs as $definition){if($definition['field_type']==='image'){$imageBytes+=strlen($values[(int)$definition['id']]??'');}}
         if($imageBytes>4200000){throw new InvalidArgumentException('Общий объём дополнительных изображений превышает 3 МБ.');}
-        $new++;$termsCount+=count($termIds);$fieldCount+=count($values)+count($refs);
+        $new++;$termsCount+=count($termIds)+count($retainedIds);$fieldCount+=count($values)+count($refs);
         $plan[$key]=['existing'=>null,'type_id'=>$typeId,'values'=>$values,'refs'=>$refs,'terms'=>array_values($termIds),
-            'definitions'=>$defs,'groups'=>$groups];
+            'definitions'=>$defs,'groups'=>$groups,'retained_terms'=>array_values($retainedIds),'retained_groups'=>$retainedGroups];
         }catch(InvalidArgumentException $e){
             if(!isset($sources[$key])){throw $e;}
             throw new InvalidArgumentException($sources[$key].', материал '.$key.': '.$e->getMessage(),0,$e);
@@ -303,6 +322,8 @@ function material_json_apply(PDO $pdo,array $input,string $expected,int $author,
             foreach($checked as $fid=>$value){if(is_string($value)&&$value!==''){$insert->execute([$id,$fid,$value]);}}
             save_material_references($pdo,$id,common_field_exchange_definitions($p['type_id']),$checked);
             save_material_terms($pdo,$id,$p['type_id'],$p['terms']);
+            $retain=$pdo->prepare('INSERT INTO cms_material_terms(material_id,term_id) VALUES(?,?)');
+            foreach($p['retained_terms']??[] as $tid){$retain->execute([$id,$tid]);}
         }
         $pdo->commit();return $plan;
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();foreach($createdImages as $name){remove_image($name);}}throw $e;}
@@ -377,9 +398,19 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
                     elseif($mode==='links'&&$f['public_flag']&&$r['status']==='published'){$fieldImageLinks[]='<p><a href="'.e($base.'image.php?id='.$id.'&slot=field&field='.$fid).'">'.e($f['label']).'</a></p>';}
                 }else{$fields[$f['machine_name']]=$values[$fid];}
             }
-            $taxonomy=[];$selected=array_fill_keys(material_term_ids($id),true);
+            $taxonomy=[];$retainedTaxonomy=[];$selected=array_fill_keys(material_term_ids($id),true);
             foreach(taxonomy_groups((int)$r['type_id']) as $g){
                 foreach($g['terms'] as $term){if(isset($selected[(int)$term['id']])){$taxonomy[$g['machine_name']][]=material_json_term_names($g['terms'],(int)$term['id']);unset($selected[(int)$term['id']]);}}
+            }
+            // Detached assignments remain real links. Export separately from active taxonomy
+            // so an administrative import can restore them without attaching the vocabulary.
+            if($selected){
+                $retained=[];
+                foreach(material_terms($id) as $term){if(isset($selected[(int)$term['id']])){$retained[(int)$term['vocabulary_id']]=true;}}
+                foreach(array_keys($retained) as $vid){
+                    $v=vocabulary($vid);$tree=taxonomy_tree(vocabulary_terms($vid));
+                    foreach($tree as $term){if(isset($selected[(int)$term['id']])){$retainedTaxonomy[$v['machine_name']][]=material_json_term_names($tree,(int)$term['id']);unset($selected[(int)$term['id']]);}}
+                }
             }
             if($selected){throw new InvalidArgumentException('Не удалось экспортировать часть терминов: '.$r['title']);}
             $record=rich_record($id);$html=$record['html']??null;
@@ -402,6 +433,7 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
             }
             $out[]=['key'=>$key,'type'=>$r['type_name'],'title'=>$r['title'],'status'=>$r['status'],'material_date'=>$r['material_date'],
                 'summary'=>$r['summary']??'','body'=>$html??$r['body'],'body_format'=>$html===null?'text':'html','fields'=>(object)$fields,'taxonomy'=>(object)$taxonomy];
+            if($retainedTaxonomy){$out[array_key_last($out)]['retained_taxonomy']=(object)$retainedTaxonomy;}
             if(($record['longread']??null)!==null){$out[array_key_last($out)]['longread']=$record['longread'];}
         }
         $json=json_encode(['format'=>'arzamas-materials','version'=>1,'materials'=>$out],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n";

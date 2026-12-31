@@ -188,7 +188,8 @@ function material_change_status(int $id,string $target): void
                 $errors=validate_material($row);
                 [, $fieldErrors]=submitted_fields(content_fields($typeId),field_values($id),$id);
                 $errors=array_merge($errors,$fieldErrors);
-                validated_term_ids(taxonomy_groups($typeId),material_term_ids($id));
+                $groups=taxonomy_groups($typeId);
+                validated_term_ids($groups,taxonomy_attached_term_ids($groups,material_term_ids($id)));
                 if($errors){throw new InvalidArgumentException(implode(' ',$errors));}
             }
             $pdo->prepare('UPDATE cms_materials SET status=? WHERE id=?')->execute([$target,$id]);

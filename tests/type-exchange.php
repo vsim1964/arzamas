@@ -32,3 +32,11 @@ $raw=json_decode(file_get_contents(__DIR__.'/fixtures/content-types.json'));
 $raw->types[0]->display=(object)['taxonomy_editor'=>false];
 $decoded=type_json_decode(json_encode($raw));
 check($decoded[array_key_first($decoded)]['display']['taxonomy_editor']===false,'hidden taxonomy imported');
+
+$raw->types[0]->display->hidden_vocabularies=[$raw->types[0]->vocabularies[0]];
+$decoded=type_json_decode(json_encode($raw));
+check($decoded['test_book']['display']['hidden_vocabularies']===$raw->types[0]->display->hidden_vocabularies,'individual hidden vocabulary JSON decoded');
+$s['vocabs']=[['id'=>8,'machine_name'=>$raw->types[0]->vocabularies[0]]];
+$s['bindings']=[['type_id'=>1,'vocabulary_id'=>8]];
+$s['settings']['type_taxonomy_hidden_1_8']='1';
+check(type_json_catalog($s)['types']['test_book']['display']['hidden_vocabularies']===$raw->types[0]->display->hidden_vocabularies,'individual hidden vocabulary serialized by machine name');

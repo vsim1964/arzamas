@@ -62,7 +62,7 @@ function bulk_term_plan(array $ids,string $action,int $vocabId,int $termId,int $
         $typeId=(int)$row['type_id'];
         $groups=$groupsByType[$typeId]??=taxonomy_groups($typeId);
         if($state==='changed'){
-            try{validated_term_ids($groups,array_merge(array_diff($all,$remove),$add));}
+            try{validated_term_ids($groups,taxonomy_attached_term_ids($groups,array_merge(array_diff($all,$remove),$add)));}
             catch(InvalidArgumentException $e){throw new InvalidArgumentException('Материал «'.$row['title'].'»: '.$e->getMessage(),0,$e);}
         }
         if($state==='changed'){$changed++;}else{$unchanged++;}

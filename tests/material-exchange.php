@@ -50,3 +50,8 @@ $reports=material_json_batch_report($batch['files'],['rows'=>[
     'other'=>['existing'=>5,'values'=>[],'refs'=>[],'terms'=>[]]
 ]]);
 check($reports[0]['new']===1&&$reports[0]['fields']===2&&$reports[0]['terms']===1&&$reports[0]['references']===1&&$reports[1]['skipped']===1,'per-file report totals');
+
+$archiveRow=['key'=>'retained_demo','type'=>'page','title'=>'Retained','body'=>'Example','body_format'=>'text','retained_taxonomy'=>['archived'=>[['Old']]]];
+$archiveDoc=json_encode(['format'=>'arzamas-materials','version'=>1,'materials'=>[$archiveRow]],JSON_THROW_ON_ERROR);
+$decodedArchive=material_json_decode($archiveDoc,'2026-12-31');
+check($decodedArchive['retained_demo']['retained_taxonomy']===['archived'=>[['Old']]],'retained taxonomy decoded without data loss');

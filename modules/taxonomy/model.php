@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/dependencies.php';
+require_once __DIR__.'/bindings.php';
 
 function vocabularies(): array
 {
@@ -138,26 +139,7 @@ function material_terms(int $id): array
 
 function taxonomy_set_binding(int $typeId,int $vocabId,bool $attach): void
 {
-    $pdo=database();$pdo->beginTransaction();
-    try{
-        // Same type lock as material save, so detach cannot race assignment.
-        $stmt=$pdo->prepare('SELECT id FROM cms_content_types WHERE id=? FOR UPDATE');$stmt->execute([$typeId]);
-        if(!$stmt->fetchColumn()||!vocabulary($vocabId)){throw new InvalidArgumentException('Тип или словарь не найден.');}
-        if($attach){
-            $pdo->prepare('INSERT INTO cms_type_vocabularies(type_id,vocabulary_id) VALUES(?,?) ON DUPLICATE KEY UPDATE type_id=VALUES(type_id)')->execute([$typeId,$vocabId]);
-        }else{
-            $rules=taxonomy_dependency_rules($pdo);
-            foreach(type_vocabularies($typeId) as $attached){
-                $rule=$rules[(int)$attached['id']]??null;
-                if($rule&&$rule['controller']===$vocabId){throw new InvalidArgumentException('Сначала отключите зависимый словарь «'.$attached['label'].'».');}
-            }
-            $stmt=$pdo->prepare('SELECT 1 FROM cms_material_terms mt JOIN cms_terms t ON t.id=mt.term_id JOIN cms_material_type_map m ON m.material_id=mt.material_id WHERE m.type_id=? AND t.vocabulary_id=? LIMIT 1');
-            $stmt->execute([$typeId,$vocabId]);
-            if($stmt->fetchColumn()){throw new InvalidArgumentException('Словарь уже используется в материалах этого типа. Сначала снимите назначенные термины.');}
-            $pdo->prepare('DELETE FROM cms_type_vocabularies WHERE type_id=? AND vocabulary_id=?')->execute([$typeId,$vocabId]);
-        }
-        $pdo->commit();
-    }catch(Throwable $error){if($pdo->inTransaction()){$pdo->rollBack();}throw $error;}
+    taxonomy_binding_apply($typeId,[$vocabId],$attach?'attach':'detach_keep');
 }
 
 function published_term_materials(int $termId,int $page): array

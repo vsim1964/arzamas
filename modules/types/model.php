@@ -50,13 +50,22 @@ function type_taxonomy_editor_check(bool $visible,string $marker): void
 }
 
 // The material save already holds the type lock. Never replace assignments when hidden.
-function type_taxonomy_editor_apply_terms(PDO $pdo,int $id,int $typeId,array $termIds,?string $marker): void
+function type_taxonomy_editor_apply_terms(PDO $pdo,int $id,int $typeId,array $termIds,?string $marker,?string $revision=null): void
 {
     $stmt=$pdo->prepare('SELECT value FROM cms_settings WHERE name=? FOR UPDATE');
     $stmt->execute(['type_taxonomy_editor_hidden_'.$typeId]);
     $visible=$stmt->fetchColumn()!=='1';
     if($marker!==null){type_taxonomy_editor_check($visible,$marker);}
-    if($visible){save_material_terms($pdo,$id,$typeId,$termIds);}
+    if($visible){
+        $all=taxonomy_groups($typeId);
+        $groups=taxonomy_editor_groups($all,taxonomy_binding_settings($pdo),$typeId);
+        if($revision!==null&&!hash_equals(taxonomy_editor_revision($groups),$revision)){
+            throw new InvalidArgumentException('Состав словарей изменился. Скопируйте правки и откройте редактор заново.');
+        }
+        $old=material_term_ids($id);
+        $new=taxonomy_editor_selection($all,$groups,$old,$termIds);
+        taxonomy_replace_editor_terms($pdo,$id,$old,$new);
+    }
 }
 
 // Display options are independent of storage and validation of the standard fields.
@@ -273,7 +282,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         }
         save_active_scalar_fields($pdo,$saved,$definitions,$checked);
         save_material_references($pdo,$saved,$definitions,$checked);
-        type_taxonomy_editor_apply_terms($pdo,$saved,$typeId,$termIds,$data['taxonomy_editor']??null);
+        type_taxonomy_editor_apply_terms($pdo,$saved,$typeId,$termIds,$data['taxonomy_editor']??null,$data['taxonomy_revision']??null);
         $pdo->commit();
         if($changeSidebar&&empty($data['keep_old_sidebar'])){remove_image($oldSidebar);}
         return $saved;

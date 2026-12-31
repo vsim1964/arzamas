@@ -394,6 +394,18 @@ try{
     $plan=material_json_preview($pdo,$input);material_json_apply($pdo,$input,$plan['hash'],$author);
     $importId=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='dependency_test'")->fetchColumn();
     expect(material_term_ids($importId)===[$controlTerm,$dependentTerm],'import persists controlling and dependent terms together');
+    taxonomy_binding_apply($type,[$controlVocab,$dependentVocab],'detach_keep');
+    $json=material_json_export($pdo,$importId);
+    $exported=material_json_decode($json,'2026-12-31');
+    $exportRow=$exported['dependency_test'];
+    expect(isset($exportRow['retained_taxonomy']['dep_encyclopedia'],$exportRow['retained_taxonomy']['dep_topics']),'detached assignments exported explicitly');
+    $exportRow['key']='retained_roundtrip';$exportRow['data']['title']='Retained roundtrip';
+    $copy=['retained_roundtrip'=>$exportRow];$p=material_json_preview($pdo,$copy);
+    material_json_apply($pdo,$copy,$p['hash'],$author);
+    $copyId=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='retained_roundtrip'")->fetchColumn();
+    expect(material_term_ids($copyId)===[$controlTerm,$dependentTerm],'import restores detached assignments without attaching vocabularies');
+    expect(!in_array($dependentVocab,array_map('intval',array_column(type_vocabularies($type),'id')),true),'retained import does not change type bindings');
+    taxonomy_binding_apply($type,[$controlVocab,$dependentVocab],'attach');
     $backupFile=tempnam(sys_get_temp_dir(),'arz-dependency-');
     try{
         file_put_contents($backupFile,backup_create());
