@@ -37,12 +37,12 @@ function render_taxonomy_fields(array $groups,array $selected): void
     <script src="<?= e(url('assets/js/taxonomy-dependencies.js?v='.CMS_VERSION)) ?>" defer></script><?php
 }
 
-function render_material_terms(array $terms): void
+function render_material_terms(array $terms,?array $heading=null): void
 {
     if(!$terms){return;}
     $groups=[];
     foreach($terms as $term){$groups[$term['vocabulary_id']][]=$term;}
-    ?><section class="taxonomy-links material-classification"><h2>Классификация</h2><?php foreach($groups as $group): ?>
+    ?><section class="taxonomy-links material-classification"><?php if($heading===null||!empty($heading['show_title'])): ?><h2><?= e($heading['title']??'Классификация') ?></h2><?php endif; ?><?php foreach($groups as $group): ?>
     <p class="material-link-line"><strong><?= e(rtrim($group[0]['vocabulary_label'],": \t\r\n")) ?>:</strong> <?php
     foreach($group as $i=>$term){if($i){echo ', ';}?><a href="<?= e(url('term.php?id='.$term['id'])) ?>"><?= e($term['label']) ?></a><?php } ?></p>
     <?php endforeach; ?></section><?php

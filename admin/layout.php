@@ -30,6 +30,7 @@ try{
     $fieldLocal=$scope==='material'?layout_field_config($settings,$level,$id):[];
     $fieldParent=$scope==='material'?layout_field_effective($settings,layout_parent_chain($scope,$level,$id)):[];
     $fieldOriginal=$fieldLocal;
+    $classificationParent=$scope==='material'?material_classification_heading($settings,layout_parent_chain($scope,$level,$id)):null;
     $originalDraft=$draft;
     $originalFieldChoices=layout_field_editor_choices($fieldChoices,$draft,$library,$settings,layout_field_merge($fieldParent,$fieldLocal));
     $selectedBlock=material_id($_GET['block']??'');
@@ -59,6 +60,7 @@ try{
                 $rawFields=$_POST['field_elements']??[];
                 if(!is_array($rawFields)){throw new InvalidArgumentException('Некорректные размещения полей.');}
                 $fieldLocal=layout_field_placement_form($rawFields,$originalFieldChoices,$fieldLocal,$fieldParent,$originalDraft['mode']);
+                if(array_key_exists('classification_heading',$_POST)){$fieldLocal=material_classification_heading_form($_POST['classification_heading'],$fieldLocal);}
                 $known=array_merge(...array_values($fieldChoices?:[[]]));$byLibrary=array_column($library,null,'id');
                 foreach($rawFields as $key=>$row){
                     if(empty($row['remove'])){continue;}
@@ -178,6 +180,17 @@ page_start('Конструктор компоновок',true);
 <p class="muted">Единая область объединяет заголовок, центральную и боковые колонки и блоки после содержимого. Шапка, навигация, область под колонками и подвал остаются отдельно. Режим содержимого, места и индивидуальные стили блоков не меняются. Самостоятельный полноэкранный лонгрид сохраняет собственное оформление.</p>
 <p>Переместите элемент, выбрав другой регион. Порядок задаётся числом: меньшее значение выводится раньше. Отметка «Удалить» убирает только размещение из компоновки при сохранении.</p>
 <?php if($fieldChoices): ?><p>В компоновке показаны только размещённые поля и блоки. Остальные поля доступны в списке «Добавить поле». Поля с назначенным местом вывода показаны автоматически. Удаление размещения отключает вывод поля на сайте, не удаляя его значения. Поле можно разместить снова.</p><?php endif; ?>
+<?php if($scope==='material'):
+$classificationOwn=$fieldLocal['__classification_heading']??null;
+$classification=$classificationOwn??$classificationParent??['show_title'=>true,'title'=>'Классификация']; ?>
+<fieldset><legend>Классификация материала</legend>
+<p class="muted">Управляет заголовком над словарями и рубриками, в том числе при выводе отдельным блоком. Сами рубрики сохраняются.</p>
+<label>Настройки заголовка<select name="classification_heading[mode]"><option value="inherit"<?= !$classificationOwn?' selected':'' ?>>Наследовать</option><option value="custom"<?= $classificationOwn?' selected':'' ?>>Свои настройки</option></select></label>
+<label>Видимость заголовка<select name="classification_heading[show_title]"><option value="1"<?= $classification['show_title']?' selected':'' ?>>Показывать</option><option value="0"<?= !$classification['show_title']?' selected':'' ?>>Скрыть</option></select></label>
+<label>Текст заголовка<input name="classification_heading[title]" maxlength="160" value="<?= e($classification['title']) ?>"></label>
+<p class="muted">Чтобы переименовать или скрыть заголовок, выберите «Свои настройки» и сохраните компоновку.</p>
+</fieldset>
+<?php endif; ?>
 <div class="layout-editor-grid">
 <?php
 $fieldTiles=[];
@@ -231,7 +244,7 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,($group?
 <label>Регион<select name="<?= e($prefix.'[region]') ?>"><?php foreach($regions as $key=>$def): ?><option value="<?= e($key) ?>"<?= $key===$r['region']?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></select></label>
 <label>Порядок<input type="number" min="-10000" max="10000" required name="<?= e($prefix.'[weight]') ?>" value="<?= e($r['weight']) ?>"></label>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[enabled]') ?>" value="1"<?= $r['enabled']?' checked':'' ?>> Включён</label>
-<label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $r['show_title']?' checked':'' ?>> Показывать название блока</label>
+<label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $r['show_title']?' checked':'' ?>> Показывать название блока</label><?php if($b&&$b['kind']==='material_terms'): ?><p class="muted">Видимость и текст заголовка классификации задаются в разделе «Классификация материала» выше.</p><?php endif; ?>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[remove]') ?>" value="1"> Удалить размещение</label>
 <?php if($legacyField): ?></details><?php endif; ?></div>
 <?php endforeach; ?>

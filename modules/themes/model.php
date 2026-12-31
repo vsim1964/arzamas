@@ -165,6 +165,7 @@ function theme_css(array $config): string
     $css=":root {\n";
     foreach(['background','surface','text','accent','header','header_text'] as $key){$css.='  --cms-'.str_replace('_','-',$key).': '.$c[$key].";\n";}
     $css.='  --cms-font: '.$fonts[$c['font']].";\n".'  --cms-heading-font: '.$fonts[$c['heading_font']].";\n";
+    $css.='  --cms-sidebar-font: '.(in_array($c['font'],['system','sans'],true)?'var(--cms-font)':(in_array($c['heading_font'],['system','sans'],true)?'var(--cms-heading-font)':$fonts['system'])).";\n";
     foreach(['font_size','site_width','sidebar_width','radius'] as $key){$css.='  --cms-'.str_replace('_','-',$key).': '.$c[$key]."px;\n";}
     return $css."}\n".$c['custom_css']."\n";
 }

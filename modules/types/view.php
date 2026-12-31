@@ -108,7 +108,23 @@ function render_positioned_fields(array $fields,string $position,bool $paragraph
 function render_positioned_region(array $fields,string $position,bool $paragraphs,string $html,array $parts): void
 {
     $prefix=implode('',array_column($parts,'html'));
-    if(!$parts||!array_filter($parts,static fn($part)=>!empty($part['field_element']))||!str_starts_with($html,$prefix)){
+    $matched=$parts&&str_starts_with($html,$prefix);
+    $sort=$matched&&array_filter($parts,static fn($part)=>!empty($part['field_element']));
+    if($position==='sidebar'){
+        // Every actual rendered row has a neutral wrapper. Separators sit outside
+        // individual block styling and never follow the final visible item.
+        $auto=[];
+        foreach($fields as $field){
+            ob_start();render_positioned_fields([$field],$position,$paragraphs);
+            $auto[]=['weight'=>(int)$field['weight'],'html'=>(string)ob_get_clean()];
+        }
+        $items=array_merge($auto,$matched?$parts:[]);
+        if($sort){usort($items,static fn($a,$b)=>(int)($a['weight']??10)<=>(int)($b['weight']??10));}
+        $items[]=['html'=>$matched?substr($html,strlen($prefix)):$html];
+        foreach($items as $item){if(trim($item['html'])!==''){echo '<div class="material-sidebar-item">'.$item['html'].'</div>';}}
+        return;
+    }
+    if(!$sort){
         render_positioned_fields($fields,$position,$paragraphs);echo $html;return;
     }
     foreach($fields as $field){

@@ -150,6 +150,8 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             }
             $html=ob_get_clean();
             if($html===false||trim($html)===''){continue;}
+            // The classification renderer owns its heading; do not repeat it in the wrapper.
+            if($block['kind']==='material_terms'){$block['show_title']=false;}
             ob_start();
             require theme_template('block');
             $blockHtml=(string)ob_get_clean();

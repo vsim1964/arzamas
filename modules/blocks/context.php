@@ -91,7 +91,11 @@ function render_context_block(array $block,array $context): void
             $fields=block_group_fields($fields,$group);
             render_public_fields($fields,theme_render_option('field_paragraphs'));break;
         case 'material_terms':
-            render_material_terms($source['terms']??[]);break;
+            $heading=material_classification_context_heading(site_settings(),$context);
+            // A legacy block with its own visible title keeps that label; otherwise
+            // retain the historically visible native classification heading.
+            $heading??=['show_title'=>true,'title'=>!empty($block['show_title'])?($block['label']??'Классификация'):'Классификация'];
+            render_material_terms($source['terms']??[],$heading);break;
         case 'material_outgoing':
             $parts=context_material_fields($source['fields']??[]);
             if($parts['links']){if(empty($block['show_title'])){echo '<h2>Связи и дополнительные материалы</h2>';}render_material_link_fields($parts['links']);}break;

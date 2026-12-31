@@ -50,6 +50,6 @@ $fieldParagraphs=theme_render_option('field_paragraphs');
 </div>
 <?php if($hasSidebar): ?><aside class="material-region-sidebar"><?php render_positioned_region($fieldGroups['sidebar'],'sidebar',$fieldParagraphs,$articleRegions['material_sidebar']??'',$articleParts['material_sidebar']??[]); ?></aside><?php endif; ?>
 </div>
-<?php render_material_terms($terms);render_reverse_references($related,(int)$row['id'],$relatedPage); ?>
+<?php if(empty($rendered['material_terms'])){render_material_terms($terms,material_classification_heading($fieldSettings,layout_chain('material',(int)$row['id'],(int)($type['id']??0))));}render_reverse_references($related,(int)$row['id'],$relatedPage); ?>
 <?= $articleRegions['material_related']??'' ?>
 </article>

@@ -84,6 +84,35 @@ function layout_field_config(array $settings,string $level='scope',int $id=0): a
     $raw=json_decode($settings[layout_field_config_key($level,$id)]??'{}',true);
     return is_array($raw)?$raw:[];
 }
+// Heading metadata lives with layout overrides so it follows their transaction,
+// inheritance and reset without creating a block or a new database table.
+function material_classification_heading(array $settings,array $chain): ?array
+{
+    foreach($chain as $target){
+        $row=layout_field_config($settings,$target['level'],$target['id'])['__classification_heading']??null;
+        if(is_array($row)&&($row['mode']??'')==='heading'&&is_string($row['title']??null)){
+            return ['show_title'=>!empty($row['show_title']),'title'=>$row['title']];
+        }
+    }
+    return null;
+}
+function material_classification_context_heading(array $settings,array $context): ?array
+{
+    $source=$context['source']??[];
+    return material_classification_heading($settings,layout_chain('material',
+        (int)($source['row']['id']??$context['page_id']??0),
+        (int)($source['type']['id']??$context['type_id']??0)));
+}
+function material_classification_heading_form(mixed $raw,array $config): array
+{
+    if(!is_array($raw)){throw new InvalidArgumentException('Проверьте настройки заголовка классификации.');}
+    if(($raw['mode']??'')==='inherit'){unset($config['__classification_heading']);return $config;}
+    $title=is_string($raw['title']??null)?trim($raw['title']):'';
+    if(($raw['mode']??'')!=='custom'||!in_array($raw['show_title']??null,['0','1'],true)
+        ||!valid_label($title)){throw new InvalidArgumentException('Введите название классификации (до 160 символов).');}
+    $config['__classification_heading']=['mode'=>'heading','show_title'=>$raw['show_title']==='1','title'=>$title];
+    return $config;
+}
 function layout_field_merge(array $parent,array $local): array
 {
     $out=$parent;

@@ -23,10 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BOOTSTRAP = r'''<?php
 declare(strict_types=1);
 define('CMS_ROOT', getenv('ARZ_FIXTURE_ROOT'));
-define('CMS_VERSION','3.5.27');
+define('CMS_VERSION','3.5.28');
 foreach(['core/http.php','core/bulk.php','modules/materials/model.php','modules/types/model.php',
     'modules/types/field-registry.php','modules/types/field-structure.php','modules/types/view.php',
-    'modules/taxonomy/model.php','modules/views/model.php','modules/references/model.php',
+    'modules/taxonomy/model.php','modules/taxonomy/view.php','modules/views/model.php','modules/references/model.php',
     'modules/site/pages.php','modules/site/page-presentations.php','modules/blocks/regions.php',
     'modules/blocks/model.php','modules/blocks/layout.php','modules/blocks/context.php','modules/blocks/view.php'] as $file){require_once CMS_ROOT.'/'.$file;}
 class FixturePDO extends PDO {
@@ -53,7 +53,6 @@ function theme_template(string $slot):string{return CMS_ROOT.'/themes/base/templ
 function theme_render_option(string $name,bool $default=false):bool{return $default;}
 function render_article_body(array $row):void{echo '<p>'.e($row['body']).'</p>';}
 function material_sidebar_image(int $id):?string{return null;}
-function render_material_terms(array $terms):void{}
 function render_reverse_references(array $rows,int $id,int $page):void{}
 function require_admin():array{start_session();return current_user();}
 function require_permission(string $p):array{start_session();return current_user();}
@@ -100,7 +99,7 @@ with tempfile.TemporaryDirectory(prefix='arz-field-workflow-') as tmp:
     (site/'admin'/'fixture-public.php').write_text(r'''<?php
 require __DIR__.'/../core/bootstrap.php';
 $row=database()->query('SELECT * FROM cms_materials WHERE id=1')->fetch();
-$type=content_type(1);$fields=public_field_values(1);$terms=[];$related=[];$relatedPage=1;
+$type=content_type(1);$fields=public_field_values(1);$terms=[['id'=>1,'vocabulary_id'=>1,'vocabulary_label'=>'Тематический указатель','label'=>'Власть']];$related=[];$relatedPage=1;
 $source=compact('row','type','fields','terms','related')+['kind'=>'material'];
 $context=['scope'=>'material','key'=>'1','page_id'=>1,'type_id'=>1,'source'=>$source,'layout_mode'=>'native'];
 $settings=site_settings();$library=block_library_list();
@@ -172,6 +171,38 @@ echo '</body></html>';
                 check(not cards(page),'BASELINE BUG: right sidebar populated on public page but absent in layout')
                 sys.exit(0)
             check(len(cards(page))==2 and in_region(page,'f_10','material_sidebar') and in_region(page,'c_'+a,'material_sidebar') and has_option(page,'f_13'),'both actual sidebar placements appear automatically; unassigned field stays in palette')
+            # Real heading form and native / explicit classification output.
+            def classification(p):return p.xpath('//section[contains(@class,"material-classification")]')
+            def headings(p):return [h.text_content() for h in p.xpath('//section[contains(@class,"material-classification")]/h2')]
+            check(headings(public)==['Классификация'] and len(classification(public))==1,'legacy native classification heading unchanged')
+            check(len(public.xpath('//aside[contains(@class,"material-region-sidebar")]/div[@class="material-sidebar-item"]'))==2,'actual automatic sidebar rows wrapped separately')
+            page=layout_post(page,{'classification_heading[mode]':'custom','classification_heading[show_title]':'0','classification_heading[title]':'Рубрики'})
+            public=get('fixture-public.php')
+            check(not headings(public) and len(classification(public))==1 and 'Власть' in classification(public)[0].text_content(),'hide heading via real form; taxonomy remains')
+            check(scalar("SELECT COUNT(*) FROM cms_settings WHERE name LIKE 'layout_material_%_active'")==0,'heading-only save does not pin block layout')
+            page=layout_post(page,{'classification_heading[show_title]':'1','classification_heading[title]':'Рубрики <тест>'})
+            check(headings(get('fixture-public.php'))==['Рубрики <тест>'],'renamed title saved and safely escaped')
+            page_path=path.replace('level=type','level=page')
+            ppage=get(page_path)
+            check(ppage.xpath('//input[@name="classification_heading[title]"]/@value')==['Рубрики <тест>'],'page editor inherits type heading')
+            submit(page_path,ppage,{'classification_heading[mode]':'custom','classification_heading[show_title]':'0'},'save','layout-editor')
+            check(not headings(get('fixture-public.php')),'page override hides inherited heading')
+            submit(page_path,get(page_path),{'classification_heading[mode]':'inherit'},'save','layout-editor')
+            check(headings(get('fixture-public.php'))==['Рубрики <тест>'],'page inherit restores type heading')
+            conn.execute("INSERT INTO cms_blocks VALUES(99,'Старый заголовок','material_terms','',NULL,NULL,10,1,1)")
+            item={'block_id':99,'region':'material_related','weight':10,'enabled':True,'show_title':True,'options':{}}
+            conn.execute("INSERT INTO cms_settings VALUES('layout_material_type_1_active',?)",(json.dumps({'mode':'native','items':[item]}),))
+            conn.commit()
+            public=get('fixture-public.php')
+            check(headings(public)==['Рубрики <тест>'] and len(classification(public))==1 and 'Старый заголовок' not in public.text_content(),'explicit block uses heading settings without repeating taxonomy or heading')
+            page=layout_post(get(path),{'classification_heading[show_title]':'0'})
+            public=get('fixture-public.php')
+            check(not headings(public) and len(classification(public))==1 and 'Власть' in public.text_content(),'explicit classification block also hides heading')
+            conn.execute("DELETE FROM cms_settings WHERE name='layout_material_type_1_active'")
+            conn.execute("DELETE FROM cms_blocks WHERE id=99")
+            conn.commit()
+            page=layout_post(get(path),{'classification_heading[mode]':'inherit'})
+            check(headings(get('fixture-public.php'))==['Классификация'],'inherit returns legacy default')
             page=layout_post(page)
             check(sidebar(get('fixture-public.php'),'Сохранённое значение') and scalar("SELECT COUNT(*) FROM cms_settings WHERE name LIKE 'field_elements_%'")==0,'unchanged save preserves original automatic display without creating override')
             page=layout_post(page,{'field_elements[f_10][mode]':'custom','field_elements[f_10][region]':'left'})
