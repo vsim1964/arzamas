@@ -4,6 +4,7 @@ require_once __DIR__."/field-image.php";
 require_once __DIR__."/group-display.php";
 require_once __DIR__."/common-fields.php";
 require_once __DIR__."/editor-fields.php";
+require_once __DIR__."/field-sets.php";
 
 function content_types(): array
 {
@@ -288,6 +289,9 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         if (!$id) {
             $pdo->prepare('INSERT INTO cms_material_type_map (material_id,type_id) VALUES (?,?)')->execute([$saved,$typeId]);
         }
+        if(isset($data['set_visible'])){
+            field_set_visibility($pdo,$saved,$definitions,site_settings(),$typeId,$data['set_visible']);
+        }
         save_active_scalar_fields($pdo,$saved,$definitions,$checked);
         save_material_references($pdo,$saved,$definitions,$checked);
         type_taxonomy_editor_apply_terms($pdo,$saved,$typeId,$termIds,$data['taxonomy_editor']??null,$data['taxonomy_revision']??null);
@@ -311,6 +315,9 @@ function public_field_values(int $materialId): array
         $groups[$key]['links'][]=$ref;
     }
     $fields=array_merge($fields,array_values($groups));
+    $settings=site_settings();
+    $hidden=field_set_hidden($settings,$materialId);
+    if($hidden){$fields=array_values(array_filter($fields,static fn($f)=>!isset($hidden[field_shared_key($settings,(int)$f['id'])])));}
     usort($fields,fn($a,$b)=>[(int)$a['weight'],(int)$a['id']]<=>[(int)$b['weight'],(int)$b['id']]);
     return $fields;
 }

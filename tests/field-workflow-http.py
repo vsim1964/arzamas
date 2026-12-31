@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory(prefix='arz-field-workflow-') as tmp:
     site=Path(tmp)
     (site/'admin').mkdir()
     (site/'core').mkdir()
-    for name in ['layout','type-edit','type-fields','field-library','field-edit','field-delete','common-field','type-presentation']:
+    for name in ['field-sets','layout','type-edit','type-fields','field-library','field-edit','field-delete','common-field','type-presentation']:
         shutil.copyfile(ROOT/'admin'/f'{name}.php',site/'admin'/f'{name}.php')
     (site/'core'/'bootstrap.php').write_text(BOOTSTRAP)
     (site/'admin'/'fixture-public.php').write_text(r'''<?php
@@ -166,6 +166,37 @@ echo '</body></html>';
                 return bool(p.xpath('//section[contains(@class,$region)]//div[@data-field-element=$k]',region='layout-editor-'+region,k=k))
             def occurrences(p,value):return p.text_content().count(value)
             def sidebar(p,value):return any(value in x.text_content() for x in p.xpath('//aside[contains(@class,"material-region-sidebar")]'))
+            if '--sets' in sys.argv:
+                conn.execute("INSERT INTO cms_content_types VALUES(2,'person','Персоналия','')")
+                conn.commit()
+                create='field-sets.php?new=1'
+                form=get(create)
+                changes={'label':'Справка','attach[1]':'on','attach[2]':'on','promote[10]':'on',f'member[{a}]':'on',f'member[{b}]':'on'}
+                result=submit(create,form,changes,'save')
+                check('Изменения сохранены' in result.text_content(),'create set and promote typed field')
+                key=scalar("SELECT name FROM cms_settings WHERE name GLOB 'field_set_*'")[10:]
+                group='g_'+key
+                edit='field-sets.php?key='+key
+                check(scalar("SELECT count(*) FROM cms_content_fields WHERE type_id=2")==3,'attach three fields to second type')
+                check(in_region(get(path),group,'material_sidebar'),'automatic set tile')
+                public=get('fixture-public.php')
+                check(sidebar(public,'Справка') and sidebar(public,'Сохранённое значение') and occurrences(public,'Подпись к статье')==1,'native group and deduplication')
+                check('Автор' not in public.text_content(),'empty field absent')
+                layout_post(get(path),{f'field_elements[{group}][mode]':'custom',f'field_elements[{group}][region]':'material_body'})
+                public=get('fixture-public.php')
+                check(not sidebar(public,'Справка') and occurrences(public,'Справка')==1,'move set to body')
+                submit(edit,get(edit),{f'omit[2][{b}]':'on',f'order[1][{a}]':'-10'},'save')
+                check(scalar("SELECT count(*) FROM cms_settings WHERE name GLOB 'field_disabled_*'")==1,'type exception')
+                public=get('fixture-public.php').text_content()
+                check(public.index('Подпись к статье')<public.index('Сохранённое значение'),'type order')
+                submit(edit,get(edit),{'reset[2]':'on'},'save')
+                check(scalar("SELECT count(*) FROM cms_settings WHERE name GLOB 'field_disabled_*'")==0,'restore inheritance')
+                layout_post(layout_post(get(path),{'add_field':'c_'+a,'add_field_region':'material_sidebar'},'add_field'))
+                public=get('fixture-public.php')
+                check(sidebar(public,'Подпись к статье') and occurrences(public,'Подпись к статье')==1,'independent placement wins')
+                submit(edit,get(edit),{'confirm':'1'},'delete')
+                check(scalar('SELECT count(*) FROM cms_field_values')==2 and scalar("SELECT count(*) FROM cms_settings WHERE name GLOB 'field_set_*'")==0,'delete preserves values')
+                sys.exit(0)
             check(sidebar(public,'Сохранённое значение') and sidebar(public,'Подпись к статье') and occurrences(public,'Сохранённое значение')==1,'public material shows both assigned fields in right sidebar once')
             if '--baseline' in sys.argv:
                 check(not cards(page),'BASELINE BUG: right sidebar populated on public page but absent in layout')

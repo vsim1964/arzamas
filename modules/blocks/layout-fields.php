@@ -28,7 +28,18 @@ function layout_field_choices_for_target(string $scope,string $level,int $id,arr
 {
     if($scope!=='material'){return [];}
     $typeId=$level==='type'?$id:($level==='page'?(int)(content_type_for_material($id)['id']??0):null);
-    return layout_field_choices(standard_field_registry(),field_registry_rows(),$settings,$typeId);
+    $choices=layout_field_choices(standard_field_registry(),field_registry_rows(),$settings,$typeId);
+    if($typeId){
+        foreach(field_sets($settings,$typeId) as $key=>$set){
+            $choices['sets']['g_'.$key]=['label'=>$set['label'],'kind'=>'material_field_set','body'=>$key,
+                'automatic'=>true,'position'=>'set','show_title'=>$set['show_title'],'weight'=>$set['weight'],
+                'region'=>$set['region'],'options'=>$set['options']];
+            foreach($set['fields'] as $shared=>$_){
+                if(isset($choices['common']['c_'.$shared])){$choices['common']['c_'.$shared]['automatic']=false;}
+            }
+        }
+    }
+    return $choices;
 }
 
 function layout_field_block_matches(array $block,array $field): bool
@@ -287,6 +298,7 @@ function layout_field_editor_choices(array $choices,array $draft,array $library,
         $body=$effective['s_body']['region']??$anchors['material_text']??'content';
         foreach($choices as &$category){foreach($category as &$field){
             if(!empty($field['automatic'])){
+                if($field['kind']==='material_field_set'){continue;}
                 $field['automatic_region']=match($field['position']){
                     'header'=>$title,'before','after'=>$body,'sidebar'=>'right',default=>'after_content'
                 };
@@ -321,6 +333,10 @@ function layout_field_identity(array $field,array $settings): string
 }
 function layout_field_default(array $field,string $key,array $settings,string $mode): array
 {
+    if(($field['kind']??'')==='material_field_set'){
+        return ['mode'=>'inherit','region'=>layout_set_region($field['region'],$mode),'weight'=>$field['weight'],
+            'show_title'=>$field['show_title'],'options'=>$field['options']];
+    }
     $region='content';$weight=10;
     if(str_starts_with($key,'s_')){
         $region=in_array($key,['s_title','s_author_id','s_material_date','s_updated_at','s_status','s_type_label'],true)?'page_header':'content';
@@ -402,4 +418,50 @@ function layout_field_virtual_plan(array $blocks,array $context,array $settings,
     }
     usort($out,static fn($a,$b)=>$a['weight']<=>$b['weight']);
     return [$out,$hidden,$hiddenStandard];
+}
+
+function layout_set_region(string $region,string $mode): string
+{
+    if($mode!=='blocks'||region_registry()[$region]['placement']!=='material'){return $region;}
+    return match($region){'material_header'=>'page_header','material_sidebar'=>'right',default=>'after_content'};
+}
+
+// Standalone placements win. A hidden set suppresses fallback to the old
+// automatic group, but a second visible set may still use the same value.
+function layout_set_plan(array $blocks,array $context,array $settings,array $overrides,array &$placed): array
+{
+    $type=(int)($context['type_id']??$context['source']['type']['id']??0);
+    $sets=field_sets($settings,$type);
+    if(!$sets){return $blocks;}
+    $mode=$context['layout_mode']??'native';
+    $lookup=[];
+    foreach($context['source']['fields']??[] as $f){
+        if(isset($placed[$f['id']])){continue;}
+        if($f['field_type']==='entity_reference'?empty($f['links']):trim((string)($f['field_value']??''))===''){continue;}
+        $lookup[field_shared_key($settings,(int)$f['id'])]=$f;
+    }
+    uasort($sets,static fn($a,$b)=>$a['weight']<=>$b['weight']);
+    foreach($sets as $key=>$set){
+        $identity='g_'.$key;
+        $row=$overrides[$identity]??[];
+        $members=[];
+        foreach($set['fields'] as $shared=>$_){
+            if(!isset($lookup[$shared])){continue;}
+            $f=$lookup[$shared];
+            $placed[(int)$f['id']]=true;
+            if(($row['mode']??'')==='hidden'){continue;}
+            $members[]=$f;
+            unset($lookup[$shared]);
+        }
+        if(!$members){continue;}
+        $blocks[]=array_replace(block_definition_defaults(),placement_defaults(),[
+            'kind'=>'material_field_set','label'=>$set['label'],'id'=>0,'placement_id'=>0,'block_enabled'=>1,
+            'field_element'=>$identity,'set_members'=>$members,
+            'region'=>layout_set_region($row['region']??$set['region'],$mode),
+            'weight'=>$row['weight']??$set['weight'],'show_title'=>$row['show_title']??$set['show_title'],
+            'options'=>block_effective_options($row['options']??[],$set['options'])
+        ]);
+    }
+    usort($blocks,static fn($a,$b)=>$a['weight']<=>$b['weight']);
+    return $blocks;
 }

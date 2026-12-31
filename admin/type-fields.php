@@ -34,7 +34,7 @@ try{
 }catch(Throwable $error){unavailable($error);}
 page_start('Поля типа',true);
 ?>
-<div class="admin-header"><div><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><h1>Поля: <?= e($type['label']) ?></h1></div><div class="actions"><a class="button" href="<?= e(url('admin/field-edit.php?type='.$id)) ?>">Добавить новое поле</a> <a class="button secondary" href="<?= e(url('admin/field-library.php?type='.$id)) ?>">Подключить общее поле</a></div></div>
+<div class="admin-header"><div><p><a href="<?= e(url('admin/types.php')) ?>">Типы материалов</a></p><h1>Поля: <?= e($type['label']) ?></h1></div><div class="actions"><a class="button" href="<?= e(url('admin/field-sets.php?type='.$id)) ?>">Подключить набор полей</a><a class="button" href="<?= e(url('admin/field-edit.php?type='.$id)) ?>">Добавить новое поле</a> <a class="button secondary" href="<?= e(url('admin/field-library.php?type='.$id)) ?>">Подключить общее поле</a></div></div>
 <?php render_type_navigation($id,'fields'); ?>
 <p><a href="<?= e(url('admin/fields.php')) ?>">Все поля сайта</a></p>
 <p>Снимите галочку «В редакторе», чтобы скрыть необязательное поле при создании и редактировании материалов этого типа. Сохранённые значения не удаляются. Публичный вывод настраивается отдельно в разделе «Настройка группового вывода полей».</p>

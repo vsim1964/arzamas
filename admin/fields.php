@@ -25,7 +25,7 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start('Поля',true);
 ?>
-<div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a> / Поля</p><h1>Поля</h1></div><a class="button" href="#new-field">Добавить новое поле</a></div>
+<div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a> / Поля</p><h1>Поля</h1><p><a class="button" href="<?= e(url('admin/field-sets.php')) ?>">Наборы полей</a></p></div><a class="button" href="#new-field">Добавить новое поле</a></div>
 <p><strong>Стандартные</strong> — встроенные поля CMS. <strong>Общие</strong> создаются администратором и подключаются к любым типам. <strong>Поля типов материалов</strong> принадлежат одному типу. Показ читателям — отдельная настройка каждого подключения.</p>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Изменения сохранены.</p><?php endif; ?>
 <?php if($context['invalid']): ?><p class="notice error">Не удалось прочитать часть настроек: <?= e(implode(', ',$context['invalid'])) ?>. Сведения об использовании могут быть неполными.</p><?php endif; ?>

@@ -125,6 +125,7 @@ function material_save(int $id, array $data, ?string $image, int $author): int
 
 function material_delete(int $id): void
 {
+    database()->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['set_hidden_'.$id]);
     $stmt = database()->prepare('DELETE FROM cms_materials WHERE id=?');
     $stmt->execute([$id]);
 }

@@ -91,6 +91,10 @@ try {
             if(!hash_equals($taxonomyRevision,$data['taxonomy_revision'])){$errors[]='Состав словарей изменился. Скопируйте правки и откройте редактор заново.';}
             try{type_taxonomy_editor_check($taxonomyVisible,$data['taxonomy_editor']);}
             catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
+            if($definitions&&(field_sets($editorSettings,$typeId)||field_set_hidden($editorSettings,$id))){
+                if(post_string('sets_complete')!=='1'||!is_array($_POST['set_visible']??[])){$errors[]='Форма набора полей неполна. Обновите страницу.';}
+                else{$data['set_visible']=$_POST['set_visible']??[];}
+            }
             $data['field_revision']=post_string('field_revision');
             if(!hash_equals($fieldRevision,$data['field_revision'])){$errors[]='Состав полей изменился. Скопируйте правки и откройте редактор заново.';$fieldRevision=$data['field_revision'];}
             [$values,$fieldErrors] = submitted_fields($definitions,$_POST['custom'] ?? [],$id);
@@ -171,7 +175,7 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <label for="sidebar_image">Фото, портрет или обложка</label><input type="file" id="sidebar_image" name="sidebar_image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
 <small>Сохранено для совместимости. Для новых изображений добавьте поле типа «Изображение». Основное изображение не изменяется.</small></details><?php endif; ?>
-<?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php foreach($definitions as $field){render_custom_field($field,$values[$field['id']]??'',$id);} ?><?php endif; ?>
+<?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php field_set_editor($definitions,$values,$id,$typeId,$editorSettings); ?><?php endif; ?>
 <?php if($taxonomyVisible){render_taxonomy_fields($groups,$selectedTerms);} ?>
 <input type="hidden" name="taxonomy_revision" value="<?= e($taxonomyRevision) ?>">
 <input type="hidden" name="taxonomy_editor" value="<?= $taxonomyVisible?'1':'0' ?>">

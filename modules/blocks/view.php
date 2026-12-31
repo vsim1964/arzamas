@@ -86,6 +86,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
         [$blocks,$hidden,$hiddenStandard]=layout_field_virtual_plan($blocks,$context,$fieldSettings,$overrides);
         [$blocks,$claimed]=field_independent_block_plan($blocks,$context,$fieldSettings,$settings);
         $placedFieldIds=$hidden+$claimed;
+        $blocks=layout_set_plan($blocks,$context,$fieldSettings,$overrides,$placedFieldIds);
         $context['material_explicit_field_ids']=$placedFieldIds;
         $allFields=field_exclude_placed($context['source']['fields']??[],$placedFieldIds);
         $fieldContext['source']['fields']=$allFields;
@@ -113,7 +114,9 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
         try{
             $localOptions=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
             $block['options']=block_effective_options($localOptions,block_library_style($fieldSettings,(int)$block['id']));
-            if(isset($block['auto_field'])){
+            if(isset($block['set_members'])){
+                render_public_fields($block['set_members'],theme_render_option('field_paragraphs'));
+            }elseif(isset($block['auto_field'])){
                 render_positioned_fields([$block['auto_field']],$block['auto_position'],theme_render_option('field_paragraphs'));
             }elseif(isset($block['independent_field_html'])){
                 echo $block['independent_field_html'];

@@ -98,3 +98,51 @@ try{common_field_save($pdo,$key,$d,[2,5],[1,2,3,4,5]);check(false,'sort dependen
 $pdo->exec('DELETE FROM cms_views');
 try{common_field_save($pdo,$key,$d,[2,5],[1,2,3,4,5],'textarea');check(false,'stale kind');}catch(InvalidArgumentException $e){check(true,'stale change form rejected');}
 try{field_structure_validate_kind_change($pdo,'entity_reference','text',[$rid]);check(false,'reference format');}catch(InvalidArgumentException $e){check(true,'structural conversion rejected');}
+
+require_once __DIR__.'/../modules/types/field-registry.php';
+require_once __DIR__.'/../modules/blocks/regions.php';
+require_once __DIR__.'/../modules/blocks/model.php';
+require_once __DIR__.'/../modules/blocks/layout-fields.php';
+$setKey=str_repeat('b',32);
+$second=str_repeat('c',32);
+$binding=['order'=>[],'omit'=>[]];
+$set=['label'=>'Справка','fields'=>[$key=>10],'types'=>[1=>$binding,2=>$binding],'region'=>'material_sidebar','weight'=>20,'options'=>['style'=>['padding'=>'8px']],'show_title'=>true];
+$revision=field_set_revision();
+field_set_commit($pdo,$setKey,$set,[],$revision);
+check(public_field_values(10)[0]['field_value']==='Short again','set reconnects existing storage');
+try{field_set_commit($pdo,$setKey,null,[],$revision);check(false,'stale set');}catch(InvalidArgumentException $e){check(true,'revision prevents lost updates');}
+$json=field_set_export($set,common_field_catalog(),content_types());
+check(field_set_import($json,common_field_catalog(),content_types())==$set,'portable JSON round trip');
+try{field_set_import(str_replace('subtitle','unknown_field',$json),common_field_catalog(),content_types());check(false,'unknown field');}catch(InvalidArgumentException $e){check(true,'missing field rejected');}
+field_set_visibility($pdo,10,content_fields(1),site_settings(),1,[]);
+check(!public_field_values(10)&&public_field_values(20)&&field_values(10)[100]==='Short again','per-material hiding keeps values and sibling articles');
+field_set_visibility($pdo,10,content_fields(1),site_settings(),1,[$key=>1]);
+check(public_field_values(10)[0]['field_value']==='Short again','visibility restored');
+$copy=$set;$copy['label']='Копия';
+field_set_commit($pdo,$second,$copy,[],field_set_revision());
+check(count(field_set_groups(field_sets(site_settings(),1),content_fields(1),site_settings()))===1,'shared editor control appears once');
+field_set_commit($pdo,$setKey,null,[],field_set_revision());
+check(public_field_values(10)!==[],'second set retains field');
+field_set_commit($pdo,$second,null,[],field_set_revision());
+check(!public_field_values(10)&&public_field_values(20)&&field_values(10)[100]==='Short again','only managed connection disabled, data preserved');
+$before=site_settings();$set['types']=[3=>$binding];$set['fields']=[$new=>1,$key=>2];
+try{field_set_commit($pdo,$second,$set,[],field_set_revision());check(false,'collision');}catch(InvalidArgumentException $e){check(site_settings()===$before&&count(content_fields(3))===1,'set collision rolls back all changes');}
+
+$pdo->exec("INSERT INTO cms_content_types VALUES(6,'school','Направление',''),(7,'person','Персоналия','')");
+$set['types']=[6=>$binding,7=>$binding];$set['fields']=[];
+for($i=1;$i<=10;$i++){
+    $k=bin2hex(random_bytes(16));
+    common_field_store($pdo,$k,array_replace($d,['machine_name'=>'note_'.$i,'label'=>'Справка '.$i,'field_type'=>'text','required'=>false]));
+    $set['fields'][$k]=$i;
+}
+field_set_commit($pdo,$second,$set,[],field_set_revision());
+check(count(content_fields(6))===10&&count(content_fields(7))===10,'ten fields in two types');
+$set['types'][7]['omit'][$k]=true;
+field_set_commit($pdo,$second,$set,[],field_set_revision());
+check(count(content_fields(6))===10&&count(content_fields(7))===9,'one omission independent of other type');
+$context=['type_id'=>6,'layout_mode'=>'blocks','source'=>['fields'=>[]]];
+$claimed=[];
+check(!layout_set_plan([],$context,site_settings(),[],$claimed),'empty set has no wrapper');
+$context['source']['fields']=[content_fields(6)[0]+['field_value'=>'0']];
+$blocks=layout_set_plan([],$context,site_settings(),[],$claimed);
+check(count($blocks)===1&&$blocks[0]['region']==='right'&&count($claimed)===1,'zero retained in block-only layout');

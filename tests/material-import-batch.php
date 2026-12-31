@@ -141,7 +141,6 @@ try{
         expect($mainName!==$image&&$sideName!==$sidebar&&file_get_contents(image_path($mainName))===$png&&file_get_contents(image_path($sideName))===$png,'round-trip ZIP with fresh protected image names');
         expect(str_contains(rich_load($copyId),'data:image/png;base64,'),'round-trip inline image');
         expect(rich_record($copyId)['longread']===$longread&&str_contains(material_find($copyId)['body'],'Longread searchable prose')&&!str_contains(material_find($copyId)['body'],'NOT-INDEXED'),'ZIP round-trip longread and searchable body');
-        foreach([$mainName,$sideName,$image,$sidebar] as $name){remove_image($name);}
     }finally{@unlink($zip['zip']);}
     $stale=batch(row('four','Four'),row('five','Five'));
     $stalePlan=material_json_preview($pdo,$stale['input'],$stale['sources']);
@@ -437,11 +436,28 @@ try{
     expect(!in_array($dependentVocab,array_map('intval',array_column(type_vocabularies($type),'id')),true),'retained import does not change type bindings');
     taxonomy_binding_apply($type,[$controlVocab,$dependentVocab],'attach');
     $backupFile=tempnam(sys_get_temp_dir(),'arz-dependency-');
+    $pdo->exec("INSERT INTO cms_content_types(machine_name,label,description) VALUES('test_set_360','Set fields','')");
+    $setType=(int)$pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,options_json,help_text,public_flag) VALUES(?,'set_note','Note','text','[]','',1)")->execute([$setType]);
+    $fid=(int)$pdo->lastInsertId();
+    $setId=bin2hex(random_bytes(16));
+    $set=['label'=>'Test set','fields'=>[],'types'=>[$setType=>['order'=>[],'omit'=>[]]],'region'=>'material_body','weight'=>10,'show_title'=>true,'options'=>[]];
+    field_set_commit($pdo,$setId,$set,[$fid=>10],field_set_revision());
+    $shared=field_shared_key(site_settings(),$fid);
+    $data=['title'=>'Visibility test','body'=>'Article','summary'=>'','material_date'=>'2026-12-20','status'=>'draft','set_visible'=>[],
+        'field_revision'=>editor_form_revision(content_fields($setType),site_settings(),$setType)];
+    $mid=save_typed_material(0,$data,null,$author,$setType,[$fid=>'Hidden note'],[]);
+    expect(public_field_values($mid)===[]&&field_values($mid)[$fid]==='Hidden note','set checkbox hides but retains article value');
+    $data['set_visible']=[$shared=>'1'];
+    save_typed_material($mid,$data,null,$author,$setType,[$fid=>'Hidden note'],[]);
+    expect(public_field_values($mid)[0]['field_value']==='Hidden note','set visibility restored in editor transaction');
     try{
         file_put_contents($backupFile,backup_create());
         $settings=array_column(backup_read($backupFile)['tables']['cms_settings'],'value','name');
         expect(isset($settings['taxonomy_dependency_'.$dependentVocab]),'full backup includes dependency settings');
+        expect(isset($settings["field_set_".$setId]),"full backup includes field sets");
     }finally{@unlink($backupFile);}
 }finally{
+    foreach([$mainName??null,$sideName??null,$image??null,$sidebar??null] as $name){if($name){remove_image($name);}}
     $server->exec('DROP DATABASE `'.$db['name'].'`');
 }

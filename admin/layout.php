@@ -201,7 +201,7 @@ foreach($fieldChoices as $category=>$choices){foreach($choices as $key=>$field){
     if(!isset($placedFields[$key])){continue;}
     $default=layout_field_default($field,$key,$settings,$draft['mode']);
     $fid=$field['field_id']??0;
-    $groupStyle=[];
+    $groupStyle=$default['options'];
     foreach($draft['items'] as $old){
         $b=$byId[$old['block_id']]??null;
         if(!$b||!$old['enabled']||!$b['enabled']||$b['kind']!=='material_fields'||!$fid){continue;}
@@ -251,11 +251,11 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,($group?
 <?php foreach($fieldTiles[$code]??[] as [$category,$key,$field,$tile,$inherited]): $found=true;$prefix='field_elements['.$key.']'; ?>
 <div class="layout-editor-item layout-field-element" data-field-element="<?= e($key) ?>">
 <strong><?= e($field['display_label']??$field['label']) ?></strong>
-<small><?= e(['standard'=>'Стандартное поле','common'=>'Общее поле','typed'=>'Поле типа материала'][$category]) ?> · <?= $tile['mode']==='custom'?'Индивидуальное размещение':(!empty($field['automatic'])?'Автоматическое размещение':'Размещение унаследовано') ?></small>
+<small><?= e(['standard'=>'Стандартное поле','common'=>'Общее поле','typed'=>'Поле типа материала','sets'=>'Набор полей'][$category]) ?> · <?= $tile['mode']==='custom'?'Индивидуальное размещение':(!empty($field['automatic'])?'Автоматическое размещение':'Размещение унаследовано') ?></small>
 <label>Вывод<select name="<?= e($prefix.'[mode]') ?>" data-field-mode><option value="inherit"<?= $tile['mode']==='inherit'?' selected':'' ?>>Наследовать (группа или вышестоящая компоновка)</option><?php if($tile['mode']==='group'): ?><option value="group" selected>Автоматический / групповой вывод</option><?php endif; ?><option value="custom"<?= $tile['mode']==='custom'?' selected':'' ?>>Индивидуально</option><?php if(!in_array($key,['s_title','s_body'],true)): ?><option value="hidden"<?= $tile['mode']==='hidden'?' selected':'' ?>>Не выводить</option><?php endif; ?></select></label>
 <label>Регион<select name="<?= e($prefix.'[region]') ?>" data-field-custom><?php foreach($editorRegions as $k=>$def): ?><option value="<?= e($k) ?>"<?= $k===$tile['region']?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></select></label>
 <label>Порядок<input type="number" min="-10000" max="10000" required name="<?= e($prefix.'[weight]') ?>" value="<?= e($tile['weight']) ?>" data-field-custom></label>
-<label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $tile['show_title']?' checked':'' ?> data-field-custom> Показывать название поля</label>
+<label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $tile['show_title']?' checked':'' ?> data-field-custom> <?= $category==='sets'?'Показывать название набора':'Показывать название поля' ?></label>
 <?php block_options_editor($prefix.'[options]',$fieldLocal[$key]['options']??[],false,false,$inherited['options']??$tile['options']??[]); ?>
 <?php if(!in_array($key,['s_title','s_body'],true)): ?><label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[remove]') ?>" value="1"> Удалить размещение поля</label><?php endif; ?>
 </div>
@@ -273,10 +273,11 @@ foreach($known as $key=>$field){
         ?><input type="hidden" name="<?= e('field_elements['.$key.'][mode]') ?>" value="<?= e($mode??'inherit') ?>"><?php
     }
 } ?>
-<section class="panel"><h2>Добавить поле</h2>
+<section class="panel"><h2>Добавить поле или набор полей</h2>
+<p><a class="button" href="<?= e(url('admin/field-sets.php'.($level==='type'?'?type='.$id:''))) ?>">Добавить набор полей</a>. Подключённые наборы появляются в сетке автоматически.</p>
 <p>Доступные публичные поля. Добавление создаёт только размещение, не новый блок и не новое поле. Поля без назначенного места доступны здесь; прежний групповой вывод сохраняется, пока поле не скрыто.</p>
 <label for="add_field">Доступное поле</label><select id="add_field" name="add_field"><option value="">— Выберите —</option>
-<?php foreach($fieldChoices as $category=>$choices): ?><optgroup label="<?= e(['standard'=>'Стандартные','common'=>'Общие','typed'=>'Поля типа'][$category]) ?>"><?php foreach($choices as $key=>$field):if(isset($placedFields[$key])){continue;} ?><option value="<?= e($key) ?>"><?= e(($field['display_label']??$field['label']).(($effectiveFields[$key]['mode']??'')==='hidden'?' · скрыто':'')) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select>
+<?php foreach($fieldChoices as $category=>$choices): ?><optgroup label="<?= e(['standard'=>'Стандартные','common'=>'Общие','typed'=>'Поля типа','sets'=>'Наборы полей'][$category]) ?>"><?php foreach($choices as $key=>$field):if(isset($placedFields[$key])){continue;} ?><option value="<?= e($key) ?>"><?= e(($field['display_label']??$field['label']).(($effectiveFields[$key]['mode']??'')==='hidden'?' · скрыто':'')) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select>
 <label for="add_field_region">Регион</label><select id="add_field_region" name="add_field_region"><?php foreach($editorRegions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select>
 <div class="form-actions"><button name="action" value="add_field">Добавить поле в компоновку</button><button class="secondary" name="action" value="field_group">Вернуть групповой вывод</button><button class="secondary" name="action" value="field_inherit">Вернуть наследование</button><button class="secondary" name="action" value="field_hide">Не выводить поле</button></div></section>
 <?php endif; ?>

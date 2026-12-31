@@ -46,6 +46,8 @@ function editor_form_revision(array $definitions,array $settings,int $typeId): s
 {
     $standard=type_editor_hidden_standard($settings,$typeId);
     $visible=editor_visible_fields($definitions,$settings);
+    $sets=field_sets($settings,$typeId);
+    if($sets){return hash('sha256',serialize([$definitions,$standard,array_column($visible,'id'),$sets]));}
     // Preserve the previous revision for forms without hidden fields.
     return !$standard&&$visible===$definitions?field_form_revision($definitions):
         hash('sha256',serialize([$definitions,$standard,array_column($visible,'id')]));

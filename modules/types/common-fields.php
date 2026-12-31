@@ -209,6 +209,9 @@ function common_field_delete(PDO $pdo,string $key): void
     try{
         field_structure_lock($pdo);$entry=common_field_catalog()[$key]??null;
         if(!$entry||$entry['conflict']){throw new InvalidArgumentException('Общее поле отсутствует или несовместимо.');}
+        foreach(field_sets(site_settings()) as $set){
+            if(isset($set['fields'][$key])){throw new InvalidArgumentException('Сначала уберите поле из набора «'.$set['label'].'».');}
+        }
         $q=$pdo->prepare("SELECT 1 FROM cms_blocks WHERE kind='material_common_field' AND body=?");$q->execute([$key]);
         if($q->fetchColumn()){throw new InvalidArgumentException('Сначала удалите блоки общего поля.');}
         foreach($entry['attachments'] as $f){
