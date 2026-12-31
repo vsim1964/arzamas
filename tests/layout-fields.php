@@ -130,3 +130,7 @@ $rendered=[];$regions=prepare_public_regions($full,[$group],$rendered);
 check(layout_render_complete('material',$rendered)&&str_contains(implode('',$regions),'TITLE')&&str_contains(implode('',$regions),'BODY'),'full direct layout supplies required title and body without library blocks');
 layout_validate_active('material',['mode'=>'blocks','items'=>[],'direct_fields'=>true],[]);
 check(true,'new full layout accepts direct required fields');
+
+$settings['field_display_12']='legacy';
+$regions=prepare_public_regions($full,[]);
+check(str_contains($regions['after_content'],'OTHER-GROUP-FIELD'),'new full layout retains automatic group even without a group block');

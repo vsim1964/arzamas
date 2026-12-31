@@ -155,6 +155,9 @@ function layout_field_virtual_plan(array $blocks,array $context,array $settings,
 {
     if(!empty($context['layout_direct_fields'])&&($context['layout_mode']??'')==='blocks'){
         $present=[];foreach($blocks as $b){if(block_matches($b,$context)){$present[$b['kind']]=true;}}
+        if(!isset($present['material_fields'])){
+            $blocks[]=array_replace(block_definition_defaults(),placement_defaults(),['id'=>0,'placement_id'=>0,'kind'=>'material_fields','region'=>'after_content','weight'=>10,'block_enabled'=>1,'show_title'=>0]);
+        }
         $standard=type_group_standard_options($settings,(int)($context['type_id']??0));
         foreach(layout_field_choices(standard_field_registry(),[],[])['standard'] as $key=>$choice){
             if(isset($config[$key])||isset($present[$choice['kind']])){continue;}
