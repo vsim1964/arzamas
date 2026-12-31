@@ -81,6 +81,22 @@ th{font-size:14px;color:#53687e;background:#f4f6f8}
 .taxonomy-group legend{font-weight:600;padding:0 6px}
 .taxonomy-group .checkbox-label{margin:8px 0;align-items:flex-start}
 .taxonomy-group input[type=checkbox]{margin-top:5px;flex:0 0 auto}
+.taxonomy-editor-vocabulary>summary,.taxonomy-editor-branch>summary{display:flex;gap:9px;align-items:flex-start;cursor:pointer;list-style:none;min-width:0}
+.taxonomy-editor-vocabulary>summary::-webkit-details-marker,.taxonomy-editor-branch>summary::-webkit-details-marker{display:none}
+.taxonomy-editor-vocabulary>summary::before,.taxonomy-editor-branch>summary::before{content:"+";font-weight:700;line-height:18px;text-align:center;flex:0 0 20px;height:20px;border:1px solid #c5cfd9;border-radius:4px}
+.taxonomy-editor-vocabulary[open]>summary::before,.taxonomy-editor-branch[open]>summary::before{content:"−"}
+.taxonomy-editor-vocabulary>summary{font-weight:600;align-items:center;flex-wrap:wrap}
+.taxonomy-editor-count{font-weight:400;color:#526174;margin-left:auto;white-space:nowrap}
+.taxonomy-editor-tree{list-style:none;margin:7px 0 0;padding:0}
+.taxonomy-editor-branch>.taxonomy-editor-tree{padding-left:15px;margin-left:9px;border-left:1px solid #dce2e8}
+.taxonomy-editor-node{padding:3px 0;min-width:0}
+.taxonomy-editor-node>label{padding-left:30px}
+.taxonomy-group .taxonomy-editor-node .checkbox-label{margin:0;flex:1;min-width:0;cursor:pointer;overflow-wrap:anywhere}
+.taxonomy-editor-node .checkbox-label span{min-width:0;overflow-wrap:anywhere}
+.taxonomy-editor-branch>summary::before{margin-top:2px}
+.taxonomy-editor-vocabulary>summary:focus-visible,.taxonomy-editor-branch>summary:focus-visible{outline:2px solid #356da5;outline-offset:3px}
+@media(max-width:520px){.taxonomy-group{padding:9px 10px}.taxonomy-editor-branch>.taxonomy-editor-tree{padding-left:8px;margin-left:4px}.taxonomy-editor-count{margin-left:0}}
+
 .taxonomy-links{margin-top:28px;border-top:1px solid #dce2e8;padding-top:20px}
 .term-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
 .term-chip{display:inline-block;border-radius:6px;padding:4px 10px;background:#e5eef7;text-decoration:none}

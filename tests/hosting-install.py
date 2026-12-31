@@ -18,6 +18,7 @@ env = os.environ.copy()
 if not env.get('ARZ_TEST_DB_PORT') or not env.get('ARZ_TEST_DB_USER'):
     raise SystemExit('Set disposable ARZ_TEST_DB_PORT, ARZ_TEST_DB_USER and ARZ_TEST_DB_PASSWORD')
 use_key = env.get('ARZ_TEST_INSTALL_KEY') == '1'
+use_http = env.get('ARZ_TEST_INSTALL_HTTP') == '1'
 suffix = secrets.token_hex(6)
 env.update(TEST_NAME='arz_install_'+suffix, TEST_USER='arz_'+suffix, TEST_PASS=secrets.token_hex(24))
 def sql(code):
@@ -47,6 +48,8 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
         if(!in_array($p,['/index.php','/install/index.php','/admin/login.php','/admin/analytics.php','/admin/material-edit.php','/admin/material-preview.php','/admin/longread-preview.php','/material.php'],true)){http_response_code(404);exit;}
         $_SERVER['SCRIPT_NAME']=$p; require getcwd().$p;
     """)
+    if use_http:
+        router.write_text(router.read_text().replace("$_SERVER['HTTPS']='on';", "unset($_SERVER['HTTPS']);"))
     sessions=tmp/'sessions'; sessions.mkdir()
     with socket.socket() as sock:
         sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
@@ -78,7 +81,8 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                 else: raise AssertionError('PHP did not start')
                 check(status==303 and location=='/install/','clean homepage opens installer')
                 status,body,_=request('/install/')
-                check(status==200 and 'name="install_key"' not in body,'ordinary HTTPS installer opens without key')
+                check(status==200 and 'name="install_key"' not in body,'ordinary remote installer opens without key')
+                check(('name="http_confirm"' in body)==use_http,'HTTP consent only on HTTP')
                 if use_key:
                     keypath.write_text('')
                     check(request('/install/')[0]==403,'malformed optional key blocks installation')
@@ -92,6 +96,10 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                     check(request('/install/',form)[0]==403 and not config.exists(),'missing key rejected')
                     check(request('/install/',dict(form,install_key='0'*64))[0]==403 and not config.exists(),'wrong key rejected')
                     form['install_key']=key
+                if use_http:
+                    refused=request('/install/',form)
+                    check(refused[0]==200 and 'Подтвердите, что понимаете риск' in refused[1] and not config.exists(),'remote HTTP requires consent server-side')
+                    form['http_confirm']='1'
                 check(request('/install/',dict(form,user='root'))[0]==200 and not config.exists(),'hosting rejects root database user')
                 check(request('/install/',dict(form,db_password=''))[0]==200 and not config.exists(),'hosting rejects blank database password')
                 status,body,_=request('/install/',dict(form,db_password='incorrect'))
@@ -102,6 +110,9 @@ with tempfile.TemporaryDirectory(prefix='arz-host-install-') as d:
                 check(status==200 and 'data-layout-appearance="unified"' in body and 'cms-composition-surface' in body,'installed homepage unified by default')
                 digest=hashlib.sha256(config.read_bytes()).hexdigest()
                 check(request('/install/',form)[0]==303 and hashlib.sha256(config.read_bytes()).hexdigest()==digest,'repeat installation blocked')
+                if use_http:
+                    # Dedicated HTTP-install run ends after real DB installation and repeat guard.
+                    raise SystemExit(0)
                 # End-to-end: the real admin form, preview, storage and publication routes.
                 status,body,_=request('/admin/login.php')
                 csrf=re.search(r'name="csrf" value="([a-f0-9]+)"',body)[1]

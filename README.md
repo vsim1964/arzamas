@@ -1,6 +1,14 @@
-# Арзамас 3.5.18
+# Арзамас 3.5.23
 
-В версии 3.5.18 — [экспорт материалов по терминам, типу, одному материалу или произвольной выборке](docs/MATERIAL_EXPORT.md). Схема 22; сборка tools/build-3.5.18.cmd и tools/build-install-3.5.18.cmd.
+В версии 3.5.23 — [сворачиваемое дерево рубрик в редакторе](docs/TAXONOMY_TREE_EDITOR.md). Схема 22; сборка tools/build-3.5.23.cmd и tools/build-install-3.5.23.cmd.
+
+В версии 3.5.22 — [подключение словаря одним нажатием](docs/TAXONOMY_ATTACH.md). Схема 22; сборка tools/build-3.5.22.cmd и tools/build-install-3.5.22.cmd.
+
+В версии 3.5.21 — [единая библиотека блоков](docs/BLOCK_LIBRARY.md) с фильтром по типу материала и полным набором операций. Схема 22; сборка tools/build-3.5.21.cmd и tools/build-install-3.5.21.cmd.
+
+В версии 3.5.20 — [первичная установка по HTTP и HTTPS](docs/HOSTING_INSTALL.md), с предупреждением и подтверждением для удалённого HTTP. Схема 22; сборка tools/build-3.5.20.cmd и tools/build-install-3.5.20.cmd.
+
+В версии 3.5.19 — [независимая видимость полей редактора по типам материалов](docs/EDITOR_FIELDS.md). Схема 22; сборка tools/build-3.5.19.cmd и tools/build-install-3.5.19.cmd.
 
 В версии 3.5.17 — [единая оптимизация PNG/JPEG в WebP, прозрачность и оригиналы в полях изображений](docs/IMAGE_OPTIMIZATION.md). Схема 22; сборка tools/build-3.5.17.cmd и tools/build-install-3.5.17.cmd.
 

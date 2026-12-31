@@ -7,7 +7,7 @@ $admin=['role'=>'administrator'];$editor=['role'=>'editor','grants'=>['global'=>
 $links=type_navigation_links(7,$admin);
 verify_type_navigation(array_keys($links)===['fields','presentation','blocks','layout','taxonomy','settings'],'action order');
 verify_type_navigation($links['layout'][1]==='admin/layout.php?scope=material&level=type&id=7','direct type layout');
-verify_type_navigation($links['presentation'][1]==='admin/type-presentation.php?id=7'&&$links['blocks'][1]==='admin/type-blocks.php?id=7','context routes');
+verify_type_navigation($links['presentation'][1]==='admin/type-presentation.php?id=7'&&$links['blocks']===['Библиотека блоков','admin/block-library.php?type=7'],'context routes');
 verify_type_navigation(array_keys(type_navigation_links(7,$editor))===['fields','presentation','taxonomy','settings'],'types permission only');
 verify_type_navigation(array_keys(type_navigation_links(7,$manager))===['blocks'],'blocks permission only');
 verify_type_navigation(type_navigation_links(7,null)===[],'anonymous no links');
@@ -16,6 +16,8 @@ verify_type_navigation(type_block_compatible(['kind'=>'material_field','body'=>'
 verify_type_navigation(!type_block_compatible(['kind'=>'material_field','body'=>'14'],$fields),'other type field');
 verify_type_navigation(!type_block_compatible(['kind'=>'term_title'],$fields),'wrong context');
 verify_type_navigation(type_block_compatible(['kind'=>'text'],$fields),'shared block');
+$inventory=[['id'=>1,'kind'=>'text'],['id'=>2,'kind'=>'term_title'],['id'=>3,'kind'=>'term_title']];
+verify_type_navigation(array_column(type_block_library_rows($inventory,$fields,[3=>['used']]),'id')===[1,3],'library keeps compatible and already used blocks');
 $p=['id'=>1,'kind'=>'text','page_scope'=>'material','page_key'=>'','material_type_id'=>7];
 verify_type_navigation(type_block_placement_matches($p,7)&&!type_block_placement_matches($p,8),'type placement');
 verify_type_navigation(!type_block_placement_matches(array_replace($p,['page_key'=>'20']),7),'individual page excluded');

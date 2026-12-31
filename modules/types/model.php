@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__."/field-image.php";
 require_once __DIR__."/group-display.php";
 require_once __DIR__."/common-fields.php";
+require_once __DIR__."/editor-fields.php";
 
 function content_types(): array
 {
@@ -236,7 +237,13 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         $typeLock->execute([$typeId]);
         if (!$typeLock->fetchColumn()) { throw new InvalidArgumentException('Тип материала удалён.'); }
         $definitions=content_fields($typeId);
-        if(isset($data['field_revision'])&&!hash_equals(field_form_revision($definitions),$data['field_revision'])){throw new InvalidArgumentException('Состав полей изменился. Откройте редактор заново.');}
+        $hiddenStandard=[];
+        if(isset($data['field_revision'])){
+            $settings=site_settings();
+            if(!hash_equals(editor_form_revision($definitions,$settings,$typeId),$data['field_revision'])){throw new InvalidArgumentException('Состав полей редактора изменился. Откройте редактор заново.');}
+            $hiddenStandard=type_editor_hidden_standard($settings,$typeId);
+            $definitions=editor_visible_fields($definitions,$settings);
+        }
         [$checked,$errors]=submitted_fields($definitions,$values,$id);
         if ($errors) { throw new InvalidArgumentException(implode(' ',$errors)); }
         if ($id) {
@@ -250,6 +257,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
             $lock=$pdo->prepare('SELECT * FROM cms_materials WHERE id=? FOR UPDATE');$lock->execute([$id]);$original=$lock->fetch();
             if(!$original||!material_permission($actor,'edit',$original,$typeId)){throw new InvalidArgumentException('Нет разрешения на редактирование материала.');}
         }elseif(!has_permission($actor,'create',$typeId)){throw new InvalidArgumentException('Нет разрешения на создание материала.');}
+        [$data,$image]=editor_preserve_standard($hiddenStandard,$data,$original??null,$image);
         if(!isset(material_statuses()[$data['status']])){throw new InvalidArgumentException('Некорректный статус.');}
         if(!$id&&!isset(material_creation_statuses($actor,$typeId)[$data['status']])){throw new InvalidArgumentException('Нет разрешения на выбранный статус нового материала.');}
         if($id&&$data['status']!==$original['status']&&!material_status_transition_allowed($original['status'],$data['status'])){throw new InvalidArgumentException('Недопустимый переход между статусами.');}
@@ -263,7 +271,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
             }
             $longread=$data['longread']===null?null:longread_validate($data['longread']);
         }
-        $saveRich=array_key_exists('rich_html',$data)||($changeLongread&&($longread!==null||($record['longread']??null)!==null))||$longread!==null;
+        $saveRich=!in_array('body',$hiddenStandard,true)&&(array_key_exists('rich_html',$data)||($changeLongread&&($longread!==null||($record['longread']??null)!==null))||$longread!==null);
         if($saveRich){
             $html=$data['rich_html']??($record['html']??plain_to_rich($data['body']));
             $ordinary=rich_plain($html);

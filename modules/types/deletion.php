@@ -54,7 +54,7 @@ function type_deletion_plan(PDO $pdo,int $id): array
                 $change('Общие поля',$f['label'].' — удалить только подключение'.(field_attachment_enabled($settings,$fid)?'':' (было отключено)'),'admin/common-field.php?key='.$key);
             }
         }else{$change('Собственные поля',$f['label'],'admin/type-fields.php?id='.$id);}
-        foreach(['field_shared_','field_disabled_','field_display_','field_group_hidden_'] as $prefix){$removeSettings[]=$prefix.$fid;}
+        foreach(['field_shared_','field_disabled_','field_display_','field_group_hidden_','field_editor_hidden_'] as $prefix){$removeSettings[]=$prefix.$fid;}
         // A mismatched historical/corrupt value is never deleted implicitly.
         if(type_deletion_rows($pdo,'SELECT material_id FROM cms_field_values WHERE field_id=? LIMIT 1',[$fid])||
             type_deletion_rows($pdo,'SELECT source_id FROM cms_material_references WHERE field_id=? LIMIT 1',[$fid])){
@@ -157,7 +157,7 @@ function type_deletion_plan(PDO $pdo,int $id): array
             }
         }
     }
-    foreach(['type_metadata_'.$id.'_type','type_metadata_'.$id.'_date','type_group_standard_'.$id,'type_taxonomy_editor_hidden_'.$id,'geo_type_'.$id] as $key){
+    foreach(['type_metadata_'.$id.'_type','type_metadata_'.$id.'_date','type_group_standard_'.$id,'type_taxonomy_editor_hidden_'.$id,'type_editor_hidden_'.$id,'geo_type_'.$id] as $key){
         if(isset($settings[$key])){$removeSettings[]=$key;$change('Настройки типа',$key);}
     }
     foreach($settings as $key=>$value){if(preg_match('/\Atype_taxonomy_hidden_'.$id.'_[1-9][0-9]*\z/D',$key)){$removeSettings[]=$key;$change('Настройки типа',$key);}}

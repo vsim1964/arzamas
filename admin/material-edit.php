@@ -36,7 +36,15 @@ try {
     $statusOptions=[$currentStatus=>material_statuses()[$currentStatus]];
     if($id){foreach(material_status_targets($currentStatus) as $target=>$label){if(material_can_change_status($user,$row,$typeId,$target)){$statusOptions[$target]=material_statuses()[$target];}}}
     else{$statusOptions=material_creation_statuses($user,$typeId);$data['status']=array_key_first($statusOptions);}
-    $definitions = content_fields($typeId);
+    $allDefinitions = content_fields($typeId);
+    $editorSettings=site_settings();
+    $hiddenStandard=type_editor_hidden_standard($editorSettings,$typeId);
+    $showSummary=!in_array('summary',$hiddenStandard,true);
+    $showBody=!in_array('body',$hiddenStandard,true);
+    $showImage=!in_array('image_name',$hiddenStandard,true);
+    $showSidebar=!in_array('sidebar_image',$hiddenStandard,true);
+    $definitions=editor_visible_fields($allDefinitions,$editorSettings);
+    $fieldRevision=editor_form_revision($allDefinitions,$editorSettings,$typeId);
     $values = $id ? field_values($id) : [];
     $taxonomyVisible = type_taxonomy_editor_visible(site_settings(),$typeId);
     $groups = $taxonomyVisible ? taxonomy_editor_groups(taxonomy_groups($typeId),taxonomy_binding_settings(database()),$typeId) : [];
@@ -49,24 +57,24 @@ try {
             verify_csrf();
             $data = [
                 'title'=>trim(post_string('title')),
-                'body'=>post_string('body'),
-                'summary'=>post_string('summary'),
+                'body'=>$showBody?post_string('body'):($row['body']??''),
+                'summary'=>$showSummary?post_string('summary'):($row['summary']??''),
                 'material_date'=>post_string('material_date'),
                 'status'=>post_string('status'),
             ];
             if(!$canPublish&&$data['status']==='published'){access_denied();}
             if(!isset($statusOptions[$data['status']])){$errors[]='Недопустимый переход между статусами.';}
-            if(post_string('rich_mode')==='1'){
+            if($showBody&&post_string('rich_mode')==='1'){
                 try{
                     if(!is_string($_POST['rich_html']??null)){throw new InvalidArgumentException('Текст редактора не передан.');}
                     $richHtml=rich_clean($_POST['rich_html']);
                     $data['body']=rich_plain($richHtml);
                     $data['rich_html']=$richHtml;
                 }catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
-            }elseif($richHtml!==null){
+            }elseif($showBody&&$richHtml!==null){
                 $errors[]='Для изменения форматированного материала нужен работающий визуальный редактор. Включите JavaScript и PHP DOM.';
             }
-            if(is_superadmin($user)&&post_string('longread_form')==='1'){
+            if($showBody&&is_superadmin($user)&&post_string('longread_form')==='1'){
                 $longreadRemove=post_string('longread_remove')==='1';
                 // Preserve entered code on validation failure, but bound its size.
                 $longreadDraft=['mode'=>post_string('longread_mode'),'source'=>strlen(post_string('longread_source'))<=LONGREAD_LIMIT?post_string('longread_source'):''];
@@ -84,7 +92,7 @@ try {
             try{type_taxonomy_editor_check($taxonomyVisible,$data['taxonomy_editor']);}
             catch(InvalidArgumentException $error){$errors[]=$error->getMessage();}
             $data['field_revision']=post_string('field_revision');
-            if(!hash_equals(field_form_revision($definitions),$data['field_revision'])){$errors[]='Состав полей изменился. Скопируйте правки и откройте редактор заново.';}
+            if(!hash_equals($fieldRevision,$data['field_revision'])){$errors[]='Состав полей изменился. Скопируйте правки и откройте редактор заново.';$fieldRevision=$data['field_revision'];}
             [$values,$fieldErrors] = submitted_fields($definitions,$_POST['custom'] ?? [],$id);
             $errors = array_merge($errors,$fieldErrors);
             if(post_string('form_complete')!=='1'){
@@ -96,13 +104,16 @@ try {
             if (!$errors) {
                 $newImage = null; $newSidebar = null; $mainReport=null; $sidebarReport=null;
                 try {
-                    $file = $_FILES['image'] ?? [];
-                    $newImage = save_image(is_array($file) ? $file : [],post_string('image_original')==='1',$mainReport);
-                    $optMain=$oldImage&&$newImage===null&&post_string('optimize_image')==='1'&&post_string('remove_image')!=='1';
-                    if($optMain){$newImage=reoptimize_existing_image($oldImage,$mainReport);}
-                    $image = $newImage ?? (post_string('remove_image') === '1' ? null : $oldImage);
+                    $image=$oldImage;$optMain=false;
+                    if($showImage){
+                        $file = $_FILES['image'] ?? [];
+                        $newImage = save_image(is_array($file) ? $file : [],post_string('image_original')==='1',$mainReport);
+                        $optMain=$oldImage&&$newImage===null&&post_string('optimize_image')==='1'&&post_string('remove_image')!=='1';
+                        if($optMain){$newImage=reoptimize_existing_image($oldImage,$mainReport);}
+                        $image = $newImage ?? (post_string('remove_image') === '1' ? null : $oldImage);
+                    }
                     // Only maintain previously saved legacy images. New materials use custom image fields.
-                    if($oldSidebar){
+                    if($showSidebar&&$oldSidebar){
                         $sidebarFile=$_FILES['sidebar_image']??[];
                         $newSidebar=save_image(is_array($sidebarFile)?$sidebarFile:[],post_string('sidebar_image_original')==='1',$sidebarReport);
                         $optSidebar=$newSidebar===null&&post_string('optimize_sidebar_image')==='1'&&post_string('remove_sidebar_image')!=='1';
@@ -110,7 +121,7 @@ try {
                         if($newSidebar!==null||post_string('remove_sidebar_image')==='1'){$data['sidebar_image']=$newSidebar;}
                     }
                     save_typed_material($id, $data, $image, (int) $user['id'], $typeId, $values, $selectedTerms);
-                    if ($oldImage !== $image && !$optMain) {
+                    if ($showImage && $oldImage !== $image && !$optMain) {
                         remove_image($oldImage);
                     }
                     image_report_flash(['Основное изображение'=>$mainReport,'Дополнительное изображение'=>$sidebarReport]);
@@ -146,16 +157,16 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <?= csrf_field() ?>
 <label for="title">Заголовок</label><input id="title" name="title" required maxlength="255" value="<?= e($data['title']) ?>">
 <?php if($alias!==null): ?><p class="muted">Адрес материала: <?= e(url($alias)) ?><?php if(is_superadmin($user)): ?> · <a href="<?= e(url('admin/site.php')) ?>">Изменить адрес</a><?php endif; ?></p><?php else: ?><small>Короткий адрес будет создан автоматически при сохранении.</small><?php endif; ?>
-<label for="summary">Анонс</label><textarea id="summary" name="summary" rows="4" maxlength="5000"><?= e($data['summary']??'') ?></textarea><small>Краткое описание для списков материалов и поисковых систем. Если пусто, оно строится из текста.</small>
-<?php render_rich_editor($data['body'],$richHtml,is_superadmin($user)); if(is_superadmin($user)){render_longread_editor($longreadDraft,$longreadVersion,$longreadRemove);}elseif($longread!==null){ ?><p class="muted">К материалу прикреплён интерактивный лонгрид. Изменить его может администратор.</p><?php } ?>
+<?php if($showSummary): ?><label for="summary">Анонс</label><textarea id="summary" name="summary" rows="4" maxlength="5000"><?= e($data['summary']??'') ?></textarea><small>Краткое описание для списков материалов и поисковых систем. Если пусто, оно строится из текста.</small><?php endif; ?>
+<?php if($showBody){render_rich_editor($data['body'],$richHtml,is_superadmin($user)); if(is_superadmin($user)){render_longread_editor($longreadDraft,$longreadVersion,$longreadRemove);}elseif($longread!==null){ ?><p class="muted">К материалу прикреплён интерактивный лонгрид. Изменить его может администратор.</p><?php }} ?>
 <div class="fields"><div><label for="material_date">Дата публикации (задаётся редактором)</label><input id="material_date" name="material_date" type="date" required value="<?= e($data['material_date']) ?>"></div>
 <div><label for="status">Статус</label><select id="status" name="status"><?php foreach($statusOptions as $status=>$label): ?><option value="<?= e($status) ?>" <?= $data['status']===$status?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></div></div>
-<label for="image">Основное изображение</label><?php if($oldImage&&is_file(image_path($oldImage)??'')): ?><small>Текущий файл: <?= e((string)ceil(filesize(image_path($oldImage))/1024)) ?> КБ</small><?php endif; ?>
+<?php if($showImage): ?><label for="image">Основное изображение</label><?php if($oldImage&&is_file(image_path($oldImage)??'')): ?><small>Текущий файл: <?= e((string)ceil(filesize(image_path($oldImage))/1024)) ?> КБ</small><?php endif; ?>
 <?php if ($oldImage): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id)) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_image" value="1"> Удалить текущее изображение</label><label class="checkbox-label"><input type="checkbox" name="optimize_image" value="1"> Оптимизировать текущее изображение (прежний файл сохранить)</label><?php endif; ?>
 <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="image_original" value="1"> Загрузить обложку без оптимизации</label>
-<small>JPEG, PNG, WebP, GIF; до 5 МБ, с учётом настроек PHP. Новое изображение заменяет прежнее. Автоматическая оптимизация применяется при загрузке нового файла.</small>
-<?php if($oldSidebar): ?><details><summary>Прежнее дополнительное изображение</summary>
+<small>JPEG, PNG, WebP, GIF; до 5 МБ, с учётом настроек PHP. Новое изображение заменяет прежнее. Автоматическая оптимизация применяется при загрузке нового файла.</small><?php endif; ?>
+<?php if($showSidebar&&$oldSidebar): ?><details><summary>Прежнее дополнительное изображение</summary>
 <?php if($oldSidebar): ?><img class="image-preview" src="<?= e(url('image.php?id='.$id.'&slot=sidebar')) ?>" alt=""><label class="checkbox-label"><input type="checkbox" name="remove_sidebar_image" value="1"> Удалить дополнительное изображение</label><label class="checkbox-label"><input type="checkbox" name="optimize_sidebar_image" value="1"> Оптимизировать текущее изображение (прежний файл сохранить)</label><?php endif; ?>
 <label for="sidebar_image">Фото, портрет или обложка</label><input type="file" id="sidebar_image" name="sidebar_image" accept="image/jpeg,image/png,image/webp,image/gif">
 <label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
@@ -164,7 +175,7 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <?php if($taxonomyVisible){render_taxonomy_fields($groups,$selectedTerms);} ?>
 <input type="hidden" name="taxonomy_revision" value="<?= e($taxonomyRevision) ?>">
 <input type="hidden" name="taxonomy_editor" value="<?= $taxonomyVisible?'1':'0' ?>">
-<input type="hidden" name="field_revision" value="<?= e(field_form_revision($definitions)) ?>">
+<input type="hidden" name="field_revision" value="<?= e($fieldRevision) ?>">
 <input type="hidden" name="form_complete" value="1">
 <div class="form-actions"><button>Сохранить</button><a href="<?= e(url($returnPath)) ?>">Отмена</a></div>
 </form>

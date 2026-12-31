@@ -6,7 +6,7 @@ try{
     require_permission('manage_blocks');if(!materials_ready()){redirect('admin/');}
     $typeId=material_id($_GET['type']??'');$contextType=$typeId?content_type($typeId):null;
     if(isset($_GET['type'])&&!$contextType){not_found();}
-    $back=$contextType?'admin/type-blocks.php?id='.$typeId:'admin/block-library.php';
+    $back=$contextType?'admin/block-library.php?type='.$typeId:'admin/block-library.php';
     $id=material_id($_GET['id']??'');$row=$id?block_find($id):null;if(isset($_GET['id'])&&!$row){not_found();}
     $registry=block_registry();$views=views_list();$vocabs=vocabularies();$menus=menu_list();$publicFields=database()->query('SELECT f.id,f.label,t.label AS type_label FROM cms_content_fields f JOIN cms_content_types t ON t.id=f.type_id WHERE f.public_flag=1 AND '.field_enabled_sql().' ORDER BY t.label,f.weight,f.id')->fetchAll();
     $commonFields=common_field_catalog();
@@ -63,7 +63,7 @@ try{
 }catch(Throwable $e){unavailable($e);}
 page_start($id?'Настройка блока':'Новый блок',true);
 ?>
-<p><a href="<?= e(url($back)) ?>"><?= $contextType?'Блоки: '.e($contextType['label']):'Библиотека блоков' ?></a></p><h1><?= $id?'Настройка блока':'Создание нового блока' ?></h1>
+<p><a href="<?= e(url($back)) ?>"><?= $contextType?'Библиотека блоков: '.e($contextType['label']):'Библиотека блоков' ?></a></p><h1><?= $id?'Настройка блока':'Создание нового блока' ?></h1>
 <?php if(!$id): ?><p class="notice">При сохранении будет создан новый блок. Для изменения существующего блока вернитесь в список и нажмите «Настроить».</p><?php endif; ?>
 <?php if($errorMessage): ?><p class="notice error" role="alert"><?= e($errorMessage) ?></p><?php endif; ?>
 <?php if($contextType): ?><p class="notice">Блок хранится в общей библиотеке. Изменение существующего блока затронет все его размещения.</p><?php endif; ?>

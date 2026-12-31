@@ -136,7 +136,7 @@ function type_navigation_links(int $id,?array $user): array
         $links['presentation']=['Настройка группового вывода полей','admin/type-presentation.php?id='.$id];
     }
     if(has_permission($user,'manage_blocks')){
-        $links['blocks']=['Блоки','admin/type-blocks.php?id='.$id];
+        $links['blocks']=['Библиотека блоков','admin/block-library.php?type='.$id];
     }
     if(is_superadmin($user)){
         $links['layout']=['Компоновка страницы',layout_target_url('material','type',$id)];
@@ -165,6 +165,10 @@ function type_block_compatible(array $block,array $fields): bool
     }
     return block_context_scope_compatible($block['kind'],'material')
         &&($block['kind']!=='material_field'||isset($fields[(int)$block['body']]));
+}
+function type_block_library_rows(array $library,array $fields,array $usage): array
+{
+    return array_filter($library,static fn($b)=>isset($usage[(int)$b['id']])||type_block_compatible($b,$fields));
 }
 function type_block_placement_matches(array $placement,int $typeId): bool
 {

@@ -196,7 +196,7 @@ function common_field_delete(PDO $pdo,string $key): void
                 if($q->fetchColumn()){throw new InvalidArgumentException('У поля есть сохранённые значения. Удаление запрещено.');}
             }
             $pdo->prepare('DELETE FROM cms_content_fields WHERE id=?')->execute([$id]);
-            field_shared_save($pdo,$id,'');field_attachment_save($pdo,$id,true);field_display_save($pdo,$id,'legacy');field_group_save($pdo,$id,true);
+            field_shared_save($pdo,$id,'');field_attachment_save($pdo,$id,true);field_display_save($pdo,$id,'legacy');field_group_save($pdo,$id,true);field_editor_save($pdo,$id,true);
         }
         $pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['common_field_'.$key]);$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}

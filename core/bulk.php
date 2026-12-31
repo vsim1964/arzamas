@@ -43,7 +43,8 @@ function bulk_scope(string $section,int $scope): void
        $section==='terms'&&!vocabulary($scope)||$section==='menu_items'&&!menu_find($scope)){
         throw new InvalidArgumentException('Родительский объект не найден.');
     }
-    if(!in_array($section,['fields','bindings','terms','menu_items'],true)&&$scope!==0){throw new InvalidArgumentException('Некорректная область выбора.');}
+    if($section==='blocks'&&$scope&&!content_type($scope)){throw new InvalidArgumentException('Тип материала не найден.');}
+    if(!in_array($section,['fields','bindings','terms','menu_items','blocks'],true)&&$scope!==0){throw new InvalidArgumentException('Некорректная область выбора.');}
 }
 function bulk_ids(string $raw): array
 {
@@ -117,7 +118,7 @@ function bulk_one(string $section,array $c,int $scope,string $action,int $id,arr
             $where=' WHERE id=?'.(isset($c[6])?' AND '.$c[6].'=?':'');$params=isset($c[6])?[$id,$scope]:[$id];
             if($action==='delete'){
                 if(in_array($section,['blocks','block_placements'],true)){placement_options_delete($pdo,$id,$section==='blocks');}
-                if($section==='terms'){field_term_require_deletable($pdo,$scope,$id);}if($section==='vocabularies'){field_term_require_deletable($pdo,$id);taxonomy_binding_delete_vocabulary_settings($pdo,$id);}if($section==='fields'){field_require_deletable($id);}$pdo->prepare('DELETE FROM '.$c[3].$where)->execute($params);if($section==='menus'){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['menu_mode_'.$id]);}if($section==='fields'){field_display_save($pdo,$id,'legacy');field_group_save($pdo,$id,true);field_shared_save($pdo,$id,'');}}
+                if($section==='terms'){field_term_require_deletable($pdo,$scope,$id);}if($section==='vocabularies'){field_term_require_deletable($pdo,$id);taxonomy_binding_delete_vocabulary_settings($pdo,$id);}if($section==='fields'){field_require_deletable($id);}$pdo->prepare('DELETE FROM '.$c[3].$where)->execute($params);if($section==='menus'){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['menu_mode_'.$id]);}if($section==='fields'){field_display_save($pdo,$id,'legacy');field_group_save($pdo,$id,true);field_editor_save($pdo,$id,true);field_shared_save($pdo,$id,'');}}
             else{
                 $column=in_array($action,['show','hide'],true)?'public_flag':'enabled';
                 $value=in_array($action,['show','enable'],true)?1:0;

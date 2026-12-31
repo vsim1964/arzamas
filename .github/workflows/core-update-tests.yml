@@ -42,7 +42,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y php-cli php-zip php-gd php-xml php-mbstring php-sqlite3 apache2-bin
+          sudo apt-get install -y php-cli php-zip php-gd php-xml php-mbstring php-sqlite3 php-mysql apache2-bin
           php -m | grep -x zip
       - run: |
           php -l admin/core-update.php
@@ -77,12 +77,15 @@ jobs:
           php tests/menu.php
           php tests/bulk-terms.php
           php tests/taxonomy-dependencies.php
+          php tests/taxonomy-tree.php
+          python3 tests/taxonomy-tree-browser.py
           node tests/taxonomy-dependencies.js
           python3 tests/taxonomy-dependencies-browser.py
           php tests/array-formats.php
           php tests/view-all.php
           python3 tests/array-formats-browser.py
           php tests/common-fields.php
+          php tests/editor-fields.php
           php tests/field-clear.php
           php tests/layouts.php
           php tests/layout-appearance.php
@@ -100,6 +103,7 @@ jobs:
           node tests/material-export.js
           php tests/security.php
           php tests/install-access.php
+          python3 tests/install-http-form.py
           php tests/storage.php
           php tests/clean-distribution.php
           python3 tests/security-distribution.py
@@ -145,6 +149,12 @@ jobs:
       - run: python3 tests/hosting-install.py
         env:
           ARZ_TEST_INSTALL_KEY: "1"
+          ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
+          ARZ_TEST_DB_USER: root
+          ARZ_TEST_DB_PASSWORD: test-only-password
+      - run: python3 tests/hosting-install.py
+        env:
+          ARZ_TEST_INSTALL_HTTP: "1"
           ARZ_TEST_DB_PORT: ${{ job.services.mariadb.ports[3306] }}
           ARZ_TEST_DB_USER: root
           ARZ_TEST_DB_PASSWORD: test-only-password

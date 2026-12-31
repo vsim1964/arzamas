@@ -91,7 +91,7 @@ $fonts=['system'=>'Системный','serif'=>'Georgia / Times New Roman','san
 <label class="checkbox-label"><input type="checkbox" name="theme_replace" value="1"> Обновить ранее установленную неактивную тему</label>
 <label class="checkbox-label"><input type="checkbox" name="theme_trusted" value="1"> Доверяю источнику темы и подтверждаю установку</label>
 <label for="theme_password">Пароль администратора (для установки)</label><input id="theme_password" type="password" name="theme_password" autocomplete="current-password" maxlength="72">
-<small>Установочный ключ не требуется. Используйте HTTPS или локальный сайт. При обновлении старые файлы сохраняются в site/config.</small>
+<small>Установочный ключ не требуется. Доступны HTTP и HTTPS. Рекомендуется HTTPS: по HTTP пароль и данные сеанса не шифруются. При обновлении старые файлы сохраняются в site/config.</small>
 <input type="hidden" name="form_complete" value="1">
 <div class="form-actions"><button name="action" value="theme_inspect" class="secondary">Проверить ZIP</button><button name="action" value="theme_install">Установить тему</button></div>
 </form></section>

@@ -80,7 +80,7 @@ function field_structure_apply(PDO $pdo,int $scope,array $ids,string $action,str
         foreach($plan['rows'] as $row){
             if(!$row['change']){continue;}
             if($action==='field_position'){field_display_save($pdo,$row['id'],$position);}
-            else{$pdo->prepare('UPDATE cms_content_fields SET required_flag=? WHERE id=? AND type_id=?')->execute([(int)($action==='field_required'),$row['id'],$scope]);}
+            else{$pdo->prepare('UPDATE cms_content_fields SET required_flag=? WHERE id=? AND type_id=?')->execute([(int)($action==='field_required'),$row['id'],$scope]);if($action==='field_required'){field_editor_save($pdo,(int)$row['id'],true);}}
         }
         $pdo->commit();return $plan['changed'];
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}

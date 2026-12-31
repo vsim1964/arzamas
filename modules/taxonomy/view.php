@@ -1,18 +1,39 @@
 <?php
 declare(strict_types=1);
 
+// A native details element changes presentation only: closed checkboxes still
+// participate in form submission. Dependency logic continues to find every term.
+function render_taxonomy_editor_nodes(array $children,int $parent,array $selected): void
+{
+    if(empty($children[$parent])){return;}
+    ?><ul class="taxonomy-editor-tree"><?php foreach($children[$parent] as $term):
+        $id=(int)$term['id'];$branch=!empty($children[$id]); ?>
+    <li class="taxonomy-editor-node"><?php if($branch): ?><details class="taxonomy-editor-branch"><summary><?php endif; ?>
+    <label class="checkbox-label"><input type="checkbox" name="terms[]" value="<?= e($id) ?>" <?= isset($selected[$id])?'checked':'' ?>> <span><?= e($term['label']) ?></span></label>
+    <?php if($branch): ?></summary><?php render_taxonomy_editor_nodes($children,$id,$selected); ?></details><?php endif; ?></li>
+    <?php endforeach; ?></ul><?php
+}
+
 function render_taxonomy_fields(array $groups,array $selected): void
 {
     if(!$groups){return;}
+    $selectedSet=array_fill_keys($selected,true);
     ?><h2 class="field-heading">Таксономия</h2>
     <div data-taxonomy-fields>
-    <?php foreach($groups as $group): $rule=$group['dependency']??null; ?>
-    <fieldset class="taxonomy-group" data-taxonomy-vocab="<?= e($group['id']) ?>"<?php if($rule): ?> data-taxonomy-controller="<?= e($rule['controller']) ?>" data-taxonomy-required="<?= e(implode(',',$rule['terms'])) ?>"<?php endif; ?>><legend><?= e($group['label']) ?></legend>
+    <?php foreach($groups as $group): $rule=$group['dependency']??null;
+        $children=[];$count=0;
+        foreach($group['terms'] as $term){
+            $children[(int)($term['parent_id']??0)][]=$term;
+            if(isset($selectedSet[(int)$term['id']])){$count++;}
+        }
+        $hierarchical=(bool)array_diff(array_keys($children),[0]);
+        ?>
+    <div class="taxonomy-group" role="group" aria-label="<?= e($group['label']) ?>" data-taxonomy-vocab="<?= e($group['id']) ?>"<?php if($rule): ?> data-taxonomy-controller="<?= e($rule['controller']) ?>" data-taxonomy-required="<?= e(implode(',',$rule['terms'])) ?>"<?php endif; ?>>
+    <details class="taxonomy-editor-vocabulary"<?= !$hierarchical?' open':'' ?>><summary><span><?= e($group['label']) ?></span><small class="taxonomy-editor-count" data-taxonomy-count>Выбрано: <?= e($count) ?></small></summary>
+    <?php if(!$group['terms']): ?><p class="muted">В словаре пока нет терминов.</p><?php else: render_taxonomy_editor_nodes($children,0,$selectedSet); endif; ?>
+    </details>
     <?php if($rule): ?><p class="notice error" data-taxonomy-conflict<?= taxonomy_dependency_active($group,$groups,$selected)?' hidden':'' ?>>Условие доступности не выполнено. Выберите подходящий управляющий термин или снимите отмеченные термины этого словаря. Сохранённые данные не удаляются автоматически.</p><?php endif; ?>
-    <?php if(!$group['terms']): ?><p class="muted">В словаре пока нет терминов.</p><?php endif; ?>
-    <?php foreach($group['terms'] as $term): ?>
-    <label class="checkbox-label"><input type="checkbox" name="terms[]" value="<?= e($term['id']) ?>" <?= in_array((int)$term['id'],$selected,true)?'checked':'' ?>> <?= e(str_repeat('— ',min(20,$term['depth'])).$term['label']) ?></label>
-    <?php endforeach; ?></fieldset><?php endforeach; ?></div>
+    </div><?php endforeach; ?></div>
     <script src="<?= e(url('assets/js/taxonomy-dependencies.js?v='.CMS_VERSION)) ?>" defer></script><?php
 }
 

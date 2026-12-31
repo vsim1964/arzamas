@@ -36,6 +36,7 @@ try{
      if(!$locked||$locked['field_type']!==$field['field_type']||$locked['options_json']!==$field['options_json']){throw new InvalidArgumentException('Структура поля изменилась. Откройте форму заново.');}
      if($data['required_flag']&&!$locked['required_flag']&&field_structure_missing($pdo,$locked)>0){throw new InvalidArgumentException('Есть материалы без значения этого поля. Сначала заполните их.');}
      $pdo->prepare('UPDATE cms_content_fields SET label=?,required_flag=?,public_flag=?,weight=?,help_text=? WHERE id=? AND type_id=?')->execute([$data['label'],$data['required_flag'],$data['public_flag'],$data['weight'],$data['help_text'],$id,$typeId]);
+     if($data['required_flag']){field_editor_save($pdo,$id,true);}
      field_shared_update($pdo,$id,$data['label'],$data['help_text']);
      $newId=$id;
     }else{

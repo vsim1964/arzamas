@@ -9,10 +9,7 @@ require CMS_ROOT . '/core/install-access.php';
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex, nofollow');
 $mode = install_access_mode($_SERVER);
-if ($mode === 'denied') {
-    http_response_code(403);
-    exit('Удалённая установка разрешена только по HTTPS. Откройте защищённый адрес сайта.');
-}
+$httpNotice = install_http_confirmation_required($_SERVER, $mode);
 if ($mode === 'key' && install_read_key() === null) {
     http_response_code(403);
     exit('Включена дополнительная защита установки, но файл site/config/install.key некорректен. Исправьте его или удалите через файловый менеджер для обычной установки.');
@@ -36,6 +33,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($mode === 'key' && !install_key_matches(post_string('install_key'))) {
         http_response_code(403);
         $errorMessage = 'Неверный установочный ключ.';
+    } elseif ($httpNotice && post_string('http_confirm') !== '1') {
+        $errorMessage = 'Подтвердите, что понимаете риск установки по HTTP.';
     } elseif (!$ready) {
         $errorMessage = 'Сначала выполните требования установки.';
     } else {
@@ -81,6 +80,9 @@ page_start('Установка');
     <?php if ($mode === 'hosted'): ?>
     <p class="muted">Завершите установку сразу после загрузки файлов. До завершения установщик доступен посетителям сайта.</p>
     <?php endif; ?>
+    <?php if ($httpNotice): ?>
+    <p class="notice" role="alert"><strong>Соединение HTTP не защищено.</strong> Пароли базы данных, администратора, сеанс и установочный ключ (если задан) передаются без шифрования. Рекомендуем HTTPS. Если сертификат ещё не готов, ограничьте доступ к сайту средствами хостинга, используйте отдельные временные пароли и замените их после перехода на HTTPS.</p>
+    <?php endif; ?>
     <ul>
         <?php foreach ($requirements as $name => $ok): ?>
             <li><?= e($name) ?> — <?= $ok ? 'готово' : 'не выполнено' ?></li>
@@ -110,6 +112,9 @@ page_start('Установка');
         <label for="admin_password">Пароль администратора</label><input id="admin_password" name="admin_password" type="password" required minlength="12" autocomplete="new-password">
         <small>Не менее 12 символов; для первого теста используйте латиницу.</small>
         <label for="confirm_password">Повторите пароль</label><input id="confirm_password" name="confirm_password" type="password" required minlength="12" autocomplete="new-password">
+        <?php if ($httpNotice): ?>
+        <label class="checkbox-label"><input type="checkbox" name="http_confirm" value="1" required> Понимаю риск незашифрованного соединения и хочу установить по HTTP.</label>
+        <?php endif; ?>
         <button>Установить <?= e(CMS_NAME) ?></button>
     </form>
     <?php endif; ?>

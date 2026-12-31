@@ -46,8 +46,9 @@ function install_key_matches(string $provided): bool
     return $key !== null && strlen($provided) === 64 && hash_equals($key, $provided);
 }
 
-// Public installation requires TLS. A provisioned key is optional, but
-// if present it is mandatory and invalid key files fail closed.
+// HTTP and HTTPS are both supported. Only a direct loopback request
+// without a key may use local-install privileges. A provisioned key is
+// mandatory and invalid key files fail closed, on either transport.
 function install_access_mode(array $server): string
 {
     if (install_is_local($server) && !install_key_provisioned()
@@ -55,6 +56,11 @@ function install_access_mode(array $server): string
         && !isset($server['HTTP_X_FORWARDED_HOST']) && !isset($server['HTTP_X_FORWARDED_PROTO'])) {
         return 'local';
     }
-    if (!install_is_https($server)) { return 'denied'; }
     return install_key_provisioned() ? 'key' : 'hosted';
+}
+
+// Forwarded headers are deliberately not accepted as evidence of TLS.
+function install_http_confirmation_required(array $server, string $mode): bool
+{
+    return $mode !== 'local' && !install_is_https($server);
 }

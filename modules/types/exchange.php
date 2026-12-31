@@ -51,7 +51,7 @@ function type_json_field(stdClass $f,string $name,string $key,int &$order): arra
     $shared=$f->shared_key??'';if(!is_string($shared)||($shared!==''&&!preg_match('/\A[a-f0-9]{32}\z/D',$shared))){throw new InvalidArgumentException('Некорректный ключ общего поля.');}
     return ['machine_name'=>$key,'label'=>type_json_text($f->label??null,true),'field_type'=>$kind,
         'required'=>type_json_bool($f,'required',false),'public'=>type_json_bool($f,'public',true),'weight'=>$weight,
-        'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple,'display_position'=>$position,'shared_key'=>$shared,'group_included'=>type_json_bool($f,'group_included',true),'attached'=>type_json_bool($f,'attached',true)];
+        'options'=>$options,'help_text'=>type_json_text($f->help_text??''),'target_type'=>$target,'multiple'=>$multiple,'display_position'=>$position,'shared_key'=>$shared,'group_included'=>type_json_bool($f,'group_included',true),'attached'=>type_json_bool($f,'attached',true),'editor_visible'=>type_json_bool($f,'required',false)||type_json_bool($f,'editor_visible',true)];
 }
 function type_json_decode(string $raw): array
 {
@@ -89,7 +89,7 @@ function type_json_decode(string $raw): array
         }
         $out[$name]=['machine_name'=>$name,'label'=>type_json_text($row->label??null,true),
             'description'=>type_json_text($row->description??''),
-            'display'=>['show_type'=>type_json_bool($display,'show_type',false),'show_date'=>type_json_bool($display,'show_date',false),'taxonomy_editor'=>type_json_bool($display,'taxonomy_editor',true),'hidden_vocabularies'=>array_values($hidden),'group_standard'=>isset($display->group_standard)?type_group_standard_normalize($display->group_standard):null],
+            'display'=>['show_type'=>type_json_bool($display,'show_type',false),'show_date'=>type_json_bool($display,'show_date',false),'taxonomy_editor'=>type_json_bool($display,'taxonomy_editor',true),'hidden_vocabularies'=>array_values($hidden),'editor_hidden_standard'=>type_editor_standard_normalize($display->editor_hidden_standard??[]),'group_standard'=>isset($display->group_standard)?type_group_standard_normalize($display->group_standard):null],
             'fields'=>$fields,'vocabularies'=>array_values($vocabs)];
     }
     $commons=[];
@@ -97,7 +97,7 @@ function type_json_decode(string $raw): array
         if(++$count>TYPE_JSON_FIELDS||!($f instanceof stdClass)){throw new InvalidArgumentException('Некорректное общее поле.');}
         $key=type_json_name($f->machine_name??null);$order=0;$d=type_json_field($f,'common',$key,$order);
         $shared=$d['shared_key'];if(!common_field_key($shared)||isset($commons[$shared])){throw new InvalidArgumentException('Некорректный или повторный ключ общего поля.');}
-        unset($d['shared_key'],$d['attached']);$d['auto_attach']=type_json_bool($f,'auto_attach',false);
+        unset($d['shared_key'],$d['attached'],$d['editor_visible']);$d['auto_attach']=type_json_bool($f,'auto_attach',false);
         $commons[$shared]=$d;
     }
     if($commons){$out['@common']=$commons;}
@@ -113,7 +113,7 @@ function type_json_snapshot(PDO $pdo,bool $lock=false): array
     $fields=$pdo->query('SELECT * FROM cms_content_fields ORDER BY id'.$suffix)->fetchAll();
     $refs=$pdo->query('SELECT * FROM cms_reference_fields ORDER BY field_id'.$suffix)->fetchAll();
     $bindings=$pdo->query('SELECT * FROM cms_type_vocabularies ORDER BY type_id,vocabulary_id'.$suffix)->fetchAll();
-    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' OR name LIKE 'field_shared_%' OR name LIKE 'common_field_%' OR name LIKE 'field_disabled_%' OR name LIKE 'field_group_hidden_%' OR name LIKE 'type_group_standard_%' OR name LIKE 'type_taxonomy_editor_hidden_%' OR name LIKE 'type_taxonomy_hidden_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
+    $settings=$pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'type_metadata_%' OR name LIKE 'field_display_%' OR name LIKE 'field_shared_%' OR name LIKE 'common_field_%' OR name LIKE 'field_disabled_%' OR name LIKE 'field_group_hidden_%' OR name LIKE 'type_group_standard_%' OR name LIKE 'type_taxonomy_editor_hidden_%' OR name LIKE 'type_taxonomy_hidden_%' OR name LIKE 'type_editor_hidden_%' OR name LIKE 'field_editor_hidden_%' ORDER BY name".$suffix)->fetchAll(PDO::FETCH_KEY_PAIR);
     return compact('types','vocabs','fields','refs','bindings','settings');
 }
 function type_json_catalog(array $snapshot): array
@@ -122,7 +122,7 @@ function type_json_catalog(array $snapshot): array
     foreach($snapshot['types'] as $t){
         $id=(int)$t['id'];$name=$t['machine_name'];$byId[$id]=$name;
         $types[$name]=['id'=>$id,'machine_name'=>$name,'label'=>$t['label'],'description'=>$t['description'],
-            'display'=>type_metadata_options($snapshot['settings'],$id)+['group_standard'=>type_group_standard_config($snapshot['settings'],$id),'taxonomy_editor'=>type_taxonomy_editor_visible($snapshot['settings'],$id),'hidden_vocabularies'=>[]],'fields'=>[],'vocabularies'=>[]];
+            'display'=>type_metadata_options($snapshot['settings'],$id)+['taxonomy_editor'=>type_taxonomy_editor_visible($snapshot['settings'],$id),'hidden_vocabularies'=>[],'editor_hidden_standard'=>type_editor_hidden_standard($snapshot['settings'],$id),'group_standard'=>type_group_standard_config($snapshot['settings'],$id)],'fields'=>[],'vocabularies'=>[]];
     }
     foreach($snapshot['vocabs'] as $v){$vocabs[$v['machine_name']]=(int)$v['id'];$vById[(int)$v['id']]=$v['machine_name'];}
     foreach($snapshot['refs'] as $r){$refs[(int)$r['field_id']]=$r;}
@@ -132,7 +132,7 @@ function type_json_catalog(array $snapshot): array
             'required'=>(bool)$f['required_flag'],'public'=>(bool)$f['public_flag'],'weight'=>(int)$f['weight'],
             'options'=>field_options($f),'help_text'=>$f['help_text'],
             'target_type'=>$r?($byId[(int)$r['target_type_id']]??null):null,'multiple'=>$r?(bool)$r['multiple_flag']:false,
-            'display_position'=>field_display_position($snapshot['settings'],$id),'shared_key'=>field_shared_key($snapshot['settings'],$id),'group_included'=>field_group_included($snapshot['settings'],$id),'attached'=>field_attachment_enabled($snapshot['settings'],$id)];
+            'display_position'=>field_display_position($snapshot['settings'],$id),'shared_key'=>field_shared_key($snapshot['settings'],$id),'group_included'=>field_group_included($snapshot['settings'],$id),'attached'=>field_attachment_enabled($snapshot['settings'],$id),'editor_visible'=>field_editor_visible($snapshot['settings'],$f)];
     }
     foreach($snapshot['bindings'] as $b){
         $tid=(int)$b['type_id'];$vid=(int)$b['vocabulary_id'];$name=$byId[$tid];$v=$vById[$vid];
@@ -218,6 +218,7 @@ function type_json_apply(PDO $pdo,array $input,string $expected): array
             if(is_array($row['display']['group_standard']??null)){type_group_standard_save($pdo,$ids[$name],$row['display']['group_standard']);}
             else{type_metadata_save($pdo,$ids[$name],$row['display']['show_type'],$row['display']['show_date']);}
             type_taxonomy_editor_save($pdo,$ids[$name],$row['display']['taxonomy_editor']??true);
+            type_editor_standard_save($pdo,$ids[$name],$row['display']['editor_hidden_standard']??[]);
         }
         foreach($commonInput as $key=>$d){if($plan['common'][$key]||!isset(common_field_stored(site_settings())[$key])){common_field_store($pdo,$key,$d);}}
         $insert=$pdo->prepare('INSERT INTO cms_content_fields(type_id,machine_name,label,field_type,required_flag,public_flag,weight,options_json,help_text) VALUES(?,?,?,?,?,?,?,?,?)');
@@ -234,6 +235,7 @@ function type_json_apply(PDO $pdo,array $input,string $expected): array
                 field_group_save($pdo,$fieldId,$f['group_included']??true);
                 field_shared_save($pdo,$fieldId,$f['shared_key']??'');
                 field_attachment_save($pdo,$fieldId,$f['attached']??true);
+                field_editor_save($pdo,$fieldId,$f['required']||($f['editor_visible']??true));
                 if($f['target_type']!==null){$ref->execute([$fieldId,$ids[$f['target_type']],(int)$f['multiple']]);}
             }
             foreach($p['vocabularies'] as $v=>$new){if($new){$binding->execute([$id,$catalog['vocabs'][$v]]);
