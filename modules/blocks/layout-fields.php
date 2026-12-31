@@ -16,9 +16,9 @@ function layout_field_choices(array $standard,array $fields,array $settings,?int
         if(!$id||($typeId!==null&&(int)$f['type_id']!==$typeId)||empty($f['public_flag'])||!field_attachment_enabled($settings,$id)){continue;}
         $key=field_shared_key($settings,$id);
         if($key!==''){
-            $out['common']['c_'.$key]=['label'=>$f['label'],'kind'=>'material_common_field','body'=>$key,'show_title'=>true];
+            $out['common']['c_'.$key]=['label'=>$f['label'],'kind'=>'material_common_field','body'=>$key,'show_title'=>true,'field_id'=>$id,'position'=>field_display_position($settings,$id),'weight'=>(int)($f['weight']??10)];
         }else{
-            $out['typed']['f_'.$id]=['label'=>$f['label'],'display_label'=>$f['label'].($typeId===null?' · '.$f['type_label']:''),'kind'=>'material_field','body'=>(string)$id,'show_title'=>true];
+            $out['typed']['f_'.$id]=['label'=>$f['label'],'display_label'=>$f['label'].($typeId===null?' · '.$f['type_label']:''),'kind'=>'material_field','body'=>(string)$id,'show_title'=>true,'field_id'=>$id,'position'=>field_display_position($settings,$id),'weight'=>(int)($f['weight']??10)];
         }
     }
     return $out;
@@ -33,7 +33,7 @@ function layout_field_choices_for_target(string $scope,string $level,int $id,arr
 
 function layout_field_block_matches(array $block,array $field): bool
 {
-    return ($block['kind']??'')===$field['kind']&&(string)($block['body']??'')===$field['body'];
+    return ($block['kind']??'')===$field['kind']&&(in_array($field['kind'],layout_standard_field_map(),true)||(string)($block['body']??'')===$field['body']);
 }
 
 // Reuse an enabled definition, keeping its name and styles intact; otherwise
@@ -72,4 +72,148 @@ function layout_standard_exclude_rendered(array $standard,array $rendered): arra
 {
     foreach(layout_standard_field_map() as $key=>$kind){if(!empty($rendered[$kind])){$standard[$key]=false;}}
     return $standard;
+}
+
+// Field elements are configuration only: no cms_blocks or cms_block_placements rows.
+function layout_field_config_key(string $level='scope',int $id=0): string
+{
+    return 'field_elements_'.layout_key('material','active',$level,$id);
+}
+function layout_field_config(array $settings,string $level='scope',int $id=0): array
+{
+    $raw=json_decode($settings[layout_field_config_key($level,$id)]??'{}',true);
+    return is_array($raw)?$raw:[];
+}
+function layout_field_effective(array $settings,array $chain): array
+{
+    $out=[];
+    foreach(array_reverse($chain) as $target){
+        foreach(layout_field_config($settings,$target['level'],$target['id']) as $key=>$row){
+            if(is_array($row)&&in_array($row['mode']??'',['custom','hidden'],true)){
+                try{$next=layout_field_override($row,$key);if($next['mode']==='custom'&&isset($out[$key]['options'])){if(($next['options']['inherit_style']??true)!==false){$next['options']=block_effective_options($next['options'],$out[$key]['options']);}}$out[$key]=$next;}catch(InvalidArgumentException $e){continue;}
+            }
+        }
+    }
+    return $out;
+}
+function layout_field_override(array $raw,string $key): array
+{
+    $mode=$raw['mode']??'';
+    if($mode==='hidden'&&!in_array($key,['s_title','s_body'],true)){return ['mode'=>'hidden'];}
+    if($mode!=='custom'||!is_string($raw['region']??null)||!isset(region_registry()[$raw['region']])){throw new InvalidArgumentException('Проверьте режим и регион поля.');}
+    $weight=filter_var($raw['weight']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>-10000,'max_range'=>10000]]);
+    if($weight===false){throw new InvalidArgumentException('Недопустимый порядок поля.');}
+    $options=block_options($raw['options']??[]);
+    unset($options['group']);
+    return ['mode'=>'custom','region'=>$raw['region'],'weight'=>$weight,'show_title'=>!empty($raw['show_title']),'options'=>$options];
+}
+function layout_field_form_config(array $raw,array $choices,array $previous): array
+{
+    $known=array_merge(...array_values($choices?:[[]]));
+    if(array_diff_key($raw,$known)||array_diff_key($known,$raw)){throw new InvalidArgumentException('Состав полей изменился или форма передана не полностью. Откройте компоновку заново.');}
+    // Preserve settings for temporarily unavailable definitions.
+    $out=$previous;
+    foreach($raw as $key=>$row){
+        if(!is_array($row)){throw new InvalidArgumentException('Некорректные настройки поля.');}
+        if(($row['mode']??'')==='inherit'){unset($out[$key]);continue;}
+        $out[$key]=layout_field_override($row,$key);
+    }
+    return $out;
+}
+function layout_field_save(PDO $pdo,string $level,int $id,array $config): void
+{
+    $key=layout_field_config_key($level,$id);
+    if(!$config){$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute([$key]);}
+    else{theme_setting_set($pdo,$key,json_encode($config,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE));}
+}
+function layout_field_context_config(array $settings,array $context): array
+{
+    if(($context['scope']??'')!=='material'){return [];}
+    return layout_field_effective($settings,layout_chain('material',(int)($context['page_id']??$context['source']['row']['id']??0),(int)($context['type_id']??0)));
+}
+function layout_field_identity(array $field,array $settings): string
+{
+    $shared=field_shared_key($settings,(int)$field['id']);
+    return $shared!==''?'c_'.$shared:'f_'.$field['id'];
+}
+function layout_field_default(array $field,string $key,array $settings,string $mode): array
+{
+    $region='content';$weight=10;
+    if(str_starts_with($key,'s_')){
+        $region=in_array($key,['s_title','s_author_id','s_material_date','s_updated_at','s_status','s_type_label'],true)?'page_header':'content';
+        $weight=match($key){'s_title'=>-100,'s_summary'=>-80,'s_image_name'=>-60,'s_toc'=>-40,'s_body'=>0,default=>10};
+    }else{
+        $position=$field['position']??'legacy';
+        $region=match($position){'header'=>$mode==='blocks'?'page_header':'material_header','before'=>'content','sidebar'=>$mode==='blocks'?'right':'material_sidebar','after','legacy'=>$mode==='blocks'?'after_content':'material_body',default=>'content'};
+        $weight=(int)($field['weight']??10);
+    }
+    return ['mode'=>'inherit','region'=>$region,'weight'=>$weight,'show_title'=>$field['show_title'],'options'=>[]];
+}
+// Return direct virtual renderer rows and exclusions. Older blocks are left alone
+// unless the same identity has a new override. Public source is authoritative.
+function layout_field_virtual_plan(array $blocks,array $context,array $settings,array $config): array
+{
+    if(!empty($context['layout_direct_fields'])&&($context['layout_mode']??'')==='blocks'){
+        $present=[];foreach($blocks as $b){if(block_matches($b,$context)){$present[$b['kind']]=true;}}
+        $standard=type_group_standard_options($settings,(int)($context['type_id']??0));
+        foreach(layout_field_choices(standard_field_registry(),[],[])['standard'] as $key=>$choice){
+            if(isset($config[$key])||isset($present[$choice['kind']])){continue;}
+            if(in_array($key,['s_title','s_body'],true)||!empty($standard[substr($key,2)])){
+                if(in_array($key,['s_type_label','s_material_date'],true)&&isset($present['material_metadata'])){continue;}
+                $config[$key]=array_replace(layout_field_default($choice,$key,$settings,'blocks'),['mode'=>'custom']);
+            }
+        }
+    }
+    if(!$config){return [$blocks,[],[]];}
+    $choices=layout_field_choices(standard_field_registry(),[],[],null)['standard'];
+    $sourceFields=$context['source']['fields']??[];
+    $byId=[];
+    foreach($sourceFields as $field){
+        $key=layout_field_identity($field,$settings);$byId[(int)$field['id']]=$key;
+        $choices[$key]=['label'=>$field['label'],'kind'=>str_starts_with($key,'c_')?'material_common_field':'material_field','body'=>substr($key,2),'show_title'=>true,'id'=>(int)$field['id']];
+    }
+    $config=array_intersect_key($config,$choices);
+    if(!$config){return [$blocks,[],[]];}
+    $hidden=[];$hiddenStandard=[];$out=[];$styles=[];
+    // Inherit the matching group's presentation, or an old standalone field's style.
+    foreach($blocks as $block){
+        if(!block_matches($block,$context)){$out[]=$block;continue;}
+        $key=null;
+        foreach($choices as $k=>$choice){if(layout_field_block_matches($block,$choice)){$key=$k;break;}}
+        if(in_array($block['kind'],['material_field','material_common_field','material_subtitle'],true)){
+            $f=context_material_individual_field($block,$sourceFields,$settings);
+            if($f){$key=$byId[(int)$f['id']]??$key;}
+        }
+        $local=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
+        $effective=block_effective_options($local,block_library_style($settings,(int)$block['id']));
+        if($block['kind']==='material_fields'){
+            $group=$effective['group']??block_options($block['body']??'')['group']??null;
+            foreach(block_group_fields($sourceFields,$group) as $f){
+                $k=$byId[(int)$f['id']];$styles[$k]??=block_library_style_normalize($effective);
+            }
+        }
+        if($key!==null&&isset($config[$key])){
+            $styles[$key]=block_library_style_normalize($effective);
+            continue;
+        }
+        $out[]=$block;
+    }
+    foreach($config as $key=>$row){
+        $choice=$choices[$key];
+        if($row['mode']==='hidden'){
+            if(isset($choice['id'])){$hidden[$choice['id']]=true;}else{$hiddenStandard[]=$choice['kind'];}
+            continue;
+        }
+        $region=$row['region'];
+        // Internal material regions are unavailable in a full block layout.
+        if(($context['layout_mode']??'native')==='blocks'&&region_registry()[$region]['placement']==='material'){
+            $region=match($region){'material_header'=>'page_header','material_sidebar'=>'right',default=>'after_content'};
+        }
+        if(($context['layout_mode']??'')==='blocks'&&in_array($key,['s_title','s_body'],true)&&!in_array($region,['page_header','content','after_content','page_bottom'],true)){$region='content';}
+        $out[]=array_replace(block_definition_defaults(),placement_defaults(),$choice,[
+            'id'=>0,'placement_id'=>0,'block_enabled'=>1,'region'=>$region,'weight'=>$row['weight'],'show_title'=>$row['show_title'],
+            'options'=>block_effective_options($row['options'],$styles[$key]??[]),'field_element'=>$key]);
+    }
+    usort($out,static fn($a,$b)=>$a['weight']<=>$b['weight']);
+    return [$out,$hidden,$hiddenStandard];
 }

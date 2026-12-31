@@ -14,9 +14,11 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
     if($seo['noindex']){header('X-Robots-Tag: noindex, follow');}
     if($seoPublic){seo_redirect_duplicate($context,$seoSettings);}
     $analytics=analytics_prepare($seoPublic);
+    if($themed&&($context['scope']??'')==='material'){$context['material_field_overrides']=layout_field_context_config(site_settings(),$context);}
     $candidates=$themed?page_presentation_public_candidates($context):[];
     foreach($candidates as $layout){
         $context['layout_mode']=$layout['mode'];
+        $context['layout_direct_fields']=!empty($layout['direct_fields']);
         $context['layout_appearance']=$layout['appearance'];
         $context['layout_has_material_parts']=false;foreach($layout['rows'] as $r){if($r['kind']==='material_title'&&$r['enabled']&&$r['block_enabled']){$context['layout_has_material_parts']=true;break;}}
         $context['layout_has_alphabet']=false;foreach($layout['rows'] as $r){if($r['kind']==='alphabet'&&$r['enabled']&&$r['block_enabled']){$context['layout_has_alphabet']=true;break;}}
@@ -26,7 +28,7 @@ function page_start(string $title,bool $admin=false,array $context=[]): void
         if($layout['mode']==='blocks'&&!layout_render_complete($context['scope'],$renderedKinds)){
             if(page_presentation_is_preview()){page_presentation_preview_error('Обязательный блок не вывел содержимое. Проверьте компоновку.');}
             error_log('CMS layout fallback: mandatory content unavailable');
-            unset($context['layout_mode'],$context['layout_appearance'],$context['layout_has_alphabet'],$context['layout_has_material_parts']);
+            unset($context['layout_direct_fields'],$context['layout_mode'],$context['layout_appearance'],$context['layout_has_alphabet'],$context['layout_has_material_parts']);
             continue;
         }
         $columns=region_columns($regions);

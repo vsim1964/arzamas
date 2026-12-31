@@ -42,7 +42,7 @@ function render_context_block(array $block,array $context): void
     $source=$context['source'];$row=$source['row'];$id=(int)$row['id'];
     switch($kind){
         case 'material_title':
-            $tag=isset($context['layout_mode'])?'h1':'h2';echo '<'.$tag.' class="context-object-title">'.e($row['title']).'</'.$tag.'>';break;
+            $tag=isset($context['layout_mode'])||isset($block['field_element'])?'h1':'h2';echo '<'.$tag.' class="context-object-title">'.e($row['title']).'</'.$tag.'>';break;
         case 'material_summary':
             if(trim((string)($row['summary']??''))!==''){echo '<p class="excerpt">'.e($row['summary']).'</p>';}break;
         case 'material_type_label':

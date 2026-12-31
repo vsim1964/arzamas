@@ -27,12 +27,15 @@ try{
     catch(Throwable $e){$draft=$parent['layout']??layout_defaults();$error='Сохранённая конфигурация повреждена. Проверьте настройки перед сохранением.';}
     $back=layout_target_url($scope,$level,$id);
     $fieldChoices=$orphan?[]:layout_field_choices_for_target($scope,$level,$id,$settings);
+    $fieldLocal=$scope==='material'?layout_field_config($settings,$level,$id):[];
+    $fieldParent=$scope==='material'?layout_field_effective($settings,layout_parent_chain($scope,$level,$id)):[];
+    $originalDraft=$draft;
     $selectedBlock=material_id($_GET['block']??'');
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();$action=post_string('action');
         try{
             if($action==='request_reset'){
-                if($orphan||!$active){throw new InvalidArgumentException('Нет сохранённой компоновки для отмены.');}
+                if($orphan||(!$active&&!$fieldLocal)){throw new InvalidArgumentException('Нет сохранённой компоновки для отмены.');}
                 $confirmReset=true;
             }else{
             if($action==='delete_archive'){
@@ -50,24 +53,15 @@ try{
             if($orphan){throw new InvalidArgumentException('Объект удалён. Можно только удалить его настройки.');}
             if(!in_array($action,['save','add','preset','complete','copy_parent'],true)||post_string('form_complete')!=='1'){throw new InvalidArgumentException('Форма передана не полностью.');}
             $raw=$_POST['items']??[];if(!is_array($raw)){throw new InvalidArgumentException('Некорректные размещения.');}
+            if($scope==='material'){$fieldLocal=layout_field_form_config($_POST['field_elements']??[],$fieldChoices,$fieldLocal);}
             if($action==='add'){
                 $selection=post_string('add_block');$blockId=material_id($selection);$region=post_string('add_region');$b=null;$choice=null;
-                if(str_starts_with($selection,'field:')){
-                    $key=substr($selection,6);$choice=null;
-                    foreach($fieldChoices as $category){if(isset($category[$key])){$choice=$category[$key];break;}}
-                    if(!$choice||!isset($regions[$region])){throw new InvalidArgumentException('Выберите доступное публичное поле и регион.');}
-                    $draft=layout_normalize($scope,post_string('mode'),$raw,$library,array_key_exists('appearance',$_POST)?layout_appearance(['appearance'=>$_POST['appearance']]):layout_appearance($draft));
-                    if(layout_field_already_placed($raw,$library,$choice)){throw new InvalidArgumentException('Это поле уже есть в компоновке. Измените его регион, порядок или оформление.');}
-                    // Validate the current form before provisioning an unplaced definition.
-                    if(count($raw)>=100){throw new InvalidArgumentException('Достигнут предел размещений (100).');}
-                    $blockId=layout_field_library_block($choice,$library);
-                    $library=block_library_list();
-                }
                 if($selection==='builtin_material_toc'&&in_array($scope,['material','home'],true)&&isset($regions[$region])){
                     $blockId=material_toc_library_block();
                     $library=block_library_list();
                 }
                 foreach($library as $candidate){if((int)$candidate['id']===$blockId){$b=$candidate;break;}}
+                if($scope==='material'&&$b&&in_array($b['kind'],array_merge(array_values(layout_standard_field_map()),['material_field','material_common_field']),true)){throw new InvalidArgumentException('Поле уже доступно среди элементов компоновки.');}
                 if(!$b||!isset($regions[$region])){throw new InvalidArgumentException('Выберите блок и регион.');}
                 $weight=0;foreach($raw as $r){if(is_array($r)&&($r['region']??'')===$region){$weight=max($weight,(int)($r['weight']??0));}}
                 $raw[]=['block_id'=>$blockId,'region'=>$region,'weight'=>min(10000,$weight+10),'enabled'=>'1','show_title'=>($choice['show_title']??$b['show_title'])?'1':'0'];
@@ -75,9 +69,13 @@ try{
             $appearance=array_key_exists('appearance',$_POST)?layout_appearance(['appearance'=>$_POST['appearance']]):layout_appearance($draft);
             if(!in_array($action,['copy_parent','preset'],true)){
                 $draft=layout_normalize($scope,post_string('mode'),$raw,$library,$appearance);
+                if($scope==='material'&&$draft['mode']==='blocks'){
+                    $enabledKinds=[];foreach($draft['items'] as $item){foreach($library as $b){if($b['id']==$item['block_id']&&$b['enabled']&&$item['enabled']){$enabledKinds[]=$b['kind'];break;}}}
+                    if(!empty($originalDraft['direct_fields'])||!in_array('material_title',$enabledKinds,true)||!in_array('material_text',$enabledKinds,true)){$draft['direct_fields']=true;}
+                }
             }
             if($action==='save'){
-                layout_save_current(database(),$scope,$draft,$library,$level,$id);
+                layout_save_current(database(),$scope,$draft,$library,$level,$id,$scope==='material'?$fieldLocal:null,$scope!=='material'||$active||$loadArchive||$draft!==$originalDraft);
                 redirect($back.'&saved=1');
             }
             if($action==='copy_parent'){
@@ -86,7 +84,7 @@ try{
             }
             if(in_array($action,['preset','complete'],true)){
                 $pdo=database();$pdo->beginTransaction();
-                try{$draft=$action==='preset'?layout_with_appearance(layout_preset($scope,$library),$appearance):page_presentation_complete($scope,$draft,$library);$pdo->commit();}
+                try{$draft=$action==='preset'?layout_with_appearance(layout_preset($scope,$library,true),$appearance):page_presentation_complete($scope,$draft,$library);$pdo->commit();}
                 catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
                 $library=block_library_list();
                 $editorNotice='Настройки в редакторе обновлены. Сайт не изменён.';
@@ -114,11 +112,11 @@ page_start('Конструктор компоновок',true);
 <p>Сейчас действует: <strong><?= e($currentLabel) ?></strong>.</p>
 <?php if($orphan): ?><p class="notice error">Объект удалён. Настройки можно удалить, чтобы освободить используемые блоки.</p><form method="post"><?= csrf_field() ?><button class="danger" name="action" value="reset">Удалить оставшиеся настройки</button></form></section><?php page_end();return;endif; ?>
 <?php if($active&&!$local): ?><p class="notice error">Сохранённая компоновка этого уровня непригодна. Сайт использует указанный выше вариант. Исправьте настройки или отмените сохранённую компоновку.</p><?php endif; ?>
-<?php if(!$active): ?><p><?= $parent?'При открытии редактор заполняется действующей вышестоящей компоновкой.':'Пока используется разметка и обычные размещения, заданные CMS и темой.' ?> Если нажать «Сохранить компоновку», будет создана <?= e(mb_strtolower(layout_local_label($level),'UTF-8')) ?>.<?php if($level!=='scope'): ?> Последующие изменения вышестоящей компоновки не изменят её размещения.<?php endif; ?></p><?php endif; ?>
+<?php if(!$active): ?><p><?= $parent?'При открытии редактор заполняется действующей вышестоящей компоновкой.':'Пока используется разметка и обычные размещения, заданные CMS и темой.' ?> Если изменить расположение блоков и нажать «Сохранить компоновку», будет создана <?= e(mb_strtolower(layout_local_label($level),'UTF-8')) ?>.<?php if($level!=='scope'): ?> Последующие изменения вышестоящей компоновки не изменят её размещения.<?php endif; ?></p><?php endif; ?>
 <?php if($active): ?><p>Изменения размещения и оформления вступят в силу после нажатия «Сохранить компоновку». Содержимое и общее оформление блоков меняются в библиотеке. Индивидуальные параметры оформления имеют приоритет.</p><?php endif; ?>
 <?php if($archive): ?><p class="notice">Сохранены прежние неопубликованные настройки. <a href="<?= e(url($back.'&archive=1')) ?>">Открыть архив прежних настроек</a>. Они не действуют на сайте, пока вы явно не сохраните компоновку.</p><details><summary>Удалить архив прежних настроек</summary><form method="post"><?= csrf_field() ?><label class="checkbox-label"><input type="checkbox" required name="confirm_archive" value="1"> Удалить только архив, не меняя действующую компоновку</label><button class="danger" name="action" value="delete_archive">Удалить архив</button></form></details><?php endif; ?>
 <?php if($loadArchive): ?><p class="notice">Вы редактируете настройки из архива. <a href="<?= e(url($back)) ?>">Вернуться к действующей компоновке</a>.</p><?php endif; ?>
-<?php if($active): ?>
+<?php if($active||$fieldLocal): ?>
 <?php if($confirmReset): ?><p class="notice">Отменить сохранённую компоновку этого уровня? Сразу начнёт действовать: <strong><?= e($parentLabel) ?></strong>. Материалы, блоки и отдельный архив прежних настроек останутся.</p><form method="post" class="form-actions"><?= csrf_field() ?><input type="hidden" name="confirm_reset" value="1"><button class="danger" name="action" value="reset">Подтвердить возврат</button><a href="<?= e(url($back)) ?>">Отмена</a></form>
 <?php else: ?><p>После возврата расположение блоков будет определяться вариантом «<?= e($parentLabel) ?>».</p><form method="post"><?= csrf_field() ?><button class="secondary" name="action" value="request_reset"><?= e($resetLabel) ?></button></form><?php endif; ?>
 <?php endif; ?>
@@ -138,12 +136,49 @@ page_start('Конструктор компоновок',true);
 <section class="panel"><h2><?= e($label) ?> — изменение компоновки</h2><label for="mode">Режим содержимого</label><select id="mode" name="mode"><?php foreach($modes as $k=>$modeLabel): ?><option value="<?= e($k) ?>"<?= $draft['mode']===$k?' selected':'' ?>><?= e($modeLabel) ?></option><?php endforeach; ?></select>
 <label for="appearance">Оформление компоновки</label><select id="appearance" name="appearance"><?php foreach(layout_appearances() as $appearance=>$appearanceLabel): ?><option value="<?= e($appearance) ?>"<?= layout_appearance($draft)===$appearance?' selected':'' ?>><?= e($appearanceLabel) ?></option><?php endforeach; ?></select>
 <p class="muted">Единая область объединяет заголовок, центральную и боковые колонки и блоки после содержимого. Шапка, навигация, область под колонками и подвал остаются отдельно. Режим содержимого, места и индивидуальные стили блоков не меняются. Самостоятельный полноэкранный лонгрид сохраняет собственное оформление.</p>
-<p>Переместите блок, выбрав другой регион. Порядок задаётся числом: меньшее значение выводится раньше. Отметка «Удалить» убирает только размещение из компоновки при сохранении.</p>
+<p>Переместите элемент, выбрав другой регион. Порядок задаётся числом: меньшее значение выводится раньше. Отметка «Удалить» убирает только размещение из компоновки при сохранении.</p>
+<?php if($fieldChoices): ?><p>Стандартные, общие и типовые публичные поля уже доступны ниже. Наследуемое поле сохраняет прежний групповой вывод. При изменении региона, порядка или оформления включается индивидуальный вывод; повторов не будет. «Наследовать» отменяет индивидуальную настройку этого уровня.</p><?php endif; ?>
 <div class="layout-editor-grid">
-<?php foreach($regions as $code=>$region): ?>
+<?php
+$fieldTiles=[];
+$groupDefaults=[];
+foreach($fieldChoices as $category=>$choices){foreach($choices as $key=>$field){
+    $default=layout_field_default($field,$key,$settings,$draft['mode']);
+    $fid=$field['field_id']??0;
+    $groupStyle=[];
+    foreach($draft['items'] as $old){
+        $b=$byId[$old['block_id']]??null;
+        if(!$b||!$old['enabled']||!$b['enabled']||$b['kind']!=='material_fields'||!$fid){continue;}
+        $opt=block_effective_options($old['options']??[],block_library_style($settings,(int)$b['id']));
+        $group=$opt['group']??block_options($b['body'])['group']??null;
+        $selected=block_group_fields([['id'=>$fid,'weight'=>$default['weight']]],$group);
+        if($selected){
+            $groupStyle=block_library_style_normalize($opt);
+            if(($field['position']??'legacy')==='legacy'){
+                $default['region']=$old['region'];$default['weight']=$selected[0]['weight'];
+                $default['show_title']=empty($selected[0]['hide_label']);
+            }
+            break;
+        }
+    }
+    $default['options']=$groupStyle;
+    foreach($draft['items'] as $old){$b=$byId[$old['block_id']]??null;if($b&&$old['enabled']&&$b['enabled']&&layout_field_block_matches($b,$field)){
+        $default=array_replace($default,['region'=>$old['region'],'weight'=>$old['weight'],'show_title'=>$old['show_title'],'options'=>$old['options']??[]]);break;
+    }}
+    $inherited=$fieldParent[$key]??[];
+    $row=$fieldLocal[$key]??(['mode'=>'inherit']+array_replace($default,$inherited));
+    $tile=array_replace($default,$row);
+    $tile['mode']=$fieldLocal[$key]['mode']??'inherit';
+    $fieldTiles[$tile['region']][]=[$category,$key,$field,$tile,$inherited+['options'=>$default['options']]];
+}}
+foreach($fieldTiles as &$tiles){usort($tiles,static fn($a,$b)=>$a[3]['weight']<=>$b[3]['weight']);}unset($tiles);
+$editorRegions=$scope==='material'?region_registry():$regions;
+?>
+<?php foreach($editorRegions as $code=>$region): ?>
 <section class="layout-editor-region layout-editor-<?= e($code) ?>"><h3><?= e($region['label']) ?></h3>
 <?php $found=false;$sorted=$draft['items'];uasort($sorted,static fn($a,$b)=>$a['weight']<=>$b['weight']);foreach($sorted as $i=>$r):if($r['region']!==$code){continue;}$found=true;$b=$byId[$r['block_id']]??null;$prefix='items['.$i.']'; ?>
-<div class="layout-editor-item"><strong><?= e($b['label']??('Удалённый блок №'.$r['block_id'])) ?></strong><?php if($b): ?><small><?= e(layout_placement_explanation($scope,$level,$id,$r,$b,$settings)) ?></small><?php endif; ?>
+<?php $legacyField=$scope==='material'&&$b&&in_array($b['kind'],array_merge(array_values(layout_standard_field_map()),['material_field','material_common_field']),true); ?>
+<div class="layout-editor-item"><?php if($legacyField): ?><details><summary>Прежнее размещение — <?= e($b['label']) ?></summary><p class="muted">Сохранено для совместимости. Индивидуальная настройка поля имеет приоритет.</p><?php endif; ?><strong><?= e($b['label']??('Удалённый блок №'.$r['block_id'])) ?></strong><?php if($b): ?><small><?= e(layout_placement_explanation($scope,$level,$id,$r,$b,$settings)) ?></small><?php endif; ?>
 <?php if($b): ?>
 <a href="<?= e(url('admin/block-edit.php?id='.$b['id'])) ?>" target="_blank" rel="noopener">Блок и его общее оформление ↗</a>
 <?php $group=$b['kind']==='material_fields';
@@ -154,19 +189,28 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,($group?
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[enabled]') ?>" value="1"<?= $r['enabled']?' checked':'' ?>> Включён</label>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $r['show_title']?' checked':'' ?>> Показывать название блока</label>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[remove]') ?>" value="1"> Удалить размещение</label>
+<?php if($legacyField): ?></details><?php endif; ?></div>
+<?php endforeach; ?>
+<?php foreach($fieldTiles[$code]??[] as [$category,$key,$field,$tile,$inherited]): $found=true;$prefix='field_elements['.$key.']'; ?>
+<div class="layout-editor-item layout-field-element" data-field-element="<?= e($key) ?>">
+<strong><?= e($field['display_label']??$field['label']) ?></strong>
+<small><?= e(['standard'=>'Стандартное поле','common'=>'Общее поле','typed'=>'Поле типа материала'][$category]) ?> · <?= $tile['mode']==='inherit'?'Наследуемый вывод':'Индивидуальная настройка' ?></small>
+<label>Вывод<select name="<?= e($prefix.'[mode]') ?>" data-field-mode><option value="inherit"<?= $tile['mode']==='inherit'?' selected':'' ?>>Наследовать (группа или вышестоящая компоновка)</option><option value="custom"<?= $tile['mode']==='custom'?' selected':'' ?>>Индивидуально</option><?php if(!in_array($key,['s_title','s_body'],true)): ?><option value="hidden"<?= $tile['mode']==='hidden'?' selected':'' ?>>Не выводить</option><?php endif; ?></select></label>
+<label>Регион<select name="<?= e($prefix.'[region]') ?>" data-field-custom><?php foreach($editorRegions as $k=>$def): ?><option value="<?= e($k) ?>"<?= $k===$tile['region']?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></select></label>
+<label>Порядок<input type="number" min="-10000" max="10000" required name="<?= e($prefix.'[weight]') ?>" value="<?= e($tile['weight']) ?>" data-field-custom></label>
+<label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $tile['show_title']?' checked':'' ?> data-field-custom> Показывать название поля</label>
+<?php block_options_editor($prefix.'[options]',$fieldLocal[$key]['options']??[],false,false,$inherited['options']??$tile['options']??[]); ?>
 </div>
 <?php endforeach; ?>
-<?php if(!$found): ?><p class="muted">Нет блоков.</p><?php endif; ?>
+<?php if(!$found): ?><p class="muted">Нет элементов.</p><?php endif; ?>
 <?php if($code==='content'): ?><div class="layout-native-marker">В режиме «Основное содержимое + блоки» здесь выводится встроенное содержимое страницы.</div><?php endif; ?>
 </section><?php endforeach; ?>
 </div></section>
-<section class="panel"><h2>Добавить поле или блок</h2>
-<?php if($fieldChoices): ?><p>Выберите поле напрямую. Для него доступны те же индивидуальные настройки, что и для блока. При выводе отдельного поля автоматический вывод этого значения уступает ему место.</p><?php endif; ?>
-<label for="add_block">Поле или блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option>
-<?php foreach(['standard'=>'Стандартные поля','common'=>'Общие поля','typed'=>'Поля типа материала'] as $category=>$title): if(empty($fieldChoices[$category])){continue;} ?>
-<optgroup label="<?= e($title) ?>"><?php foreach($fieldChoices[$category] as $key=>$field): ?><option value="<?= e('field:'.$key) ?>"><?= e($field['display_label']??$field['label']) ?></option><?php endforeach; ?></optgroup>
-<?php endforeach; ?>
-<optgroup label="Библиотека блоков"><?php if($scope==='home'&&!array_filter($library,static fn($b)=>$b['kind']==='material_toc'&&!empty($b['enabled']))): ?><option value="builtin_material_toc">Оглавление материала (создать автоматически)</option><?php endif; ?><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></optgroup></select>
+<section class="panel"><h2>Добавить блок</h2>
+<label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option>
+<optgroup label="Библиотека блоков"><?php if($scope==='home'&&!array_filter($library,static fn($b)=>$b['kind']==='material_toc'&&!empty($b['enabled']))): ?><option value="builtin_material_toc">Оглавление материала (создать автоматически)</option><?php endif; ?><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)||($scope==='material'&&in_array($b['kind'],array_merge(array_values(layout_standard_field_map()),['material_field','material_common_field']),true))){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></optgroup></select>
 <label for="add_region">Регион</label><select id="add_region" name="add_region"><?php foreach($regions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select><button name="action" value="add">Добавить в компоновку</button></section>
 <input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить компоновку</button><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">К настройкам страницы</a></div></form>
-<?php block_options_assets(); page_end(); ?>
+<?php block_options_assets(); ?>
+<script src="<?= e(url('assets/js/layout-field-elements.js?v='.CMS_VERSION)) ?>" defer></script>
+<?php page_end(); ?>

@@ -105,3 +105,28 @@ $row=$source['row'];$type=$source['type'];$fields=$source['fields'];$terms=[];$r
 ob_start();require CMS_ROOT.'/themes/base/templates/material.php';$native=ob_get_clean();
 check(!str_contains($native,'SUMMARY')&&!str_contains($native,'AUTHOR-ONLY-ONCE')&&str_contains($native,'BODY')&&str_contains($native,'OTHER-GROUP-FIELD'),'native template yields only explicitly rendered fields');
 unset($GLOBALS['cms_page_layout']);
+
+$settings[layout_field_config_key()]=json_encode(['c_'.$shared=>['mode'=>'custom','region'=>'right','weight'=>-10,'show_title'=>false,'options'=>['style'=>['color'=>'#112233']]]]);
+$settings[layout_field_config_key('type',1)]=json_encode(['c_'.$shared=>['mode'=>'custom','region'=>'left','weight'=>-20,'show_title'=>true,'options'=>['style'=>['font-weight'=>'bold']]]]);
+$effective=layout_field_context_config($settings,$context);
+check($effective['c_'.$shared]['region']==='left'&&$effective['c_'.$shared]['options']['style']===['color'=>'#112233','font-weight'=>'bold'],'field elements inherit from scope and override individual properties at type');
+$countsBefore=$pdo->query('SELECT COUNT(*) FROM cms_blocks')->fetchColumn();
+$claimed=[];$rendered=[];
+$regions=prepare_public_regions($context,array_merge([$group],$rows),$rendered,placedFieldIds:$claimed);
+check(str_contains($regions['left'],'AUTHOR-ONLY-ONCE')&&substr_count(implode('',$regions),'AUTHOR-ONLY-ONCE')===1&&str_contains($regions['left'],'data-field-element="c_'.$shared.'"'),'direct field overrides old renderer and automatic group without duplicate');
+check($pdo->query('SELECT COUNT(*) FROM cms_blocks')->fetchColumn()===$countsBefore,'virtual field never creates library records');
+check(str_contains($regions['after_content'],'OTHER-GROUP-FIELD'),'direct override preserves remaining group');
+$settings[layout_field_config_key('page',7)]=json_encode(['c_'.$shared=>['mode'=>'hidden'],'s_summary'=>['mode'=>'custom','region'=>'right','weight'=>5,'show_title'=>false,'options'=>[]]]);
+$claimed=[];$rendered=[];
+$regions=prepare_public_regions($context,array_merge([$group],$rows,[$summary]),$rendered,placedFieldIds:$claimed);
+check(!str_contains(implode('',$regions),'AUTHOR-ONLY-ONCE')&&isset($claimed[10]),'page hide excludes inherited and legacy renderer and group');
+check(substr_count($regions['right'],'SUMMARY')===1&&isset($rendered['material_summary']),'standard direct element overrides legacy standard renderer');
+$choices=layout_field_choices(standard_field_registry(),[['id'=>10,'type_id'=>1,'label'=>'Автор материала','type_label'=>'Понятие','public_flag'=>1]],$settings,1);
+$raw=[];foreach($choices as $category){foreach($category as $key=>$choice){$raw[$key]=['mode'=>'inherit'];}}
+check(layout_field_form_config($raw,$choices,['c_'.$shared=>$effective['c_'.$shared]])===[],'inherit removes local configuration without creating a block');
+try{layout_field_form_config([], $choices,[]);check(false,'incomplete submission');}catch(InvalidArgumentException $e){check(true,'incomplete submission rejected');}
+$full=$context;$full['layout_mode']='blocks';$full['layout_direct_fields']=true;$full['material_field_overrides']=[];
+$rendered=[];$regions=prepare_public_regions($full,[$group],$rendered);
+check(layout_render_complete('material',$rendered)&&str_contains(implode('',$regions),'TITLE')&&str_contains(implode('',$regions),'BODY'),'full direct layout supplies required title and body without library blocks');
+layout_validate_active('material',['mode'=>'blocks','items'=>[],'direct_fields'=>true],[]);
+check(true,'new full layout accepts direct required fields');

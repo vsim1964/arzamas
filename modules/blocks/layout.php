@@ -187,7 +187,7 @@ function layout_validate_active(string $scope,array $layout,array $library): voi
     }
     if($layout['mode']==='blocks'){
         foreach(layout_required_for_counts($scope,$counts) as $kind){
-            if(($counts[$kind]??0)!==1){throw new InvalidArgumentException('Нужен ровно один включённый блок «'.block_kinds()[$kind].'».');}
+            if(($counts[$kind]??0)!==1&&!($scope==='material'&&!empty($layout['direct_fields'])&&empty($counts[$kind]))){throw new InvalidArgumentException('Нужен ровно один включённый блок «'.block_kinds()[$kind].'».');}
         }
     }
 }
@@ -216,7 +216,7 @@ function layout_reference_counts(array $settings): array
 }
 function layout_block_referenced(int $id): bool{return !empty(layout_reference_counts(site_settings())[$id]);}
 
-function layout_preset(string $scope,array $library): array
+function layout_preset(string $scope,array $library,bool $direct=false): array
 {
     // Explicit administrator action; no automatic public changes.
     $mode=isset(layout_modes($scope)['blocks'])?'blocks':'native';
@@ -234,6 +234,7 @@ function layout_preset(string $scope,array $library): array
     }
     $items=[];
     foreach($spec as [$kind,$region,$weight]){
+        if($scope==='material'&&$direct&&in_array($kind,layout_standard_field_map(),true)){continue;}
         $id=0;
         foreach($library as $b){if($b['kind']===$kind&&$b['enabled']){$id=(int)$b['id'];break;}}
         if(!$id){
@@ -242,7 +243,7 @@ function layout_preset(string $scope,array $library): array
         }
         $items[]=['block_id'=>$id,'region'=>$region,'weight'=>$weight,'enabled'=>true,'show_title'=>false];
     }
-    return ['mode'=>$mode,'items'=>$items];
+    return ['mode'=>$mode,'items'=>$items]+($scope==='material'&&$direct?['direct_fields'=>true]:[]);
 }
 function layout_candidate_rows(array $candidate,array $library): array
 {
@@ -252,7 +253,7 @@ function layout_candidate_rows(array $candidate,array $library): array
         $rows[]=array_replace($b,placement_defaults(),$r,['id'=>$b['id'],'block_enabled'=>$b['enabled'],'placement_id'=>0,'layout_position'=>$i+1]);
     }
     usort($rows,static fn($a,$b)=>[$a['weight'],$a['layout_position']]<=>[$b['weight'],$b['layout_position']]);
-    return ['mode'=>$layout['mode'],'appearance'=>layout_appearance($layout),'rows'=>$rows,'level'=>$candidate['level'],'id'=>$candidate['id']];
+    return ['mode'=>$layout['mode'],'appearance'=>layout_appearance($layout),'rows'=>$rows,'direct_fields'=>!empty($layout['direct_fields']),'level'=>$candidate['level'],'id'=>$candidate['id']];
 }
 function layout_resolve_candidates(array $context): array
 {
@@ -296,13 +297,14 @@ function layout_has_archive(array $settings,string $scope,string $level='scope',
     try{return $a===''||layout_decode($d)!==layout_decode($a);}
     catch(Throwable $e){return true;}
 }
-function layout_save_current(PDO $pdo,string $scope,array $layout,array $library,string $level='scope',int $id=0): void
+function layout_save_current(PDO $pdo,string $scope,array $layout,array $library,string $level='scope',int $id=0,?array $fields=null,bool $saveBlocks=true): void
 {
-    layout_validate_active($scope,$layout,$library);
+    if($saveBlocks){layout_validate_active($scope,$layout,$library);}
     $pdo->beginTransaction();
     try{
-        layout_clear_identical_archive($pdo,$scope,$level,$id);
-        layout_save($pdo,$scope,'active',$layout,$level,$id);
+        if($saveBlocks){layout_clear_identical_archive($pdo,$scope,$level,$id);
+        layout_save($pdo,$scope,'active',$layout,$level,$id);}
+        if($scope==='material'&&$fields!==null){layout_field_save($pdo,$level,$id,$fields);}
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }
@@ -321,6 +323,7 @@ function layout_reset_current(PDO $pdo,string $scope,string $level,int $id): voi
     try{
         layout_clear_identical_archive($pdo,$scope,$level,$id);
         theme_setting_set($pdo,layout_key($scope,'active',$level,$id),'');
+        if($scope==='material'){layout_field_save($pdo,$level,$id,[]);}
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }

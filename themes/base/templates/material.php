@@ -5,6 +5,8 @@ $additionalImage=material_sidebar_image((int)$row['id']);
 $fieldSettings=site_settings();
 $placedFieldIds=$context['material_explicit_field_ids']??$GLOBALS['cms_page_layout']['material_explicit_field_ids']??[];
 $fieldGroups=field_display_groups(field_group_filter(field_exclude_placed($fields,$placedFieldIds),$fieldSettings),$fieldSettings);
+$rendered=$GLOBALS['cms_page_layout']['rendered_kinds']??[];
+$overrides=$GLOBALS['cms_page_layout']['context']['material_field_overrides']??[];
 $standard=type_group_standard_options($fieldSettings,(int)($type['id']??0));
 if(isset($GLOBALS['cms_page_layout']['layout_mode'])){
     $rendered=$GLOBALS['cms_page_layout']['rendered_kinds']??[];
@@ -14,6 +16,10 @@ if(isset($GLOBALS['cms_page_layout']['layout_mode'])){
         if($metadata['show_type']){$standard['type_label']=false;}
         if($metadata['show_date']){$standard['material_date']=false;}
     }
+}
+foreach(layout_standard_field_map() as $key=>$kind){
+    $override=$overrides['s_'.$key]??null;
+    if($override&&($override['mode']==='hidden'||!empty($rendered[$kind]))){$standard[$key]=false;}
 }
 $hasSidebar=!empty($articleRegions['material_sidebar'])||!empty($fieldGroups['sidebar']);
 $fieldParagraphs=theme_render_option('field_paragraphs');

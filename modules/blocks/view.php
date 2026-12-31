@@ -75,7 +75,10 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
     }catch(Throwable $error){error_log('CMS blocks: '.get_class($error));return $regions;}
     $fieldContext=$context;
     if(($context['source']['kind']??null)==='material'){
-        [$blocks,$placedFieldIds]=field_independent_block_plan($blocks,$context,$fieldSettings,$settings);
+        $overrides=$context['material_field_overrides']??layout_field_context_config($fieldSettings,$context);
+        [$blocks,$hidden,$hiddenStandard]=layout_field_virtual_plan($blocks,$context,$fieldSettings,$overrides);
+        [$blocks,$claimed]=field_independent_block_plan($blocks,$context,$fieldSettings,$settings);
+        $placedFieldIds=$hidden+$claimed;
         $context['material_explicit_field_ids']=$placedFieldIds;
         $allFields=field_exclude_placed($context['source']['fields']??[],$placedFieldIds);
         $fieldContext['source']['fields']=$allFields;
@@ -91,14 +94,14 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             }
         }
         $fieldContext['group_settings']=$fieldSettings;
-        $fieldContext['group_standard_placed']=array_values(array_map(static fn($b)=>$b['kind'],array_filter($blocks,static fn($b)=>block_matches($b,$context))));
+        $fieldContext['group_standard_placed']=array_merge($hiddenStandard,array_values(array_map(static fn($b)=>$b['kind'],array_filter($blocks,static fn($b)=>block_matches($b,$context)))));
 
     }
     $catalog=null;$types=null;$standardRendered=[];
     foreach($blocks as $block){
         if(!block_matches($block,$context)){continue;}
         $standardKind=in_array($block['kind'],layout_standard_field_map(),true);
-        if($placements!==null&&$standardKind&&isset($standardRendered[$block['kind']])){continue;}
+        if(($placements!==null||!empty($overrides))&&$standardKind&&isset($standardRendered[$block['kind']])){continue;}
         $level=ob_get_level();ob_start();
         try{
             $localOptions=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);

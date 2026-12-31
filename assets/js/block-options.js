@@ -175,7 +175,7 @@
         node(actions,'button','Применить');
         const cancel=node(actions,'button','Отмена'); cancel.type='button';cancel.className='secondary';
         cancel.onclick=()=>dialog.close();
-        form.onsubmit=e=>{e.preventDefault();apply();input.value=JSON.stringify(settings);refresh();dialog.close();};
+        form.onsubmit=e=>{e.preventDefault();apply();input.value=JSON.stringify(settings);input.dispatchEvent(new Event("change",{bubbles:true}));refresh();dialog.close();};
         node(form,'small','После применения сохраните основную форму.');
         dialog.showModal();
       };
