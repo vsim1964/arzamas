@@ -29,6 +29,7 @@ try{
     $fieldChoices=$orphan?[]:layout_field_choices_for_target($scope,$level,$id,$settings);
     $fieldLocal=$scope==='material'?layout_field_config($settings,$level,$id):[];
     $fieldParent=$scope==='material'?layout_field_effective($settings,layout_parent_chain($scope,$level,$id)):[];
+    $fieldOriginal=$fieldLocal;
     $originalDraft=$draft;
     $selectedBlock=material_id($_GET['block']??'');
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
@@ -51,9 +52,47 @@ try{
                 redirect($orphan?'admin/pages.php?kind='.$scope:$back.'&saved=1');
             }
             if($orphan){throw new InvalidArgumentException('Объект удалён. Можно только удалить его настройки.');}
-            if(!in_array($action,['save','add','preset','complete','copy_parent'],true)||post_string('form_complete')!=='1'){throw new InvalidArgumentException('Форма передана не полностью.');}
+            if(!in_array($action,['save','add','add_field','field_group','field_inherit','field_hide','preset','complete','copy_parent'],true)||post_string('form_complete')!=='1'){throw new InvalidArgumentException('Форма передана не полностью.');}
             $raw=$_POST['items']??[];if(!is_array($raw)){throw new InvalidArgumentException('Некорректные размещения.');}
-            if($scope==='material'){$fieldLocal=layout_field_form_config($_POST['field_elements']??[],$fieldChoices,$fieldLocal);}
+            if($scope==='material'){
+                $rawFields=$_POST['field_elements']??[];
+                if(!is_array($rawFields)){throw new InvalidArgumentException('Некорректные размещения полей.');}
+                $fieldLocal=layout_field_placement_form($rawFields,$fieldChoices,$fieldLocal,$fieldParent);
+                $known=array_merge(...array_values($fieldChoices?:[[]]));$byLibrary=array_column($library,null,'id');
+                foreach($rawFields as $key=>$row){
+                    if(empty($row['remove'])){continue;}
+                    foreach($raw as &$old){$b=$byLibrary[material_id($old['block_id']??'')]??null;
+                        if($b&&layout_field_editor_legacy_match($b,$known[$key],$settings)){$old['remove']='1';}
+                    }unset($old);
+                }
+            }
+            if(in_array($action,['add_field','field_group','field_inherit','field_hide'],true)){
+                $key=post_string('add_field');$known=array_merge(...array_values($fieldChoices?:[[]]));
+                if($scope!=='material'||!isset($known[$key])){throw new InvalidArgumentException('Выберите доступное поле.');}
+                if($action==='add_field'){
+                    $fieldLocal=layout_field_add_placement($fieldChoices,$fieldParent,$fieldLocal,$key,post_string('add_field_region'),$settings,post_string('mode'));
+                    // Converting an old direct block placement keeps the library definition.
+                    $byLibrary=array_column($library,null,'id');
+                    foreach($raw as &$old){
+                        $b=$byLibrary[material_id($old['block_id']??'')]??null;
+                        if($b&&layout_field_editor_legacy_match($b,$known[$key],$settings)){
+                            if(!empty($old['enabled'])&&empty($old['remove'])){
+                                $fieldLocal[$key]['options']=block_effective_options(block_options($old['options']??[]),block_library_style($settings,(int)$b['id']));
+                                $fieldLocal[$key]['show_title']=!empty($old['show_title']);
+                            }
+                            $old['remove']='1';
+                        }
+                    }unset($old);
+                }elseif($action==='field_group'){
+                    if(isset($fieldParent[$key])){$fieldLocal[$key]=['mode'=>'group'];}else{unset($fieldLocal[$key]);}
+                    $byLibrary=array_column($library,null,'id');
+                    foreach($raw as &$old){$b=$byLibrary[material_id($old['block_id']??'')]??null;
+                        if($b&&layout_field_editor_legacy_match($b,$known[$key],$settings)){$old['remove']='1';}
+                    }unset($old);
+                }
+                elseif($action==='field_hide'){$fieldLocal[$key]=layout_field_override(['mode'=>'hidden'],$key);}
+                else{unset($fieldLocal[$key]);}
+            }
             if($action==='add'){
                 $selection=post_string('add_block');$blockId=material_id($selection);$region=post_string('add_region');$b=null;$choice=null;
                 if($selection==='builtin_material_toc'&&in_array($scope,['material','home'],true)&&isset($regions[$region])){
@@ -137,12 +176,14 @@ page_start('Конструктор компоновок',true);
 <label for="appearance">Оформление компоновки</label><select id="appearance" name="appearance"><?php foreach(layout_appearances() as $appearance=>$appearanceLabel): ?><option value="<?= e($appearance) ?>"<?= layout_appearance($draft)===$appearance?' selected':'' ?>><?= e($appearanceLabel) ?></option><?php endforeach; ?></select>
 <p class="muted">Единая область объединяет заголовок, центральную и боковые колонки и блоки после содержимого. Шапка, навигация, область под колонками и подвал остаются отдельно. Режим содержимого, места и индивидуальные стили блоков не меняются. Самостоятельный полноэкранный лонгрид сохраняет собственное оформление.</p>
 <p>Переместите элемент, выбрав другой регион. Порядок задаётся числом: меньшее значение выводится раньше. Отметка «Удалить» убирает только размещение из компоновки при сохранении.</p>
-<?php if($fieldChoices): ?><p>Стандартные, общие и типовые публичные поля уже доступны ниже. Наследуемое поле сохраняет прежний групповой вывод. При изменении региона, порядка или оформления включается индивидуальный вывод; повторов не будет. «Наследовать» отменяет индивидуальную настройку этого уровня.</p><?php endif; ?>
+<?php if($fieldChoices): ?><p>В компоновке показаны только размещённые поля и блоки. Остальные поля доступны в списке «Добавить поле». Удаление размещения возвращает обычный групповой вывод, не удаляя данных поля. Чтобы отключить публичный вывод поля, выберите «Не выводить».</p><?php endif; ?>
 <div class="layout-editor-grid">
 <?php
 $fieldTiles=[];
-$groupDefaults=[];
+$placedFields=layout_field_placed($fieldChoices,$fieldParent,$fieldLocal);
+$effectiveFields=layout_field_merge($fieldParent,$fieldLocal);
 foreach($fieldChoices as $category=>$choices){foreach($choices as $key=>$field){
+    if(!isset($placedFields[$key])){continue;}
     $default=layout_field_default($field,$key,$settings,$draft['mode']);
     $fid=$field['field_id']??0;
     $groupStyle=[];
@@ -162,11 +203,11 @@ foreach($fieldChoices as $category=>$choices){foreach($choices as $key=>$field){
         }
     }
     $default['options']=$groupStyle;
-    foreach($draft['items'] as $old){$b=$byId[$old['block_id']]??null;if($b&&$old['enabled']&&$b['enabled']&&layout_field_block_matches($b,$field)){
+    foreach($draft['items'] as $old){$b=$byId[$old['block_id']]??null;if($b&&$old['enabled']&&$b['enabled']&&layout_field_editor_legacy_match($b,$field,$settings)){
         $default=array_replace($default,['region'=>$old['region'],'weight'=>$old['weight'],'show_title'=>$old['show_title'],'options'=>$old['options']??[]]);break;
     }}
     $inherited=$fieldParent[$key]??[];
-    $row=$fieldLocal[$key]??(['mode'=>'inherit']+array_replace($default,$inherited));
+    $row=$fieldLocal[$key]??(['mode'=>'inherit']+array_replace($default,$placedFields[$key]));
     $tile=array_replace($default,$row);
     $tile['mode']=$fieldLocal[$key]['mode']??'inherit';
     $fieldTiles[$tile['region']][]=[$category,$key,$field,$tile,$inherited+['options'=>$default['options']]];
@@ -194,18 +235,35 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,($group?
 <?php foreach($fieldTiles[$code]??[] as [$category,$key,$field,$tile,$inherited]): $found=true;$prefix='field_elements['.$key.']'; ?>
 <div class="layout-editor-item layout-field-element" data-field-element="<?= e($key) ?>">
 <strong><?= e($field['display_label']??$field['label']) ?></strong>
-<small><?= e(['standard'=>'Стандартное поле','common'=>'Общее поле','typed'=>'Поле типа материала'][$category]) ?> · <?= $tile['mode']==='inherit'?'Наследуемый вывод':'Индивидуальная настройка' ?></small>
+<small><?= e(['standard'=>'Стандартное поле','common'=>'Общее поле','typed'=>'Поле типа материала'][$category]) ?> · <?= $tile['mode']==='inherit'?'Размещение унаследовано':'Индивидуальное размещение' ?></small>
 <label>Вывод<select name="<?= e($prefix.'[mode]') ?>" data-field-mode><option value="inherit"<?= $tile['mode']==='inherit'?' selected':'' ?>>Наследовать (группа или вышестоящая компоновка)</option><option value="custom"<?= $tile['mode']==='custom'?' selected':'' ?>>Индивидуально</option><?php if(!in_array($key,['s_title','s_body'],true)): ?><option value="hidden"<?= $tile['mode']==='hidden'?' selected':'' ?>>Не выводить</option><?php endif; ?></select></label>
 <label>Регион<select name="<?= e($prefix.'[region]') ?>" data-field-custom><?php foreach($editorRegions as $k=>$def): ?><option value="<?= e($k) ?>"<?= $k===$tile['region']?' selected':'' ?>><?= e($def['label']) ?></option><?php endforeach; ?></select></label>
 <label>Порядок<input type="number" min="-10000" max="10000" required name="<?= e($prefix.'[weight]') ?>" value="<?= e($tile['weight']) ?>" data-field-custom></label>
 <label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[show_title]') ?>" value="1"<?= $tile['show_title']?' checked':'' ?> data-field-custom> Показывать название поля</label>
 <?php block_options_editor($prefix.'[options]',$fieldLocal[$key]['options']??[],false,false,$inherited['options']??$tile['options']??[]); ?>
+<label class="checkbox-label"><input type="checkbox" name="<?= e($prefix.'[remove]') ?>" value="1"> Удалить размещение поля</label>
 </div>
 <?php endforeach; ?>
 <?php if(!$found): ?><p class="muted">Нет элементов.</p><?php endif; ?>
 <?php if($code==='content'): ?><div class="layout-native-marker">В режиме «Основное содержимое + блоки» здесь выводится встроенное содержимое страницы.</div><?php endif; ?>
 </section><?php endforeach; ?>
 </div></section>
+<?php if($fieldChoices): ?>
+<?php $known=array_merge(...array_values($fieldChoices));$originalPlaced=layout_field_placed($fieldChoices,$fieldParent,$fieldOriginal);
+foreach($known as $key=>$field){
+    if(isset($placedFields[$key])){continue;}
+    $mode=$fieldLocal[$key]['mode']??null;
+    if(in_array($mode,['hidden','group'],true)||isset($originalPlaced[$key])||isset($fieldOriginal[$key])){
+        ?><input type="hidden" name="<?= e('field_elements['.$key.'][mode]') ?>" value="<?= e($mode??'inherit') ?>"><?php
+    }
+} ?>
+<section class="panel"><h2>Добавить поле</h2>
+<p>Доступные публичные поля. Добавление создаёт только размещение, не новый блок и не новое поле. Если нет индивидуального размещения, действует групповой вывод.</p>
+<label for="add_field">Доступное поле</label><select id="add_field" name="add_field"><option value="">— Выберите —</option>
+<?php foreach($fieldChoices as $category=>$choices): ?><optgroup label="<?= e(['standard'=>'Стандартные','common'=>'Общие','typed'=>'Поля типа'][$category]) ?>"><?php foreach($choices as $key=>$field):if(isset($placedFields[$key])){continue;} ?><option value="<?= e($key) ?>"><?= e(($field['display_label']??$field['label']).(($effectiveFields[$key]['mode']??'')==='hidden'?' · скрыто':'')) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select>
+<label for="add_field_region">Регион</label><select id="add_field_region" name="add_field_region"><?php foreach($editorRegions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select>
+<div class="form-actions"><button name="action" value="add_field">Добавить поле в компоновку</button><button class="secondary" name="action" value="field_group">Вернуть групповой вывод</button><button class="secondary" name="action" value="field_inherit">Вернуть наследование</button><button class="secondary" name="action" value="field_hide">Не выводить поле</button></div></section>
+<?php endif; ?>
 <section class="panel"><h2>Добавить блок</h2>
 <label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option>
 <optgroup label="Библиотека блоков"><?php if($scope==='home'&&!array_filter($library,static fn($b)=>$b['kind']==='material_toc'&&!empty($b['enabled']))): ?><option value="builtin_material_toc">Оглавление материала (создать автоматически)</option><?php endif; ?><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)||($scope==='material'&&in_array($b['kind'],array_merge(array_values(layout_standard_field_map()),['material_field','material_common_field']),true))){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></optgroup></select>

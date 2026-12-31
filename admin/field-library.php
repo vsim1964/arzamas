@@ -8,10 +8,11 @@ try{
     if($_SERVER['REQUEST_METHOD']==='POST'){
         verify_csrf();$pdo=database();$pdo->beginTransaction();
         try{
-            field_structure_lock($pdo);$key=post_string('key');$entry=common_field_catalog()[$key]??null;
-            if(!$entry||$entry['conflict']){throw new InvalidArgumentException('Общее поле недоступно.');}
-            common_field_store($pdo,$key,$entry['definition']);
-            common_field_attach_locked($pdo,$key,$entry['definition'],$id);$pdo->commit();
+            field_structure_lock($pdo);
+            if(post_string('form_complete')!=='1'){throw new InvalidArgumentException('Форма передана не полностью.');}
+            $key=post_string('key');$selected=$key!==''?[$key]:($_POST['common_fields']??[]);
+            if(!common_fields_attach_selected_locked($pdo,$id,$selected)){throw new InvalidArgumentException('Отметьте хотя бы одно поле.');}
+            $pdo->commit();
             redirect('admin/type-fields.php?id='.$id.'&saved=1');
         }catch(InvalidArgumentException $e){if($pdo->inTransaction()){$pdo->rollBack();}$error=$e->getMessage();}
         catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
@@ -26,8 +27,13 @@ page_start('Подключить общее поле',true);
 <p><a class="button secondary" href="<?= e(url('admin/common-field.php')) ?>">Создать общее поле</a></p>
 <?php if($error): ?><p class="notice error"><?= e($error) ?></p><?php endif; ?>
 <?php if(!$catalog): ?><p>Общие поля ещё не созданы. Можно преобразовать существующее поле в общее через реестр полей.</p><?php endif; ?>
-<?php foreach($catalog as $key=>$entry):$f=$entry['attachments'][$id]??null; ?>
-<div class="form-actions"><strong><?= e($entry['definition']['label']) ?></strong> <code><?= e($entry['definition']['machine_name']) ?></code>
-<?php if($f&&$f['attached']): ?><span>Подключено</span><a href="<?= e(url('admin/common-field.php?key='.$key)) ?>">Настроить или отключить</a><?php elseif(!$entry['conflict']): ?>
-<form method="post"><?= csrf_field() ?><button name="key" value="<?= e($key) ?>"><?= $f?'Подключить снова':'Подключить' ?></button></form><?php else: ?><span>Конфликт определений</span><?php endif; ?></div>
-<?php endforeach; ?></section><?php page_end(); ?>
+<form method="post"><?= csrf_field() ?>
+<div class="table-wrap"><table><thead><tr><th>Выбрать</th><th>Поле</th><th>Вид</th><th>Действия</th></tr></thead><tbody>
+<?php foreach($catalog as $key=>$entry):$f=$entry['attachments'][$id]??null;$d=$entry['definition']; ?>
+<tr><td><?php if(!$entry['conflict']&&(!$f||!$f['attached'])): ?><input type="checkbox" name="common_fields[]" value="<?= e($key) ?>" aria-label="<?= e($d['label']) ?>"><?php endif; ?></td>
+<td><strong><?= e($d['label']) ?></strong> <code><?= e($d['machine_name']) ?></code></td><td><?= e(field_types()[$d['field_type']]??$d['field_type']) ?></td><td>
+<?php if($entry['conflict']): ?><span>Конфликт определений</span>
+<?php elseif($f&&$f['attached']): ?><span>Подключено</span> · <a href="<?= e(url('admin/common-field.php?key='.$key.'#attachments')) ?>">Настроить или отключить</a>
+<?php else: ?><button name="key" class="secondary" value="<?= e($key) ?>"><?= $f?'Подключить снова':'Подключить' ?></button><?php endif; ?>
+</td></tr><?php endforeach; ?></tbody></table></div>
+<input type="hidden" name="form_complete" value="1"><div class="form-actions"><button>Подключить выбранные</button><a href="<?= e(url('admin/type-fields.php?id='.$id)) ?>">Назад к полям типа</a></div></form></section><?php page_end(); ?>

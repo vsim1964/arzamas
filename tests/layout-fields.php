@@ -134,3 +134,27 @@ check(true,'new full layout accepts direct required fields');
 $settings['field_display_12']='legacy';
 $regions=prepare_public_regions($full,[]);
 check(str_contains($regions['after_content'],'OTHER-GROUP-FIELD'),'new full layout retains automatic group even without a group block');
+
+// 3.5.26: availability is not placement. A sparse submission must preserve
+// hidden rules and disabled/unavailable identities without displaying cards.
+$key='c_'.$shared;
+$parent=[$key=>$effective[$key]];
+check(layout_field_placed($choices,[],[])===[],'fresh layout has no manually placed fields even though palette is populated');
+$added=layout_field_add_placement($choices,[],[],$key,'right',$settings,'native');
+check(count(layout_field_placed($choices,[],$added))===1&&$added[$key]['region']==='right','add one field creates one virtual placement');
+check($added[$key]['mode']==='custom'&&$pdo->query('SELECT COUNT(*) FROM cms_blocks')->fetchColumn()===$countsBefore,'adding selected field does not create block');
+$removed=layout_field_placement_form([$key=>['mode'=>'custom','remove'=>'1']],$choices,$added,[]);
+check(layout_field_placed($choices,[],$removed)===[]&&layout_field_merge([],$removed)===[],'remove placement restores default group and palette');
+$removedInherited=layout_field_placement_form([$key=>['mode'=>'inherit','remove'=>'1']],$choices,[],$parent);
+check(!isset(layout_field_merge($parent,$removedInherited)[$key]),'remove inherited direct placement at child does not change parent');
+check(layout_field_placed($choices,$parent,[])[$key]['region']==='left','inherited placement still exists at parent');
+$hidden=['s_summary'=>['mode'=>'hidden'],'f_999'=>['mode'=>'hidden']];
+check(layout_field_placement_form([],$choices,$hidden,[])===$hidden,'sparse save does not erase hidden or unavailable rules');
+try{layout_field_placement_form([],$choices,$added,[]);check(false,'truncated form');}catch(InvalidArgumentException $e){check(true,'missing placed item rejected');}
+try{layout_field_add_placement($choices,[],$added,$key,'right',$settings,'native');check(false,'duplicate direct placement');}catch(InvalidArgumentException $e){check(true,'duplicate direct placement rejected');}
+$readded=layout_field_add_placement($choices,$parent,$removedInherited,$key,'right',$settings,'native');
+check(layout_field_merge($parent,$readded)[$key]['region']==='right','removed field may be placed again');
+$settings[layout_field_config_key('page',7)]=json_encode($removedInherited);
+$context['material_field_overrides']=layout_field_context_config($settings,$context);
+$claimed=[];$regions=prepare_public_regions($context,[$group],placedFieldIds:$claimed);
+check(!isset($claimed[10])&&!str_contains(implode('',$regions),'data-field-element="'.$key.'"'),'removal returns to native automatic output instead of suppressing field');

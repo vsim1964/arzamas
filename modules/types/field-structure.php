@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Settings of a field in exactly one content type. No changes to field kinds or values.
+// Structural settings, including validated scalar kind changes without rewriting values.
 function field_structure_actions(): array
 {
     return ['field_required','field_optional','field_position'];
@@ -84,4 +84,43 @@ function field_structure_apply(PDO $pdo,int $scope,array $ids,string $action,str
         }
         $pdo->commit();return $plan['changed'];
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}
+
+
+// Only scalar formats that use the same storage and have no separate structure.
+// Dictionaries, lists, links to materials and images require separate migrations.
+function field_structure_kind_choices(string $kind): array
+{
+    $scalar=['text','textarea','integer','decimal','date','url','boolean'];
+    $kinds=field_types();
+    return in_array($kind,$scalar,true)?array_intersect_key($kinds,array_flip($scalar)):array_intersect_key($kinds,[$kind=>true]);
+}
+function field_structure_validate_kind_change(PDO $pdo,string $old,string $new,array $ids): void
+{
+    if($old===$new){return;}
+    if(!isset(field_structure_kind_choices($old)[$new])){throw new InvalidArgumentException('Изменение между этими видами поля требует отдельного преобразования данных.');}
+    $invalid=0;$q=$pdo->prepare('SELECT field_value FROM cms_field_values WHERE field_id=?');
+    foreach($ids as $id){
+        $q->execute([(int)$id]);
+        while(($value=$q->fetchColumn())!==false){
+            if(!valid_field_value(['field_type'=>$new,'required_flag'=>0],(string)$value)){$invalid++;}
+        }
+        $q->closeCursor();
+    }
+    if($invalid){throw new InvalidArgumentException('Новый вид несовместим с сохранёнными значениями: '.$invalid.'. Исправьте значения или выберите другой вид. Ничего не изменено.');}
+    if(!$ids){return;}
+    $keys=array_map(static fn($id)=>'f_'.(int)$id,$ids);
+    $target=['kind'=>$new,'expr'=>'value'];
+    foreach(views_list() as $view){
+        try{$config=view_decode($view);}catch(Throwable $error){throw new InvalidArgumentException('Сначала исправьте повреждённые настройки массива «'.$view['label'].'».');}
+        if(in_array($config['sort']??null,$keys,true)&&!view_sortable($target)){
+            throw new InvalidArgumentException('Поле используется для сортировки в массиве «'.$view['label'].'». Сначала измените сортировку.');
+        }
+        foreach($config['conditions']??[] as $condition){
+            if(!in_array($condition['field']??null,$keys,true)){continue;}
+            if(!isset(view_operators($new)[$condition['op']??''])||!view_valid_value($target,(string)($condition['value']??''))){
+                throw new InvalidArgumentException('Измените условие отбора поля в массиве «'.$view['label'].'».');
+            }
+        }
+    }
 }

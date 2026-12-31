@@ -124,7 +124,7 @@ function common_field_promote(PDO $pdo,int $id): string
     try{field_structure_lock($pdo);$key=common_field_promote_locked($pdo,$id);$pdo->commit();return $key;}
     catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }
-function common_field_save(PDO $pdo,string $key,array $d,array $selected,array $seenTypes): string
+function common_field_save(PDO $pdo,string $key,array $d,array $selected,array $seenTypes,?string $expectedKind=null): string
 {
     $pdo->beginTransaction();
     try{
@@ -133,17 +133,19 @@ function common_field_save(PDO $pdo,string $key,array $d,array $selected,array $
         if($types!==$seenTypes||array_diff($selected,$types)){throw new InvalidArgumentException('Список типов изменился. Откройте форму заново.');}
         $catalog=common_field_catalog();$old=$key!==''?($catalog[$key]??null):null;
         if($key!==''&&(!$old||$old['conflict'])){throw new InvalidArgumentException('Общее поле отсутствует или имеет несовместимые определения.');}
+        if($old&&$expectedKind!==null&&$old['definition']['field_type']!==$expectedKind){throw new InvalidArgumentException('Вид общего поля изменился. Откройте форму заново.');}
         if($old&&array_diff_key(common_field_shape($old['definition']),common_field_shape($d))){throw new InvalidArgumentException('Неполные настройки поля.');}
         if($old){
-            foreach(['machine_name','field_type','options','target_type','multiple'] as $k){if($old['definition'][$k]!==$d[$k]){throw new InvalidArgumentException('Нельзя изменять формат существующего поля.');}}
+            foreach(['machine_name','options','target_type','multiple'] as $k){if($old['definition'][$k]!==$d[$k]){throw new InvalidArgumentException('Нельзя изменять формат существующего поля.');}}
         }
+        if($old&&$old['definition']['field_type']!==$d['field_type']){field_structure_validate_kind_change($pdo,$old['definition']['field_type'],$d['field_type'],array_column($old['attachments'],'id'));}
         common_field_validate_definition($d);
         if($key===''){$key=bin2hex(random_bytes(16));}
         foreach($catalog as $other=>$entry){if($other!==$key&&$entry['definition']['machine_name']===$d['machine_name']){throw new InvalidArgumentException('Общее поле с таким системным именем уже существует.');}}
         common_field_store($pdo,$key,$d);
         foreach($old['attachments']??[] as $tid=>$f){
             $fid=(int)$f['id'];
-            $pdo->prepare('UPDATE cms_content_fields SET label=?,help_text=? WHERE id=?')->execute([$d['label'],$d['help_text'],$fid]);
+            $pdo->prepare('UPDATE cms_content_fields SET label=?,field_type=?,help_text=? WHERE id=?')->execute([$d['label'],$d['field_type'],$d['help_text'],$fid]);
             if(!in_array($tid,$selected,true)&&$f['attached']){
                 field_attachment_save($pdo,$fid,false);
 
@@ -152,6 +154,27 @@ function common_field_save(PDO $pdo,string $key,array $d,array $selected,array $
         foreach($selected as $tid){common_field_attach_locked($pdo,$key,$d,$tid);}
         $pdo->commit();return $key;
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
+}
+// A submitted selection is all-or-nothing; no existing connections are detached.
+function common_field_selection(mixed $raw,array $catalog): array
+{
+    if(!is_array($raw)||!array_is_list($raw)){throw new InvalidArgumentException('Некорректный список общих полей.');}
+    $selected=[];
+    foreach($raw as $key){
+        if(!common_field_key($key)||!isset($catalog[$key])||$catalog[$key]['conflict']){throw new InvalidArgumentException('Одно из общих полей недоступно. Откройте форму заново.');}
+        $selected[$key]=$key;
+    }
+    return array_values($selected);
+}
+function common_fields_attach_selected_locked(PDO $pdo,int $typeId,mixed $raw): int
+{
+    $catalog=common_field_catalog();$selected=common_field_selection($raw,$catalog);
+    foreach($selected as $key){
+        $entry=$catalog[$key];
+        common_field_store($pdo,$key,$entry['definition']);
+        common_field_attach_locked($pdo,$key,$entry['definition'],$typeId);
+    }
+    return count($selected);
 }
 function common_fields_attach_new_type(PDO $pdo,int $typeId): void
 {
@@ -195,9 +218,11 @@ function common_field_delete(PDO $pdo,string $key): void
                 $q=$pdo->prepare('SELECT 1 FROM '.$table.' WHERE field_id=? LIMIT 1');$q->execute([$id]);
                 if($q->fetchColumn()){throw new InvalidArgumentException('У поля есть сохранённые значения. Удаление запрещено.');}
             }
+            field_layout_forget($pdo,'f_'.$id);
             $pdo->prepare('DELETE FROM cms_content_fields WHERE id=?')->execute([$id]);
             field_shared_save($pdo,$id,'');field_attachment_save($pdo,$id,true);field_display_save($pdo,$id,'legacy');field_group_save($pdo,$id,true);field_editor_save($pdo,$id,true);
         }
+        field_layout_forget($pdo,'c_'.$key);
         $pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['common_field_'.$key]);$pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }

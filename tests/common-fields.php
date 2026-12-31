@@ -5,6 +5,7 @@ require __DIR__.'/../modules/types/model.php';
 require __DIR__.'/../modules/types/field-structure.php';
 require __DIR__.'/../modules/types/exchange.php';
 require __DIR__.'/../modules/references/model.php';
+require __DIR__.'/../modules/views/model.php';
 function check(bool $ok,string $label):void{if(!$ok){fwrite(STDERR,"FAIL: $label\n");exit(1);}echo "PASS: $label\n";}
 if(!in_array('sqlite',PDO::getAvailableDrivers(),true)){echo "SKIP: SQLite unavailable\n";exit;}
 class TestPDO extends PDO {
@@ -21,6 +22,7 @@ $pdo->exec("CREATE TABLE cms_settings(name TEXT PRIMARY KEY,value TEXT);
 CREATE TABLE cms_content_types(id INTEGER PRIMARY KEY,machine_name TEXT,label TEXT,description TEXT);
 INSERT INTO cms_content_types VALUES(1,'book','Книга',''),(2,'film','Фильм',''),(3,'page','Страница','');
 CREATE TABLE cms_content_fields(id INTEGER PRIMARY KEY AUTOINCREMENT,type_id INTEGER,machine_name TEXT,label TEXT,field_type TEXT,required_flag INTEGER,public_flag INTEGER,weight INTEGER,options_json TEXT,help_text TEXT,UNIQUE(type_id,machine_name));
+CREATE TABLE cms_views(id INTEGER PRIMARY KEY,label TEXT,config_json TEXT);
 CREATE TABLE cms_reference_fields(field_id INTEGER PRIMARY KEY,target_type_id INTEGER,multiple_flag INTEGER);
 CREATE TABLE cms_material_type_map(material_id INTEGER PRIMARY KEY,type_id INTEGER);
 INSERT INTO cms_material_type_map VALUES(10,1),(11,1),(20,2);
@@ -70,3 +72,29 @@ save_material_references($pdo,20,content_fields(2),[]);
 check(!public_reference_rows([20])&&(int)$pdo->query("SELECT COUNT(*) FROM cms_material_references WHERE field_id=$rid")->fetchColumn()===1,'disabled reference hidden and retained during save');
 common_field_save($pdo,$rkey,$d,[2],[1,2,3,4]);
 check(count(public_reference_rows([20]))===1,'reference returns after reattach');
+
+$pdo->exec("INSERT INTO cms_content_types VALUES(5,'period','Период','')");
+$pdo->beginTransaction();$n=common_fields_attach_selected_locked($pdo,5,[$new,$key]);$pdo->commit();
+check($n===2&&count(content_fields(5))===2,'multiple existing common fields attach in one transaction');
+$pdo->beginTransaction();$n=common_fields_attach_selected_locked($pdo,5,[]);$pdo->commit();
+check($n===0&&count(content_fields(5))===2,'empty selection never detaches existing fields');
+$before=site_settings();
+try{$pdo->beginTransaction();common_fields_attach_selected_locked($pdo,3,[$new,$key]);$pdo->commit();check(false,'attach collision rejected');}catch(InvalidArgumentException $e){$pdo->rollBack();check($before===site_settings()&&count(content_fields(3))===1,'batch collision rolls back earlier attachment');}
+$d=common_field_catalog()[$key]['definition'];$d['field_type']='textarea';
+$attachmentIds=array_column(common_field_catalog()[$key]['attachments'],'id');
+common_field_save($pdo,$key,$d,[1,2,5],[1,2,3,4,5],'text');
+check(common_field_catalog()[$key]['definition']['field_type']==='textarea'&&array_column(common_field_catalog()[$key]['attachments'],'id')===$attachmentIds,'common short to long preserves all field IDs');
+check($pdo->query('SELECT field_value FROM cms_field_values WHERE field_id=100')->fetchColumn()==='Сохранённый текст','conversion preserves original values');
+common_field_save($pdo,$key,$d,[2,5],[1,2,3,4,5]);
+$pdo->prepare('UPDATE cms_field_values SET field_value=? WHERE field_id=100')->execute([str_repeat('x',256)]);
+$d['field_type']='text';
+try{common_field_save($pdo,$key,$d,[2,5],[1,2,3,4,5]);check(false,'invalid conversion');}catch(InvalidArgumentException $e){check(common_field_catalog()[$key]['definition']['field_type']==='textarea'&&strlen($pdo->query('SELECT field_value FROM cms_field_values WHERE field_id=100')->fetchColumn())===256,'disabled attachment values prevent lossy conversion');}
+$pdo->prepare('UPDATE cms_field_values SET field_value=? WHERE field_id=100')->execute(['Short again']);
+common_field_save($pdo,$key,$d,[2,5],[1,2,3,4,5]);
+check(common_field_catalog()[$key]['attachments'][1]['field_type']==='text','compatible long to short converts even disconnected attachment');
+$pdo->prepare('INSERT INTO cms_views VALUES(1,?,?)')->execute(['Sorted array',json_encode(['sort'=>'f_100'])]);
+$d['field_type']='textarea';
+try{common_field_save($pdo,$key,$d,[2,5],[1,2,3,4,5]);check(false,'sort dependency rejected');}catch(InvalidArgumentException $e){check(str_contains($e->getMessage(),'сортировк')&&common_field_catalog()[$key]['definition']['field_type']==='text','incompatible Arrays sort protected');}
+$pdo->exec('DELETE FROM cms_views');
+try{common_field_save($pdo,$key,$d,[2,5],[1,2,3,4,5],'textarea');check(false,'stale kind');}catch(InvalidArgumentException $e){check(true,'stale change form rejected');}
+try{field_structure_validate_kind_change($pdo,'entity_reference','text',[$rid]);check(false,'reference format');}catch(InvalidArgumentException $e){check(true,'structural conversion rejected');}

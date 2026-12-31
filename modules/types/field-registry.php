@@ -125,6 +125,19 @@ function field_registry_usage(array $field,array $context): array
     }
     return ['blocks'=>$blocks,'views'=>$views,'placements'=>$placements,'layouts'=>$layouts,'excluded'=>$excluded];
 }
+// A permanently deleted field has no remaining direct layout identity.
+function field_layout_forget(PDO $pdo,string $identity): void
+{
+    if(!preg_match('/\A(?:f_[1-9][0-9]*|c_[a-f0-9]{32})\z/D',$identity)){throw new InvalidArgumentException('Некорректный идентификатор поля.');}
+    foreach(site_settings() as $key=>$value){
+        if(!preg_match('/\Afield_elements_layout_material(?:_(?:type|page)_[1-9][0-9]*)?_active\z/D',(string)$key)){continue;}
+        $config=json_decode($value,true);
+        if(!is_array($config)||!array_key_exists($identity,$config)){continue;}
+        unset($config[$identity]);
+        if($config){$pdo->prepare('UPDATE cms_settings SET value=? WHERE name=?')->execute([json_encode($config,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),$key]);}
+        else{$pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute([$key]);}
+    }
+}
 function field_delete_dependencies(int $id): array
 {
     if($id<1){throw new InvalidArgumentException('Стандартное поле удалить нельзя.');}
