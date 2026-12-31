@@ -95,6 +95,9 @@ jobs:
           node tests/field-image.js
           php tests/page-presentations.php
           php tests/material-exchange.php
+          php tests/material-export-selection.php
+          php tests/material-export-roundtrip.php
+          node tests/material-export.js
           php tests/security.php
           php tests/install-access.php
           php tests/storage.php

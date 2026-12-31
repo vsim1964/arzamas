@@ -453,3 +453,10 @@ html.taxonomy-modal-open{overflow:hidden}
 .menu-admin-row[data-drop-position="before"]{border-top:3px solid #175fa8}
 .menu-admin-row[data-drop-position="after"]{border-bottom:3px solid #175fa8}
 .menu-admin-row[data-drop-position="inside"],.menu-root-drop[data-drop-position="root"]{outline:2px dashed #175fa8;background:#eaf3ff}
+
+/* Material export selection: compact, scrollable checklists with readable titles. */
+.export-scope{margin:18px 0;padding:12px 0;border-bottom:1px solid var(--border,#ddd)}
+.export-choice-list{max-height:340px;border:1px solid var(--border,#ddd);border-radius:6px}
+.export-choice-list label{margin:8px 0}
+.export-scope .filterbar{margin-top:4px}
+.export-scope .filterbar input{flex:1;min-width:180px}

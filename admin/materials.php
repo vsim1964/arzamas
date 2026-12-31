@@ -47,15 +47,18 @@ page_start('Управление материалами',true,['scope'=>'materia
 <div class="catalog-filter-actions"><button type="submit">Показать</button><a href="<?= e(url('admin/materials.php')) ?>">Сбросить</a></div>
 </form>
 <p class="muted catalog-count">Найдено: <?= e($catalog['total']) ?><?php if($rows): ?> · Показано <?= e($catalog['offset']+1) ?>–<?= e($catalog['offset']+count($rows)) ?><?php endif; ?></p>
+<?php if(is_superadmin($user)&&$selectedTerms&&count($selectedTypes)<=1): ?>
+<p><a href="<?= e(url('admin/materials-export.php?'.http_build_query(['term'=>$selectedTerms]+($selectedTypes?['type'=>$selectedTypes[0]]:[])))) ?>">Экспорт по выбранным терминам<?= $selectedTypes?' и типу':'' ?></a> <small>Все страницы и статусы; дочерние термины можно включить в форме экспорта.</small></p>
+<?php elseif(is_superadmin($user)&&!$selectedTerms&&count($selectedTypes)===1): ?>
+<p><a href="<?= e(url('admin/materials-export.php?type='.$selectedTypes[0])) ?>">Экспорт всех материалов выбранного типа</a></p>
+<?php endif; ?>
 <?php if(!$rows): ?><p>Материалов нет.</p><?php else: ?>
 <?php $bulkForm=bulk_toolbar('materials',0); ?>
-<?php if(is_superadmin($user)): $mode='none';$base=seo_configured_base(site_settings()); ?>
-<details class="panel"><summary>Экспорт выделенных материалов</summary>
-<form method="post" action="<?= e(url('admin/materials-export.php')) ?>" data-selected-export="<?= e($bulkForm) ?>">
-<?= csrf_field() ?><input type="hidden" name="scope" value="selected"><input type="hidden" name="ids" value="[]">
-<?php require __DIR__.'/../modules/materials/export-options.php'; ?>
-<p data-export-count aria-live="polite">Выбрано: 0</p><button type="submit" disabled>Скачать выделенные</button>
-</form></details>
+<?php if(is_superadmin($user)): ?>
+<form class="bulk-toolbar" method="post" action="<?= e(url('admin/materials-export.php')) ?>" data-selected-export="<?= e($bulkForm) ?>">
+<?= csrf_field() ?><input type="hidden" name="scope" value="selected"><input type="hidden" name="stage" value="preview"><input type="hidden" name="ids" value="[]">
+<button type="submit" disabled>Экспорт выбранных (JSON / ZIP)</button><span data-export-count aria-live="polite">Выбрано: 0</span><small>Отметьте один или несколько материалов.</small>
+</form>
 <details class="panel"><summary>Изменить тип выделенных материалов</summary>
 <form method="post" action="<?= e(url('admin/materials-type-change.php')) ?>" data-selected-export="<?= e($bulkForm) ?>" data-selection-limit="250">
 <?= csrf_field() ?><input type="hidden" name="ids" value="[]">
@@ -77,7 +80,7 @@ page_start('Управление материалами',true,['scope'=>'materia
 if(!$groups): ?><span class="muted">—</span><?php else: foreach($groups as $group): ?><div><strong><?= e($group['label']) ?>:</strong> <?php foreach($group['terms'] as $j=>$term): ?><?= $j?', ':'' ?><a href="<?= e(url('admin/materials.php?'.http_build_query(array_replace($params,['term'=>[(int)$term['id']]])))) ?>"><?= e($term['label']) ?></a><?php endforeach; ?></div><?php endforeach; endif; ?></td>
 <td><span class="status <?= e($row['status']) ?>"><?= e(material_statuses()[$row['status']]??$row['status']) ?></span></td>
 <td><time datetime="<?= e(str_replace(" ","T",$row['created_at'])) ?>"><?= e(date("d.m.Y H:i",strtotime($row['created_at']))) ?></time></td>
-<td class="actions"><?php render_material_actions($user,$row,(int)$row['type_id'],false,$returnQuery); ?><?php if(is_superadmin($user)): ?><a href="<?= e(url('admin/material-key.php?id='.$id)) ?>">Системное имя</a> <a href="<?= e(url('admin/materials-export.php?id='.$id)) ?>">Экспорт</a><?php endif; ?><?php if(material_permission($user,'delete',$row,(int)$row['type_id'])): ?><a class="danger-link" href="<?= e(url('admin/material-delete.php?id='.$id)) ?>">Удалить</a><?php endif; ?></td></tr>
+<td class="actions"><?php render_material_actions($user,$row,(int)$row['type_id'],false,$returnQuery); ?><?php if(is_superadmin($user)): ?><a href="<?= e(url('admin/material-key.php?id='.$id)) ?>">Системное имя</a> <a href="<?= e(url('admin/materials-export.php?id='.$id)) ?>">Экспорт JSON</a><?php endif; ?><?php if(material_permission($user,'delete',$row,(int)$row['type_id'])): ?><a class="danger-link" href="<?= e(url('admin/material-delete.php?id='.$id)) ?>">Удалить</a><?php endif; ?></td></tr>
 <?php endforeach; ?></tbody></table></div>
 <?php if(count($rows)>5000): ?><p class="muted">За одну массовую операцию можно обработать до 5000 материалов. Уточните фильтры или выберите часть строк.</p><?php endif; ?>
 <?php endif; ?>

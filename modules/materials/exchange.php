@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/exchange-media.php';
+require_once __DIR__.'/export-selection.php';
 
 const MATERIAL_JSON_BYTES=16777216;
 const MATERIAL_JSON_COUNT=5000;
@@ -347,9 +348,9 @@ function material_assign_key(int $id,string $key): void
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
 }
-// Select by IDs, type, or the complete catalog. Missing keys are persisted
+// Select by IDs, type, term assignments (optionally descendants), or the complete catalog. Missing keys are persisted
 // once, inside the same transaction, including referenced materials.
-function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $base=''): array
+function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $base='',?array $terms=null,bool $children=false): array
 {
     if(!in_array($mode,['none','links','zip'],true)){throw new InvalidArgumentException('Неизвестный формат экспорта.');}
     if($mode==='links'&&$base===''){throw new InvalidArgumentException('Укажите публичный адрес исходного сайта для ссылок на изображения.');}
@@ -366,12 +367,9 @@ function material_export(PDO $pdo,?array $ids,?int $type,string $mode,string $ba
             }
             return $keys[$id];
         };
-        $where='';$params=[];
-        if($ids!==null){
-            if(!$ids||count($ids)>MATERIAL_JSON_COUNT){throw new InvalidArgumentException('Выберите от 1 до 5000 материалов.');}
-            $where=' WHERE m.id IN ('.implode(',',array_fill(0,count($ids),'?')).')';$params=$ids;
-        }elseif($type!==null){$where=' WHERE t.id=?';$params=[$type];}
-        $q=$pdo->prepare('SELECT m.*,t.machine_name AS type_name,t.id AS type_id FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types t ON t.id=mm.type_id'.$where.' ORDER BY m.id LIMIT '.(MATERIAL_JSON_COUNT+1).' FOR UPDATE');
+        if($ids!==null){$ids=material_export_id_list($ids);}
+        [$sql,$params]=material_export_query($pdo,$ids,$type,$terms,$children);
+        $q=$pdo->prepare('SELECT m.*,t.machine_name AS type_name,t.id AS type_id'.$sql.' ORDER BY m.id LIMIT '.(MATERIAL_JSON_COUNT+1).' FOR UPDATE');
         $q->execute($params);$rows=$q->fetchAll();
         if(!$rows||count($rows)>MATERIAL_JSON_COUNT||($ids!==null&&count($rows)!==count($ids))){throw new InvalidArgumentException('Выборка пуста, изменилась или превышает 5000 материалов.');}
         if($mode==='zip'){

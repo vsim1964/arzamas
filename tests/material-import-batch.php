@@ -95,6 +95,36 @@ try{
     expect($linked['count']===2&&str_contains($linked['json'],'slot=main')&&str_contains($linked['json'],'slot=sidebar'),'selected export with image links');
     expect(material_export($pdo,null,$type,'none')['count']>=3,'type export');
     expect(material_export($pdo,null,null,'none')['count']===(int)$pdo->query('SELECT COUNT(*) FROM cms_materials')->fetchColumn(),'all material export with missing keys assigned');
+    // Export by direct and inherited taxonomy assignments, with existing JSON/ZIP formats.
+    $pdo->exec("INSERT INTO cms_vocabularies(machine_name,label,description) VALUES('export_scope_test','Export scope test','')");
+    $exportVocab=(int)$pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO cms_type_vocabularies(type_id,vocabulary_id) VALUES(?,?)')->execute([$type,$exportVocab]);
+    $termInsert=$pdo->prepare("INSERT INTO cms_terms(vocabulary_id,parent_id,label,description) VALUES(?,?,?,'')");
+    $termInsert->execute([$exportVocab,null,'Export parent']);$parent=(int)$pdo->lastInsertId();
+    $termInsert->execute([$exportVocab,$parent,'Export child']);$child=(int)$pdo->lastInsertId();
+    $termInsert->execute([$exportVocab,$child,'Export grandchild']);$grandchild=(int)$pdo->lastInsertId();
+    $three=(int)$pdo->query("SELECT material_id FROM cms_material_keys WHERE machine_name='three'")->fetchColumn();
+    $assign=$pdo->prepare('INSERT INTO cms_material_terms(material_id,term_id) VALUES(?,?)');
+    $assign->execute([$one,$parent]);$assign->execute([$one,$child]);$assign->execute([$two,$child]);$assign->execute([$three,$grandchild]);
+    try{
+        $beforeTermPreview=snapshot($pdo);
+        expect(material_export_preview($pdo,null,null,[$parent],false)['count']===1&&snapshot($pdo)===$beforeTermPreview,'read-only exact term preview');
+        expect(material_export_preview($pdo,null,$type,[$parent,$child],true)['count']===3,'term preview with descendants, type and deduplication');
+        $exact=material_export($pdo,null,null,'none','',[$parent]);
+        expect(array_keys(material_json_decode($exact['json'],'2026-12-28'))===['one'],'exact term export contains only matching material');
+        $tree=material_export($pdo,null,$type,'links','https://example.org/',[$parent,$child],true);
+        expect(count(material_json_decode($tree['json'],'2026-12-28'))===3&&str_contains($tree['json'],'slot=main'),'term export with children, type and image links');
+        $termZip=material_export($pdo,null,$type,'zip','',[$parent],true);
+        try{
+            $archive=material_archive_read($termZip['zip'],'2026-12-28');
+            expect(count($archive['input'])===3&&isset($archive['input']['one']['media']['main']),'term ZIP compatible with existing importer and media');
+        }finally{@unlink($termZip['zip']);}
+    }finally{
+        $pdo->prepare('DELETE FROM cms_material_terms WHERE term_id IN (?,?,?)')->execute([$parent,$child,$grandchild]);
+        $pdo->prepare('DELETE FROM cms_type_vocabularies WHERE vocabulary_id=?')->execute([$exportVocab]);
+        foreach([$grandchild,$child,$parent] as $tid){$pdo->prepare('DELETE FROM cms_terms WHERE id=?')->execute([$tid]);}
+        $pdo->prepare('DELETE FROM cms_vocabularies WHERE id=?')->execute([$exportVocab]);
+    }
     $zip=material_export($pdo,[$one],null,'zip');
     try{
         $archive=material_archive_read($zip['zip'],'2026-12-22');
