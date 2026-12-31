@@ -9,6 +9,7 @@ set "TO="
 for /f %%i in ('git rev-parse --verify HEAD') do set "TO=%%i"
 if not defined TO goto fail
 git show "%TO%:core/bootstrap.php" | findstr /L /C:"const CMS_VERSION = '3.6.1';" >nul || goto fail
+git show "%TO%:core/bootstrap.php" | findstr /L /C:"const CMS_DISPLAY_VERSION = CMS_VERSION;" >nul || goto fail
 set "OUT=%USERPROFILE%\Downloads\Arzamas-3.6.0-to-3.6.1.zip"
 if exist "%OUT%" goto exists
 if exist "%OUT%.sha256" goto exists

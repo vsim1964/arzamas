@@ -66,6 +66,7 @@ jobs:
           node tests/public-menu.js
           php tests/image-optimization.php
           php tests/unit.php
+          php tests/version-consistency.php
           php tests/block-options.php
           php tests/rich-import.php
           node tests/rich-markdown.js

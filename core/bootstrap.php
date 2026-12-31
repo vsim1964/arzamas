@@ -7,7 +7,8 @@ core_update_guard(dirname(__DIR__));
 
 const CMS_VERSION = '3.6.1';
 const CMS_NAME = 'Арзамас';
-const CMS_DISPLAY_VERSION = '3.5.29';
+// Compatibility alias for existing templates and extensions. Keep one version source.
+const CMS_DISPLAY_VERSION = CMS_VERSION;
 const CMS_SCHEMA_VERSION = 22;
 const CMS_ROOT = __DIR__ . '/..';
 const CMS_CONFIG = CMS_ROOT . '/site/config/local.php';
