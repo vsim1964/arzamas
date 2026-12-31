@@ -59,7 +59,32 @@ function rich_import_office_lists(DOMElement $parent): void
     $flush();
 }
 
-function rich_import_html(string $raw): array
+// Embedded raster files in newly imported documents use the same upload optimizer.
+function rich_import_image(string $src,?array $options,array &$warnings): string
+{
+    if(!$options||!$options['enabled']||!preg_match('~\Adata:(image/(?:png|jpeg|webp|gif));base64,~D',$src,$m)){return $src;}
+    $raw=base64_decode(substr($src,strpos($src,',')+1),true);
+    $info=is_string($raw)?@getimagesizefromstring($raw):false;
+    if(!$info){return $src;}
+    $tmp=null;
+    try{
+        $path='';
+        if($m[1]==='image/jpeg'){
+            $tmp=tmpfile();
+            if(!$tmp||fwrite($tmp,$raw)!==strlen($raw)||!fflush($tmp)){throw new InvalidArgumentException('Не удалось записать временное изображение.');}
+            $path=stream_get_meta_data($tmp)['uri'];
+        }
+        $out=image_optimized_raster(['raw'=>$raw,'mime'=>$m[1],'width'=>$info[0],'height'=>$info[1],'path'=>$path],$options,true);
+        $result=rich_image('data:'.$out['mime'].';base64,'.base64_encode($out['raw']));
+        if($result!==null){return $result;}
+    }catch(InvalidArgumentException $error){
+        // An optional conversion must not drop an otherwise accepted document image.
+    }finally{if(is_resource($tmp)){fclose($tmp);}}
+    $warnings['optimization']='Одно или несколько изображений сохранены в исходном формате: оптимизация не удалась. Их можно повторно загрузить через меню «Изображения».';
+    return $src;
+}
+
+function rich_import_html(string $raw,?array $imageOptions=null): array
 {
     $doc=rich_document($raw);$body=$doc->getElementsByTagName('body')->item(0);
     if(!$body){return ['html'=>'','warnings'=>[]];}
@@ -77,7 +102,7 @@ function rich_import_html(string $raw): array
                 $alt=trim($node->getAttribute('alt'));
                 $node->parentNode->replaceChild($doc->createTextNode($alt!==''?'[Изображение: '.$alt.']':'[Изображение не перенесено]'),$node);
                 $warnings['images']='Недоступные, внешние или превышающие лимит изображения заменены текстовыми пометками. Вставьте их отдельно через меню «Изображения».';
-            }else{$node->setAttribute('src',$src);$images++;}
+            }else{$node->setAttribute('src',rich_import_image($src,$imageOptions,$warnings));$images++;}
         }elseif($tag==='p'||$tag==='div'){
             $class=$node->getAttribute('class');$style=rich_style($node);
             $target=null;
@@ -108,6 +133,7 @@ final class RichDocxImport
     private ZipArchive $zip;
     private array $styles=[],$numbers=[],$abstract=[],$relations=[],$warnings=[],$listValues=[];
     private int $images=0,$imageBytes=0,$nodes=0;
+    public function __construct(private ?array $imageOptions=null){}
     private function warn(string $key,string $text):void{$this->warnings[$key]=$text;}
     private function children(DOMNode $node,string $name=''):array
     {
@@ -215,7 +241,7 @@ final class RichDocxImport
                 $raw=$this->read($path,1048576);
                 if($raw!==null&&($info=@getimagesizefromstring($raw))){
                     $src=rich_image('data:'.$info['mime'].';base64,'.base64_encode($raw));
-                    if($src!==null){$this->images++;$this->imageBytes+=strlen($raw);return '<img src="'.e($src).'" alt="'.e($alt).'">';}
+                    if($src!==null){$this->images++;$this->imageBytes+=strlen($raw);$src=rich_import_image($src,$this->imageOptions,$this->warnings);return '<img src="'.e($src).'" alt="'.e($alt).'">';}
                 }
             }
         }

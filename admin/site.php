@@ -26,7 +26,6 @@ try{
      theme_setting_set($pdo,'image_quality',(string)$quality);
      theme_setting_set($pdo,'image_target_kb',(string)$target);
      theme_setting_set($pdo,'image_max_side',$side);
-     theme_setting_set($pdo,'image_png_lossless',post_string('png')==='1'?'1':'0');
      $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
    }elseif($action==='alias'){
@@ -60,15 +59,14 @@ page_start('Настройки сайта',true);
 <?php render_target_select($options,(int)($settings['home_id']??0),$settings['home_kind']??'default'); ?><button>Сохранить главную страницу</button></form><small>Если выбранный источник удалён или отключён, отображается главная страница по профилю сайта.</small></section>
 <?php $imageOptions=image_optimization_settings($settings); ?>
 <section class="panel" id="image-optimization"><h2>Оптимизация изображений</h2>
-<?php if(!image_optimizer_available()||!function_exists('exif_read_data')): ?><p class="notice error">Для преобразования JPEG и WebP включите PHP GD с WebP и EXIF. GD/WebP: <?= image_optimizer_available()?'доступно':'нет' ?>; EXIF: <?= function_exists('exif_read_data')?'доступно':'нет' ?>.</p><?php endif; ?>
+<?php if(!image_optimizer_available()||!function_exists('exif_read_data')): ?><p class="notice error">Для преобразования PNG, JPEG и WebP включите PHP GD с WebP и EXIF. GD/WebP: <?= image_optimizer_available()?'доступно':'нет' ?>; EXIF: <?= function_exists('exif_read_data')?'доступно':'нет' ?>.</p><?php endif; ?>
 <?php if(!function_exists('curl_init')): ?><p class="notice error">Для загрузки изображений по URL включите PHP cURL (extension=curl).</p><?php endif; ?>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="image_optimization">
 <label class="checkbox-label"><input type="checkbox" name="enabled" value="1" <?= $imageOptions['enabled']?'checked':'' ?>> Автоматически оптимизировать при загрузке</label>
 <label>Качество WebP (60–100)<input type="number" name="quality" min="60" max="100" required value="<?= e($imageOptions['quality']) ?>"></label>
-<label>Целевой объём фотографии (КБ, 50–5000)<input type="number" name="target_kb" min="50" max="5000" required value="<?= e($imageOptions['target_kb']) ?>"></label>
-<label>Максимальная длинная сторона фотографии<select name="max_side"><?php foreach(['1600'=>'1600 пикселей','2400'=>'2400 пикселей','3200'=>'3200 пикселей','original'=>'Исходное разрешение'] as $key=>$label): ?><option value="<?= e($key) ?>" <?= (string)$key===$imageOptions['max_side']?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
-<label class="checkbox-label"><input type="checkbox" name="png" value="1" <?= $imageOptions['png']?'checked':'' ?>> Оптимизировать PNG без потерь</label>
-<p class="muted">PNG сохраняет разрешение и прозрачность. GIF и анимированный WebP сохраняются без перекодирования. Встроенные SVG проходят отдельную проверку. Лимиты: исходник 5 МБ, встроенное изображение 1 МБ и 3000 пикселей, весь HTML 4 МБ. При загрузке можно отказаться от оптимизации отдельного изображения. Целевой объём действует для обычных JPEG и WebP: разрешение уменьшается при необходимости до 320 пикселей, качество сохраняется. При исходном разрешении, анимации, прозрачности, профиле или EXIF в WebP и PNG без потерь предел может быть превышен. Ранее загруженные файлы автоматически не изменяются. Для существующих обложек, дополнительных изображений и блоков отметьте «Оптимизировать текущее изображение» в форме редактирования. Для выборочной офлайн-обработки используйте tools/optimize-existing-images.php (см. docs/IMAGE_OPTIMIZATION.md).</p>
+<label>Целевой объём изображения (КБ, 50–5000)<input type="number" name="target_kb" min="50" max="5000" required value="<?= e($imageOptions['target_kb']) ?>"></label>
+<label>Максимальная длинная сторона изображения<select name="max_side"><?php foreach(['1600'=>'1600 пикселей','2400'=>'2400 пикселей','3200'=>'3200 пикселей','original'=>'Исходное разрешение'] as $key=>$label): ?><option value="<?= e($key) ?>" <?= (string)$key===$imageOptions['max_side']?'selected':'' ?>><?= e($label) ?></option><?php endforeach; ?></select></label>
+<p class="muted">Статические PNG и JPEG преобразуются в WebP с сохранением прозрачности. GIF, анимированные WebP и PNG сохраняются без перекодирования. Встроенные SVG проходят отдельную проверку. Лимиты: исходник 5 МБ, встроенное изображение 1 МБ и 3000 пикселей, весь HTML 4 МБ. При загрузке можно выбрать оригинал. Целевой объём — 300 КБ по умолчанию: разрешение уменьшается при необходимости до 320 пикселей, выбранное качество сохраняется. При исходном разрешении, анимации, прозрачности, профиле или EXIF в уже существующем WebP цель может быть превышена. Прежние изображения автоматически не изменяются. Для повторной обработки используйте форму редактирования материала или блока (см. docs/IMAGE_OPTIMIZATION.md).</p>
 <button>Сохранить настройки изображений</button></form></section>
 <section class="panel" id="page-addresses"><h2>Адреса страниц</h2><p>Материалы получают адреса автоматически. Для остальных типов страниц можно назначить короткий адрес вручную. Здесь можно изменить адрес вручную, например на bart. Старые числовые адреса продолжают работать. Для коротких адресов требуется Apache mod_rewrite.</p>
 <form method="post" data-target-form><?= csrf_field() ?><input type="hidden" name="action" value="alias"><input type="hidden" name="alias_id" value="<?= e($edit['id']??0) ?>">

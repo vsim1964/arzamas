@@ -61,10 +61,11 @@ try{
    if(!valid_label($siteName)){throw new InvalidArgumentException('Название сайта: от 1 до 160 символов.');}
    $data=theme_normalize($data);
    $file=$_FILES['logo']??[];
-   $newLogo=save_image(is_array($file)?$file:[],true);
+   $newLogo=save_image(is_array($file)?$file:[],post_string('logo_original')==='1',$logoReport);
    $nextLogo=$newLogo??(post_string('remove_logo')==='1'?'':$logo);
    theme_save($key,$data,$siteName,$nextLogo,$action==='activate');
    if($logo!==$nextLogo&&$logo!==''){remove_image($logo);}
+   if($newLogo){image_report_flash(['Логотип'=>$logoReport]);}
    redirect('admin/themes.php?theme='.$key.'&saved=1');
    }
   }catch(InvalidArgumentException|JsonException $error){if($newLogo){remove_image($newLogo);}$errorMessage=$error->getMessage();}
@@ -76,6 +77,7 @@ $colors=['background'=>'Фон страницы','surface'=>'Фон блоков
 $fonts=['system'=>'Системный','serif'=>'Georgia / Times New Roman','sans'=>'Arial / Helvetica','mono'=>'Моноширинный'];
 ?>
 <div class="admin-header"><div><p><a href="<?= e(url('admin/')) ?>">Управление</a></p><h1>Оформление</h1></div><a href="<?= e(url()) ?>" target="_blank" rel="noopener">Открыть сайт</a></div>
+<?php image_report_render(); ?>
 <?php if(isset($_GET['saved'])): ?><p class="notice">Настройки сохранены.</p><?php endif; ?>
 <?php if($errorMessage): ?><p class="notice error" role="alert"><?= e($errorMessage) ?></p><?php endif; ?>
 <?php if(isset($_GET['package_saved'])): ?><p class="notice"><?= $_GET['package_saved']==='deleted'?'Тема удалена. Файлы сохранены в защищённой резервной папке.':'Тема установлена. Активируйте её после проверки настроек.' ?></p><?php endif; ?>
@@ -110,7 +112,7 @@ $fonts=['system'=>'Системный','serif'=>'Georgia / Times New Roman','san
 <section class="panel"><h2>Название и логотип сайта</h2><p>Общие для всех тем.</p>
 <label for="site_name">Название</label><input id="site_name" name="site_name" maxlength="160" required value="<?= e($siteName) ?>">
 <?php if($logo!==''): ?><img class="image-preview" src="<?= e(url('logo.php')) ?>" alt="Текущий логотип"><label class="checkbox-label"><input type="checkbox" name="remove_logo" value="1"> Удалить логотип</label><?php endif; ?>
-<label for="logo">Загрузить логотип</label><input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><small>PNG, JPEG, WebP, GIF до 5 МБ. Новое изображение заменяет прежнее.</small></section>
+<label for="logo">Загрузить логотип</label><input id="logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><label class="checkbox-label"><input type="checkbox" name="logo_original" value="1"> Загрузить логотип без оптимизации</label><small>PNG, JPEG, WebP, GIF до 5 МБ. Новое изображение заменяет прежнее.</small></section>
 <p class="muted">Содержимое страниц, вступительные тексты и изображения настраиваются в <a href="<?= e(url('admin/block-library.php')) ?>">библиотеке блоков</a> и <a href="<?= e(url('admin/page-presentations.php')) ?>">представлениях страниц</a>.</p>
 <section class="panel"><h2>Цветовая гамма</h2><div class="theme-color-grid"><?php foreach($colors as $field=>$label): ?><div><label for="<?= e($field) ?>"><?= e($label) ?></label><input type="color" name="<?= e($field) ?>" id="<?= e($field) ?>" value="<?= e(preg_match('/^#[0-9a-fA-F]{6}$/D',(string)$data[$field])?$data[$field]:theme_defaults()[$field]) ?>"></div><?php endforeach; ?></div></section>
 <section class="panel"><h2>Типографика и макет</h2>

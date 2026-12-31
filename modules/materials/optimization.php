@@ -8,7 +8,7 @@ function image_optimization_settings(array $settings): array
     $side=(string)($settings['image_max_side']??'2400');
     return ['enabled'=>($settings['image_optimize']??'1')==='1','quality'=>$quality===false?85:$quality,
         'max_side'=>in_array($side,['1600','2400','3200','original'],true)?$side:'2400',
-        'png'=>($settings['image_png_lossless']??'1')==='1','target_kb'=>$target===false?300:$target];
+        'target_kb'=>$target===false?300:$target];
 }
 
 function image_optimizer_available(): bool
@@ -80,8 +80,8 @@ function image_png_chunk(string $type,string $data): string
 }
 
 // Recompress IDAT bytes only, keeping pixel data, alpha, profiles and all other chunks.
-// Only simple opaque 8-bit RGB PNG may also be considered for lossless WebP conversion.
-function image_png_optimize(string $raw): array
+// The upload path uses this parser without recompression to detect APNG safely.
+function image_png_optimize(string $raw,bool $recompress=true): array
 {
     $length=strlen($raw);$chunks=[];$idat='';$first=null;$simple=true;$animated=false;$end=false;
     if(substr($raw,0,8)!=="\x89PNG\r\n\x1a\n"){throw new InvalidArgumentException('Некорректный PNG.');}
@@ -104,7 +104,7 @@ function image_png_optimize(string $raw): array
         if($tag==='IEND'){$end=$offset===$length&&$n===0;break;}
     }
     if(!$end||$first===null||$idat===''){throw new InvalidArgumentException('Неполный PNG.');}
-    if($animated){return ['raw'=>$raw,'simple'=>false,'animated'=>true];}
+    if($animated||!$recompress){return ['raw'=>$raw,'simple'=>$simple&&!$animated,'animated'=>$animated];}
     $budget=min(32*1024*1024,intdiv(image_memory_budget(),4));
     if($budget>0&&function_exists('zlib_decode')){
         $pixels=@zlib_decode($idat,$budget);
@@ -174,7 +174,8 @@ function image_gd_fits(array $image,int $side): bool
 {
     [$w,$h]=image_fit_dimensions($image['width'],$image['height'],$side);
     // Resize before EXIF rotation so a portrait does not require two full-size buffers.
-    $estimate=max($image['width']*$image['height']*5+$w*$h*7,$w*$h*12)+8*1024*1024;
+    $sourceBytes=$image['width']*$image['height']*($image['mime']==='image/png'?9:5);
+    $estimate=max($sourceBytes+$w*$h*7,$w*$h*12)+8*1024*1024;
     return $estimate<=image_memory_budget();
 }
 
@@ -188,21 +189,8 @@ function image_optimized_raster(array $image,array $options,bool $inline=false):
     if($options['enabled']){
         if($mime==='image/gif'){
             $notice='GIF сохранён без перекодирования, чтобы не потерять анимацию.';
-        }elseif($mime==='image/png'){
-            if($options['png']){
-                $png=image_png_optimize($raw);$raw=$png['raw'];
-                // GD quantizes alpha and 16-bit channels. Never send those PNGs through it.
-                if($png['simple']&&image_optimizer_available()&&defined('IMG_WEBP_LOSSLESS')&&image_gd_fits($image,max($w,$h))){
-                    $im=@imagecreatefromstring($raw);
-                    if($im){
-                        try{$candidate=image_gd_webp($im,IMG_WEBP_LOSSLESS);
-                            if(strlen($candidate)<strlen($raw)){$raw=$candidate;$mime='image/webp';}
-                        }catch(InvalidArgumentException $error){/* Keep valid PNG. */}
-                        unset($im);
-                    }
-                }
-                $notice='PNG оптимизирован без изменения разрешения и прозрачности.';
-            }else{$notice='PNG сохранён без изменений.';}
+        }elseif($mime==='image/png'&&image_png_optimize($raw,false)['animated']){
+            $notice='Анимированный PNG сохранён без перекодирования.';
         }else{
             $webp=$mime==='image/webp'?image_webp_flags($raw):null;
             if($webp&&($webp['animated']||$webp['exif']||$webp['profile']||$webp['alpha'])){
@@ -219,6 +207,23 @@ function image_optimized_raster(array $image,array $options,bool $inline=false):
                 if(!image_gd_fits($image,$side)){throw new InvalidArgumentException('Изображение требует слишком много памяти. Уменьшите исходное разрешение или увеличьте memory_limit PHP.');}
                 $im=@imagecreatefromstring($raw);
                 if(!$im){throw new InvalidArgumentException('Не удалось декодировать изображение.');}
+                // Palette PNGs (including tRNS) must become truecolor before WebP encoding.
+                if(!imageistruecolor($im)&&!imagepalettetotruecolor($im)){
+                    throw new InvalidArgumentException('Не удалось преобразовать палитру изображения.');
+                }
+                imagealphablending($im,false);imagesavealpha($im,true);
+                // Truecolor/grayscale PNG tRNS is a transparent color key, not an alpha channel.
+                // GD's WebP encoder does not honor the key. Copy onto transparent pixels first.
+                if($mime==='image/png'&&imagecolortransparent($im)>=0){
+                    $alpha=imagecreatetruecolor(imagesx($im),imagesy($im));
+                    if(!$alpha){throw new InvalidArgumentException('Не удалось выделить память для прозрачного изображения.');}
+                    imagealphablending($alpha,false);imagesavealpha($alpha,true);
+                    imagefill($alpha,0,0,imagecolorallocatealpha($alpha,0,0,0,127));
+                    if(!imagecopy($alpha,$im,0,0,0,0,imagesx($im),imagesy($im))){
+                        throw new InvalidArgumentException('Не удалось сохранить прозрачность PNG.');
+                    }
+                    $im=$alpha;unset($alpha);
+                }
                 [$fitW,$fitH]=image_fit_dimensions(imagesx($im),imagesy($im),$side);
                 $im=image_gd_resize($im,$fitW,$fitH);
                 $im=image_gd_orient($im,$orientation);
@@ -233,18 +238,18 @@ function image_optimized_raster(array $image,array $options,bool $inline=false):
                     $scaled=image_gd_resize($im,$targetW,$targetH);
                     $candidate=image_gd_webp($scaled,$options['quality']);
                 }
-                // A JPEG is always converted; an existing WebP is kept if no improvement.
-                if($mime==='image/jpeg'||max($w,$h)>$side||strlen($candidate)<strlen($raw)){
+                // Static PNG and JPEG always become WebP, even when the source is smaller.
+                if($mime!=='image/webp'||max($w,$h)>$side||strlen($candidate)<strlen($raw)){
                     $raw=$candidate;$mime='image/webp';$w=$targetW;$h=$targetH;
                 }
                 unset($scaled,$im,$candidate);
-                $notice='Фотография обработана в WebP.';
+                $notice='Изображение обработано в WebP.';
             }
         }
     }
     if($options['enabled']&&strlen($raw)>$target){$notice.=' Целевой объём не достигнут: сохранено выбранное качество, разрешение или особый формат.';}
     if(strlen($raw)>$limit||max($w,$h)>$dimensionLimit){
-        throw new InvalidArgumentException($inline?'Изображение не укладывается в лимит встроенного изображения (1 МБ, 3000 пикселей). PNG без потерь и анимацию не уменьшаем принудительно. Используйте меньший исходник или обложку.':'Изображение превышает допустимые 5 МБ или 10000 пикселей.');
+        throw new InvalidArgumentException($inline?'Изображение не укладывается в лимит встроенного изображения (1 МБ, 3000 пикселей). Анимацию и особые форматы не уменьшаем принудительно. Используйте меньший исходник или обложку.':'Изображение превышает допустимые 5 МБ или 10000 пикселей.');
     }
     return ['raw'=>$raw,'mime'=>$mime,'width'=>$w,'height'=>$h,'notice'=>$notice];
 }

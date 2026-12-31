@@ -11,16 +11,18 @@ document.querySelectorAll("[data-field-image]").forEach(editor => {
         value.value = JSON.stringify({src,alt:alt.value});
         preview.src = src; preview.alt = alt.value; preview.hidden = false;
     }
-    async function upload(payload) {
+    async function upload(payload, forceOptimize = false) {
         if (pending) return;
         pending = true;
         message.textContent = "Обработка изображения…";
+        payload.append("original", !forceOptimize && editor.querySelector("[data-image-original]").checked ? "1" : "0");
+        if (forceOptimize) payload.append("optimize", "1");
         payload.append("csrf", form.querySelector('input[name="csrf"]').value);
         try {
             const response = await fetch(editor.dataset.upload,{method:"POST",body:payload,credentials:"same-origin"});
             const data = await response.json();
             if (!response.ok || !data.src) throw new Error(data.error || "Не удалось загрузить изображение.");
-            set(data.src); address.value = ""; message.textContent = data.notice || "Изображение готово. Сохраните материал.";
+            set(data.src); address.value = ""; message.textContent = data.src.split(";")[0].split("/")[1].toUpperCase() + ": " + Math.ceil(data.originalBytes/1024) + " КБ → " + Math.ceil(data.bytes/1024) + " КБ. " + (data.notice || "Изображение готово.") + " Сохраните материал.";
         } catch (err) { message.textContent = err.message || "Ошибка загрузки."; }
         finally { pending = false; file.value = ""; }
     }
@@ -28,6 +30,17 @@ document.querySelectorAll("[data-field-image]").forEach(editor => {
     editor.querySelector("[data-image-download]").addEventListener("click", () => {
         if (!address.value || !address.checkValidity()) { message.textContent = "Укажите корректный адрес изображения."; return; }
         const p = new FormData(); p.append("url",address.value); void upload(p);
+    });
+    editor.querySelector("[data-image-optimize]").addEventListener("click", async () => {
+        if (pending) return;
+        const v = current();
+        if (!v) { message.textContent = "Сначала загрузите изображение."; return; }
+        // Convert the validated, local data URI to an upload without network access.
+        const [header, encoded] = v.src.split(",", 2);
+        try {
+            const blob = new Blob([Uint8Array.from(atob(encoded), c => c.charCodeAt(0))], {type: header.slice(5, -7)});
+            const p = new FormData(); p.append("image", blob, "image"); await upload(p, true);
+        } catch (err) { message.textContent = err.message || "Ошибка обработки изображения."; }
     });
     editor.querySelector("[data-image-copy]").addEventListener("click", () => {
         if(pending)return;

@@ -168,14 +168,18 @@ if(class_exists('DOMDocument')){
     try{rich_source_images('{"cms-image:1":"https://example.org/image.png"}');check(false,'remote dictionary URL rejected');}catch(InvalidArgumentException $e){check(true,'remote dictionary URL rejected');}
 }
 $optimization=image_optimization_settings([]);
-check($optimization===['enabled'=>true,'quality'=>85,'max_side'=>'2400','png'=>true,'target_kb'=>300],'image optimization defaults');
+check($optimization===['enabled'=>true,'quality'=>85,'max_side'=>'2400','target_kb'=>300],'image optimization defaults');
 check(image_fit_dimensions(4000,3000,2400)===[2400,1800]&&image_fit_dimensions(600,400,2400)===[600,400],'resize without enlargement');
 $pixelData="\x00\xff\x00\x00\x80";
 $rgbaPng="\x89PNG\r\n\x1a\n".image_png_chunk('IHDR',pack('NNCCCCC',1,1,8,6,0,0,0)).image_png_chunk('IDAT',gzcompress($pixelData,0)).image_png_chunk('IEND','');
 $pngResult=image_png_optimize($rgbaPng);
 check(!$pngResult['simple']&&!$pngResult['animated']&&strlen($pngResult['raw'])<=strlen($rgbaPng),'transparent PNG is preserved');
-$pngOutput=image_optimized_raster(['raw'=>$rgbaPng,'mime'=>'image/png','width'=>1,'height'=>1,'path'=>''],$optimization,true);
-check($pngOutput['mime']==='image/png'&&$pngOutput['width']===1&&$pngOutput['height']===1,'transparent PNG not converted by GD');
+$pngInput=['raw'=>$rgbaPng,'mime'=>'image/png','width'=>1,'height'=>1,'path'=>''];
+check(image_optimized_raster($pngInput,array_replace($optimization,['enabled'=>false]),true)['raw']===$rgbaPng,'original PNG preserved');
+if(image_optimizer_available()){
+    $pngOutput=image_optimized_raster($pngInput,$optimization,true);
+    check($pngOutput['mime']==='image/webp'&&$pngOutput['width']===1&&$pngOutput['height']===1&&image_webp_flags($pngOutput['raw'])['alpha'],'transparent PNG converted to alpha WebP');
+}
 $riffChunk='VP8X'.pack('V',10)."\x02".str_repeat("\0",9);
 $riff='RIFF'.pack('V',strlen($riffChunk)+4).'WEBP'.$riffChunk;
 check(image_webp_flags($riff)['animated'],'WebP animation flag');

@@ -17,6 +17,7 @@ try{
     verify_csrf();
     $options=image_optimization_settings(site_settings());
     if(post_string('original')==='1'){$options['enabled']=false;}
+    elseif(post_string('optimize')==='1'){$options['enabled']=true;}
     if(isset($_POST['url'])){rich_image_reply(remote_image_prepare(post_string('url'),$options));}
     $file=$_FILES['image']??[];
     $image=image_uploaded_raster(is_array($file)?$file:[]);

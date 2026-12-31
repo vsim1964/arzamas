@@ -27,9 +27,11 @@ function render_field_image_editor(array $field,string $value,string $name): voi
     <input type="hidden" name="<?= e($name) ?>" data-image-value value="<?= e($image?$value:'') ?>">
     <img data-image-preview class="image-preview" <?= $image?'src="'.e($image['src']).'"':'hidden' ?> alt="<?= e($image['alt']??'') ?>">
     <input type="file" id="custom_<?= $id ?>" data-image-file accept="image/jpeg,image/png,image/webp,image/gif">
+    <label class="checkbox-label"><input type="checkbox" data-image-original> Загрузить без оптимизации (оригинал)</label>
     <input type="url" data-image-url placeholder="https://… (адрес изображения)" aria-label="Адрес изображения">
     <div class="form-actions"><button type="button" class="secondary" data-image-download>Загрузить по ссылке</button>
     <button type="button" class="secondary" data-image-copy>Выбрать из изображений этого материала</button>
+    <button type="button" class="secondary" data-image-optimize>Оптимизировать текущее изображение</button>
     <button type="button" class="secondary" data-image-remove>Очистить поле</button></div>
     <label>Альтернативный текст <input type="text" data-image-alt maxlength="255" value="<?= e($image['alt']??'') ?>"></label>
     <small data-image-message role="status">JPEG, PNG, WebP, GIF; после оптимизации до 1 МБ и 3000 пикселей. Файл хранится вместе с полем.</small>

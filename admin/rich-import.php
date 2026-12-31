@@ -17,11 +17,12 @@ try{
     if(!$user||(!any_content_permission($user,'create')&&!any_content_permission($user,'edit_own')&&!any_content_permission($user,'edit_any'))){rich_import_reply(['error'=>'Нет разрешения на редактирование материалов.'],403);}
     verify_csrf();
     $format=post_string('format');
-    if($format==='html'&&is_string($_POST['source']??null)){$result=rich_import_html($_POST['source']);}
+    $imageOptions=image_optimization_settings(site_settings());
+    if($format==='html'&&is_string($_POST['source']??null)){$result=rich_import_html($_POST['source'],$imageOptions);}
     elseif($format==='docx'){
         $f=$_FILES['document']??null;
         if(!is_array($f)||($f['error']??null)!==UPLOAD_ERR_OK||!is_string($f['tmp_name']??null)||!is_uploaded_file($f['tmp_name'])||($f['size']??0)>8*1024*1024){throw new InvalidArgumentException('Выберите документ DOCX до 8 МБ. Проверьте лимиты загрузки PHP.');}
-        $result=(new RichDocxImport())->convert($f['tmp_name']);
+        $result=(new RichDocxImport($imageOptions))->convert($f['tmp_name']);
     }else{throw new InvalidArgumentException('Документ не передан или формат не поддерживается.');}
     rich_import_reply($result+['text'=>rich_plain($result['html'])]);
 }catch(InvalidArgumentException $error){rich_import_reply(['error'=>$error->getMessage()],422);}

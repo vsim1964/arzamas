@@ -92,6 +92,7 @@ jobs:
           python3 tests/material-toc-browser.py
           php tests/field-settings.php
           php tests/field-image.php
+          node tests/field-image.js
           php tests/page-presentations.php
           php tests/material-exchange.php
           php tests/security.php

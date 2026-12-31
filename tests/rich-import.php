@@ -6,6 +6,7 @@ require __DIR__.'/../modules/materials/model.php';
 require __DIR__.'/../modules/materials/svg.php';
 require __DIR__.'/../modules/materials/rich.php';
 require __DIR__.'/../modules/materials/rich-import.php';
+require __DIR__.'/../modules/materials/optimization.php';
 function check(bool $ok,string $label):void{if(!$ok){throw new RuntimeException($label);}echo "OK: $label\n";}
 $html='<h1>Заголовок</h1><h6>Малый</h6><p align="center"><span style="font-weight:700;font-style:italic;text-decoration:underline line-through;vertical-align:super;color:#123456;background-color:yellow;font-family:Georgia;font-size:14pt;position:fixed" onclick="alert(1)">Текст</span></p><hr><blockquote>Цитата</blockquote><ol start="4"><li>А<ul><li>Б</li></ul></li></ol><table><tr><td colspan="2">Таблица</td></tr></table><del>Зачёркнуто</del><script>alert(1)</script><a href="javascript:alert(1)">Ссылка</a><img src="file:///private.png" alt="Фото"><input type="checkbox" checked>';
 $r=rich_import_html($html);$clean=$r['html'];
@@ -18,6 +19,14 @@ $office='<p style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">3. </s
 $converted=rich_import_html($office)['html'];
 check(str_contains($converted,'<ol start="3">')&&str_contains($converted,'<ul>')&&str_contains($converted,'Вложенный')&&str_contains($converted,'После')&&!str_contains($converted,'3. '),'Office list nesting and numbering');
 $line=rich_import_html('<p style="border-bottom:solid 1px black">&nbsp;</p>')['html'];check($line==='<hr>','Word paragraph separator');
+if(image_optimizer_available()){
+    $im=imagecreatetruecolor(32,32);imagealphablending($im,false);imagesavealpha($im,true);imagefill($im,0,0,imagecolorallocatealpha($im,1,2,3,127));
+    ob_start();imagepng($im);$png=ob_get_clean();
+    $source='<img src="data:image/png;base64,'.base64_encode($png).'">';
+    $result=rich_import_html($source,image_optimization_settings([]));
+    check(str_contains($result['html'],'data:image/webp;base64,')&&!$result['warnings'],'HTML raster optimized by shared uploader');
+    check(str_contains(rich_import_html($source,image_optimization_settings(['image_optimize'=>'0']))['html'],'data:image/png;base64,'),'HTML original settings respected');
+}
 $path=tempnam(sys_get_temp_dir(),'arz-docx-');
 try{
     $zip=new ZipArchive();check($zip->open($path,ZipArchive::CREATE|ZipArchive::OVERWRITE)===true,'create test DOCX');
@@ -28,10 +37,12 @@ try{
     $zip->addFromString('word/media/image.png',base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XWoQAAAAASUVORK5CYII='));
     $p=fn($level,$text)=>'<w:p><w:pPr><w:numPr><w:ilvl w:val="'.$level.'"/><w:numId w:val="9"/></w:numPr></w:pPr><w:r><w:t>'.$text.'</w:t></w:r></w:p>';
     $zip->addFromString('word/document.xml','<w:document xmlns:w="'.$w.'" xmlns:r="'.$rel.'" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Заголовок</w:t></w:r></w:p><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rStyle w:val="Derived"/><w:u w:val="single"/><w:highlight w:val="yellow"/><w:vertAlign w:val="superscript"/></w:rPr><w:t>Выделение</w:t></w:r><w:hyperlink r:id="r1"><w:r><w:t>Ссылка</w:t></w:r></w:hyperlink></w:p>'.$p(0,'Пункт').$p(1,'Вложенный').$p(0,'Следующий').'<w:p><w:pPr><w:pBdr><w:bottom w:val="single"/></w:pBdr></w:pPr></w:p><w:tbl><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>Таблица</w:t></w:r></w:p></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p><w:r><w:drawing><a:blip r:embed="r2"/></w:drawing></w:r></w:p></w:body></w:document>');
+    if(isset($png)){$zip->addFromString('word/media/image.png',$png);}
     $zip->close();
     $doc=(new RichDocxImport())->convert($path);$d=$doc['html'];
     foreach(['<h1>Заголовок</h1>','rich-center','<strong>','<em>','<u>','<sup>','color="#123456"','rich-highlight-ffff00','href="https://example.org/page"','<ol start="3">','<ul>','<hr>','colspan="2" rowspan="2"','Таблица','data:image/png;base64,'] as $part){check(str_contains($d,$part),'DOCX '.$part);}
     check(rich_clean($d)===$d&&!$doc['warnings'],'DOCX saved round trip');
+    if(isset($png)){check(str_contains((new RichDocxImport(image_optimization_settings([])))->convert($path)['html'],'data:image/webp;base64,'),'DOCX raster optimized by shared uploader');}
     $zip=new ZipArchive();$zip->open($path);$zip->addFromString('word/document.xml','<!DOCTYPE doc [<!ENTITY x SYSTEM "file:///etc/passwd">]><doc>&x;</doc>');$zip->close();
     try{(new RichDocxImport())->convert($path);check(false,'XML DTD rejected');}catch(InvalidArgumentException $e){check(true,'XML DTD rejected');}
 }finally{unlink($path);}

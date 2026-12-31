@@ -95,7 +95,7 @@ function reoptimize_existing_image(string $name,?array &$report): ?string
     $options=image_optimization_settings(site_settings());$options['enabled']=true;
     $result=image_optimized_raster(['raw'=>$raw,'mime'=>$expected,'width'=>$info[0],'height'=>$info[1],'path'=>$path],$options);
     $report=['originalBytes'=>strlen($raw),'bytes'=>strlen($result['raw']),'notice'=>$result['notice']];
-    if(strlen($result['raw'])>=strlen($raw)){
+    if($result['mime']===$expected&&strlen($result['raw'])>=strlen($raw)){
         $report['bytes']=strlen($raw);$report['notice']='Оставлен исходный файл: уменьшения объёма нет.';return null;
     }
     $report['notice'].=' Прежний файл сохранён: '.$name;
