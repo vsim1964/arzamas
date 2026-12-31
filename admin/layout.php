@@ -26,6 +26,7 @@ try{
     try{$draft=$loadArchive?layout_decode($draftJson):($active?layout_decode($activeJson):($parent['layout']??layout_defaults()));}
     catch(Throwable $e){$draft=$parent['layout']??layout_defaults();$error='Сохранённая конфигурация повреждена. Проверьте настройки перед сохранением.';}
     $back=layout_target_url($scope,$level,$id);
+    $fieldChoices=$orphan?[]:layout_field_choices_for_target($scope,$level,$id,$settings);
     $selectedBlock=material_id($_GET['block']??'');
     if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){
         verify_csrf();$action=post_string('action');
@@ -50,7 +51,18 @@ try{
             if(!in_array($action,['save','add','preset','complete','copy_parent'],true)||post_string('form_complete')!=='1'){throw new InvalidArgumentException('Форма передана не полностью.');}
             $raw=$_POST['items']??[];if(!is_array($raw)){throw new InvalidArgumentException('Некорректные размещения.');}
             if($action==='add'){
-                $selection=post_string('add_block');$blockId=material_id($selection);$region=post_string('add_region');$b=null;
+                $selection=post_string('add_block');$blockId=material_id($selection);$region=post_string('add_region');$b=null;$choice=null;
+                if(str_starts_with($selection,'field:')){
+                    $key=substr($selection,6);$choice=null;
+                    foreach($fieldChoices as $category){if(isset($category[$key])){$choice=$category[$key];break;}}
+                    if(!$choice||!isset($regions[$region])){throw new InvalidArgumentException('Выберите доступное публичное поле и регион.');}
+                    $draft=layout_normalize($scope,post_string('mode'),$raw,$library,array_key_exists('appearance',$_POST)?layout_appearance(['appearance'=>$_POST['appearance']]):layout_appearance($draft));
+                    if(layout_field_already_placed($raw,$library,$choice)){throw new InvalidArgumentException('Это поле уже есть в компоновке. Измените его регион, порядок или оформление.');}
+                    // Validate the current form before provisioning an unplaced definition.
+                    if(count($raw)>=100){throw new InvalidArgumentException('Достигнут предел размещений (100).');}
+                    $blockId=layout_field_library_block($choice,$library);
+                    $library=block_library_list();
+                }
                 if($selection==='builtin_material_toc'&&in_array($scope,['material','home'],true)&&isset($regions[$region])){
                     $blockId=material_toc_library_block();
                     $library=block_library_list();
@@ -58,7 +70,7 @@ try{
                 foreach($library as $candidate){if((int)$candidate['id']===$blockId){$b=$candidate;break;}}
                 if(!$b||!isset($regions[$region])){throw new InvalidArgumentException('Выберите блок и регион.');}
                 $weight=0;foreach($raw as $r){if(is_array($r)&&($r['region']??'')===$region){$weight=max($weight,(int)($r['weight']??0));}}
-                $raw[]=['block_id'=>$blockId,'region'=>$region,'weight'=>min(10000,$weight+10),'enabled'=>'1','show_title'=>$b['show_title']?'1':'0'];
+                $raw[]=['block_id'=>$blockId,'region'=>$region,'weight'=>min(10000,$weight+10),'enabled'=>'1','show_title'=>($choice['show_title']??$b['show_title'])?'1':'0'];
             }
             $appearance=array_key_exists('appearance',$_POST)?layout_appearance(['appearance'=>$_POST['appearance']]):layout_appearance($draft);
             if(!in_array($action,['copy_parent','preset'],true)){
@@ -148,8 +160,13 @@ block_options_editor($prefix.'[options]',$r['options']??[],$group,false,($group?
 <?php if($code==='content'): ?><div class="layout-native-marker">В режиме «Основное содержимое + блоки» здесь выводится встроенное содержимое страницы.</div><?php endif; ?>
 </section><?php endforeach; ?>
 </div></section>
-<section class="panel"><h2>Добавить блок из библиотеки</h2>
-<?php if($scope==='material'): ?><p><a href="<?= e(url('admin/fields.php')) ?>" target="_blank" rel="noopener">Создать блок из отдельного поля ↗</a>. После создания блока перезагрузите страницу; несохранённые изменения формы будут потеряны.</p><?php endif; ?><label for="add_block">Блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option><?php if(in_array($scope,['material','home'],true)&&!array_filter($library,static fn($b)=>$b['kind']==='material_toc'&&!empty($b['enabled']))): ?><option value="builtin_material_toc">Оглавление материала (создать автоматически)</option><?php endif; ?><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></select>
+<section class="panel"><h2>Добавить поле или блок</h2>
+<?php if($fieldChoices): ?><p>Выберите поле напрямую. Для него доступны те же индивидуальные настройки, что и для блока. При выводе отдельного поля автоматический вывод этого значения уступает ему место.</p><?php endif; ?>
+<label for="add_block">Поле или блок</label><select id="add_block" name="add_block"><option value="">— Выберите —</option>
+<?php foreach(['standard'=>'Стандартные поля','common'=>'Общие поля','typed'=>'Поля типа материала'] as $category=>$title): if(empty($fieldChoices[$category])){continue;} ?>
+<optgroup label="<?= e($title) ?>"><?php foreach($fieldChoices[$category] as $key=>$field): ?><option value="<?= e('field:'.$key) ?>"><?= e($field['display_label']??$field['label']) ?></option><?php endforeach; ?></optgroup>
+<?php endforeach; ?>
+<optgroup label="Библиотека блоков"><?php if($scope==='home'&&!array_filter($library,static fn($b)=>$b['kind']==='material_toc'&&!empty($b['enabled']))): ?><option value="builtin_material_toc">Оглавление материала (создать автоматически)</option><?php endif; ?><?php foreach($library as $b):if(!block_context_scope_compatible($b['kind'],$scope)){continue;} ?><option value="<?= e($b['id']) ?>"<?= $selectedBlock===(int)$b['id']?' selected':'' ?>><?= e($b['label'].' · '.(block_kinds()[$b['kind']]??$b['kind'])) ?></option><?php endforeach; ?></optgroup></select>
 <label for="add_region">Регион</label><select id="add_region" name="add_region"><?php foreach($regions as $k=>$r): ?><option value="<?= e($k) ?>"<?= $k==='content'?' selected':'' ?>><?= e($r['label']) ?></option><?php endforeach; ?></select><button name="action" value="add">Добавить в компоновку</button></section>
 <input type="hidden" name="form_complete" value="1"><div class="form-actions"><button name="action" value="save">Сохранить компоновку</button><a href="<?= e(url(page_presentation_url($scope,$level,$id))) ?>">К настройкам страницы</a></div></form>
 <?php block_options_assets(); page_end(); ?>

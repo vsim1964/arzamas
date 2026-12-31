@@ -8,7 +8,7 @@ require __DIR__.'/../modules/site/pages.php';
 require __DIR__.'/../modules/blocks/regions.php';
 require __DIR__.'/../modules/blocks/model.php';
 function verify_block(bool $ok,string $name): void{if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}echo "OK: $name\n";}
-verify_block(count(block_registry())===48,'48 registered built-in kinds');
+verify_block(count(block_registry())===49,'49 registered built-in kinds');
 foreach(['material_summary','material_date','material_author','material_updated','material_status','material_field','material_toc'] as $kind){verify_block(block_context_kind($kind)==='material','registered '.$kind);}
 $d=block_definition_normalize(array_replace(block_definition_defaults(),['label'=>'Search','kind'=>'search','body'=>'irrelevant']),[],[]);
 verify_block($d['body']===''&&!isset($d['region']),'system definition independent of placement');

@@ -46,7 +46,7 @@ function field_independent_block_plan(array $blocks,array $context,array $settin
         try{
             $block['options']=block_options($block['options']??$placementSettings['placement_options_'.($block['placement_id']??0)]??[]);
             $field=context_material_individual_field($block,$context['source']['fields']??[],$settings);
-            if($field){render_material_individual_field($block['kind'],$field);}
+            if($field&&!isset($claimed[(int)$field['id']])&&($field['field_type']==='entity_reference'? !empty($field['links']):trim((string)($field['field_value']??''))!=='')){render_material_individual_field($block['kind'],$field);}
             $html=(string)ob_get_clean();
             $block['independent_field_html']=$html;
             if($field&&trim($html)!==''){$claimed[(int)$field['id']]=true;}
@@ -94,9 +94,11 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
         $fieldContext['group_standard_placed']=array_values(array_map(static fn($b)=>$b['kind'],array_filter($blocks,static fn($b)=>block_matches($b,$context))));
 
     }
-    $catalog=null;$types=null;
+    $catalog=null;$types=null;$standardRendered=[];
     foreach($blocks as $block){
         if(!block_matches($block,$context)){continue;}
+        $standardKind=in_array($block['kind'],layout_standard_field_map(),true);
+        if($placements!==null&&$standardKind&&isset($standardRendered[$block['kind']])){continue;}
         $level=ob_get_level();ob_start();
         try{
             $localOptions=block_options($block['options']??$settings['placement_options_'.($block['placement_id']??0)]??[]);
@@ -132,7 +134,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             }elseif(isset(block_registry()[$block['kind']]['extension'])){
                 extension_render_block($block,$context);
             }elseif(block_context_kind($block['kind'])!==null){
-                render_context_block($block,in_array($block['kind'],['material_fields','material_outgoing','material_toc'],true)?$fieldContext:$context);
+                render_context_block($block,in_array($block['kind'],['material_fields','material_outgoing','material_toc','material_metadata'],true)?$fieldContext:$context);
             }else{
                 render_library_block($block,$context);
             }
@@ -142,6 +144,7 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
             require theme_template('block');
             $blockHtml=(string)ob_get_clean();
             $regions[$block['region']].=$blockHtml;
+            if($standardKind){$standardRendered[$block['kind']]=true;}
             if($regionParts!==null){$regionParts[$block['region']][]=['kind'=>$block['kind'],'html'=>$blockHtml];}
             if($renderedKinds!==null){$renderedKinds[$block['kind']]=($renderedKinds[$block['kind']]??0)+1;}
         }catch(Throwable $error){

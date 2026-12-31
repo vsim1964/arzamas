@@ -43,6 +43,7 @@ function block_registry(): array
         'material_terms'=>['label'=>'Классификация материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_outgoing'=>['label'=>'Прямые связи материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_incoming'=>['label'=>'Обратные связи материала','category'=>'Контекстные: материал','context'=>'material'],
+        'material_type_label'=>['label'=>'Тип материала','category'=>'Контекстные: материал','context'=>'material'],
         'material_metadata'=>['label'=>'Тип и дата материала','category'=>'Контекстные: материал','context'=>'material'],
         'vocabulary_title'=>['label'=>'Название словаря','category'=>'Контекстные: словарь','context'=>'vocabulary'],
         'vocabulary_description'=>['label'=>'Описание словаря','category'=>'Контекстные: словарь','context'=>'vocabulary'],

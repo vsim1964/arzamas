@@ -42,13 +42,15 @@ function render_context_block(array $block,array $context): void
     $source=$context['source'];$row=$source['row'];$id=(int)$row['id'];
     switch($kind){
         case 'material_title':
-            $tag=($context['layout_mode']??'')==='blocks'?'h1':'h2';echo '<'.$tag.' class="context-object-title">'.e($row['title']).'</'.$tag.'>';break;
+            $tag=isset($context['layout_mode'])?'h1':'h2';echo '<'.$tag.' class="context-object-title">'.e($row['title']).'</'.$tag.'>';break;
         case 'material_summary':
             if(trim((string)($row['summary']??''))!==''){echo '<p class="excerpt">'.e($row['summary']).'</p>';}break;
+        case 'material_type_label':
+            if(!empty($source['type']['label'])){echo '<p class="muted">'.e($source['type']['label']).'</p>';}break;
         case 'material_date':
-            echo '<time datetime="'.e($row['material_date']).'">'.e($row['material_date']).'</time>';break;
+            if(!empty($row['material_date'])){echo '<time datetime="'.e($row['material_date']).'">'.e($row['material_date']).'</time>';}break;
         case 'material_updated':
-            echo '<time>'.e($row['updated_at']??'').'</time>';break;
+            if(!empty($row['updated_at'])){echo '<time>'.e($row['updated_at']).'</time>';}break;
         case 'material_author':
             $q=database()->prepare('SELECT username FROM cms_users WHERE id=?');$q->execute([(int)$row['author_id']]);$name=$q->fetchColumn();
             if($name!==false){echo '<p>'.e($name).'</p>';}break;
@@ -99,8 +101,8 @@ function render_context_block(array $block,array $context): void
             $type=$source['type']??[];
             $display=type_metadata_options(site_settings(),(int)($type['id']??0));
             $parts=[];
-            if($display['show_type']&&!empty($type['label'])){$parts[]=e($type['label']);}
-            if($display['show_date']&&!empty($row['material_date'])){$parts[]='<time datetime="'.e($row['material_date']).'">'.e($row['material_date']).'</time>';}
+            if($display['show_type']&&!in_array('material_type_label',$context['group_standard_placed']??[],true)&&!empty($type['label'])){$parts[]=e($type['label']);}
+            if($display['show_date']&&!in_array('material_date',$context['group_standard_placed']??[],true)&&!empty($row['material_date'])){$parts[]='<time datetime="'.e($row['material_date']).'">'.e($row['material_date']).'</time>';}
             if($parts){echo '<p class="muted">'.implode(' · ',$parts).'</p>';}break;
         case 'vocabulary_title':
         case 'term_title':

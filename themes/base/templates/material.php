@@ -6,6 +6,15 @@ $fieldSettings=site_settings();
 $placedFieldIds=$context['material_explicit_field_ids']??$GLOBALS['cms_page_layout']['material_explicit_field_ids']??[];
 $fieldGroups=field_display_groups(field_group_filter(field_exclude_placed($fields,$placedFieldIds),$fieldSettings),$fieldSettings);
 $standard=type_group_standard_options($fieldSettings,(int)($type['id']??0));
+if(isset($GLOBALS['cms_page_layout']['layout_mode'])){
+    $rendered=$GLOBALS['cms_page_layout']['rendered_kinds']??[];
+    $standard=layout_standard_exclude_rendered($standard,$rendered);
+    if(!empty($rendered['material_metadata'])){
+        $metadata=type_metadata_options($fieldSettings,(int)($type['id']??0));
+        if($metadata['show_type']){$standard['type_label']=false;}
+        if($metadata['show_date']){$standard['material_date']=false;}
+    }
+}
 $hasSidebar=!empty($articleRegions['material_sidebar'])||!empty($fieldGroups['sidebar']);
 $fieldParagraphs=theme_render_option('field_paragraphs');
 ?>
@@ -24,7 +33,7 @@ $fieldParagraphs=theme_render_option('field_paragraphs');
 <?php if($standard['summary']&&trim((string)($row['summary']??''))!==''): ?><p class="excerpt"><?= e($row['summary']) ?></p><?php endif; ?>
 <?php if($standard['image_name']&&$row['image_name']): ?><img class="article-image" src="<?= e(url('image.php?id='.$row['id'])) ?>" alt=""><?php endif; ?>
 <?php render_positioned_fields($fieldGroups['before'],'before',$fieldParagraphs); ?>
-<?php if($standard['body']&&$standard['toc']&&empty($GLOBALS['cms_page_layout']['rendered_kinds']['material_toc'])): ?>
+<?php if(($standard['body']||!empty($rendered['material_text']))&&$standard['toc']&&empty($GLOBALS['cms_page_layout']['rendered_kinds']['material_toc'])): ?>
 <?php ob_start();render_material_toc($row);$tocHtml=(string)ob_get_clean();if($tocHtml!==''): ?><section class="material-toc-inline"><h2>Оглавление</h2><?= $tocHtml ?></section><?php endif; ?>
 <?php endif; ?>
 <?php if($standard['body']){render_article_body($row);} ?>

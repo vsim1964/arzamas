@@ -88,6 +88,7 @@ jobs:
           php tests/editor-fields.php
           php tests/field-clear.php
           php tests/layouts.php
+          php tests/layout-fields.php
           php tests/layout-appearance.php
           python3 tests/layout-appearance-browser.py
           php tests/field-registry.php
