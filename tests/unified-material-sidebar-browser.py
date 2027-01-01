@@ -34,15 +34,16 @@ probe=r'''<script>
    primaryLeading:s(document.querySelector('[data-block-kind="material_text"] .article-body')).lineHeight});
  const m=metrics();
  const checks={actual:f.length===3&&f[0].querySelector('dt').textContent==='Автор текста'&&f[2].querySelector('dt').textContent==='Этимология',
-  surface:m.pad==='14px'&&m.radius==='12px'&&m.font==='14px'&&px(m.leading,20.3)&&m.bg!=='rgba(0, 0, 0, 0)',
-  text:m.dt.every(x=>x==='11px')&&m.dd.every(x=>x==='14px')&&m.ddLeading.every(x=>px(x,20.3))&&m.paragraphs.every(x=>x[0]==='14px'&&px(x[1],20.3)&&x[2]==='0px'),
+  surface:m.pad==='14px'&&m.radius==='12px'&&m.font==='12px'&&px(m.leading,17.4)&&m.bg!=='rgba(0, 0, 0, 0)',
+  text:m.dt.every(x=>x==='12px')&&m.dd.every(x=>x==='12px')&&m.ddLeading.every(x=>px(x,17.4))&&m.paragraphs.every(x=>x[0]==='12px'&&px(x[1],17.4)&&x[2]==='0px'),
   sans:!(/Georgia|Times New Roman/.test(m.family))&&m.family.includes('sans-serif')&&f.every(e=>s(e.querySelector('dd')).fontFamily===m.family),
   separators:m.dividers.slice(0,2).every(x=>x[0]==='""'&&x[1]==='1px'&&x[2]==='0px'&&x[3]==='0px')&&m.dividers[2][0]==='none'&&m.width.every(w=>Math.abs(w-m.inside)<1),
+  spacing:f.slice(0,2).every(e=>s(e).marginBottom==='18px')&&f.every(e=>s(e.querySelector('dd')).whiteSpace==='normal')&&s(f[2].querySelector('p')).marginTop==='0px',
   singleSurface:f.every(e=>s(e).backgroundColor==='rgba(0, 0, 0, 0)'&&s(e).borderTopWidth==='0px'&&s(e.querySelector('dl')).borderTopWidth==='0px'&&s(e.querySelector('dd')).borderBottomWidth==='0px')};
- // An explicit style issued on a block by the engine must still take priority.
+ // Other explicit properties retain priority; sidebar text is fixed at 12px.
  const chosen=f[1];chosen.dataset.styleProps='font-size line-height color background-color padding border-radius';
  chosen.style.cssText='font-size:19px!important;line-height:1.7!important;color:#123456!important;background-color:#f5e4c8!important;padding:5px!important;border-radius:6px!important';
- checks.override=s(chosen).paddingTop==='5px'&&s(chosen).borderRadius==='6px'&&s(chosen.querySelector('dd')).fontSize==='19px'&&px(s(chosen.querySelector('dd')).lineHeight,32.3)&&s(chosen.querySelector('dd')).color==='rgb(18, 52, 86)'&&s(chosen).backgroundColor==='rgb(245, 228, 200)';
+ checks.override=s(chosen).paddingTop==='5px'&&s(chosen).borderRadius==='6px'&&s(chosen.querySelector('dd')).fontSize==='12px'&&px(s(chosen.querySelector('dd')).lineHeight,32.3)&&s(chosen.querySelector('dd')).color==='rgb(18, 52, 86)'&&s(chosen).backgroundColor==='rgb(245, 228, 200)';
  chosen.removeAttribute('style');chosen.removeAttribute('data-style-props');
  const menu=document.createElement('section');menu.className='site-block';menu.dataset.blockKind='menu';menu.textContent='Menu';a.append(menu);
  checks.trailingMenu=s(f[2],'::after').content==='none';
@@ -50,14 +51,14 @@ probe=r'''<script>
  grouped.querySelector('dl').innerHTML+='<dt>Поле 2</dt><dd class="article-body">Текст</dd>';
  a.insertBefore(grouped,menu);
  const dd=grouped.querySelectorAll('dd');
- checks.group=s(dd[0]).borderBottomWidth==='1px'&&s(dd[1]).borderBottomWidth==='0px'&&s(grouped,'::after').content==='none'&&s(f[2],'::after').borderBottomWidth==='1px';
+ checks.group=s(dd[0]).marginBottom==='18px'&&s(dd[0]).whiteSpace==='normal'&&s(dd[0]).borderBottomWidth==='1px'&&s(dd[1]).borderBottomWidth==='0px'&&s(grouped,'::after').content==='none'&&s(f[2],'::after').borderBottomWidth==='1px';
  grouped.remove();menu.remove();
  // Left and non-material pages are not selected by the new rule.
  const left=a.cloneNode(true);left.className='cms-composition-side cms-composition-left';left.dataset.region='left';a.before(left);
- checks.left=s(left).borderRadius!=='12px' || s(left).paddingTop!== '14px' || s(left.querySelector('dd')).fontSize!=='14px';
+ checks.left=s(left).borderRadius!=='12px' || s(left).paddingTop!== '14px' || s(left.querySelector('dd')).fontSize!=='12px';
  left.remove();
- document.body.dataset.pageScope='catalog';checks.other=s(a).borderRadius!=='12px'||s(a).paddingTop!=='14px'||s(a.querySelector('dd')).fontSize!=='14px';document.body.dataset.pageScope='material';
- document.body.dataset.layoutAppearance='cards';checks.cards=s(a.querySelector('dd')).fontSize!=='14px'||s(a).borderRadius!=='12px';document.body.dataset.layoutAppearance='unified';
+ document.body.dataset.pageScope='catalog';checks.other=s(a).borderRadius!=='12px'||s(a).paddingTop!=='14px'||s(a.querySelector('dd')).fontSize!=='12px';document.body.dataset.pageScope='material';
+ document.body.dataset.layoutAppearance='cards';checks.cards=s(a.querySelector('dd')).fontSize!=='12px'||s(a).borderRadius!=='12px';document.body.dataset.layoutAppearance='unified';
  const output=document.createElement('pre');output.id='arz-test-result';output.textContent=JSON.stringify({metrics:m,checks});document.body.append(output);
 })();
 </script>'''

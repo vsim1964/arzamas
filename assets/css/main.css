@@ -513,3 +513,9 @@ html.taxonomy-modal-open{overflow:hidden}
 .public-theme[data-page-scope="material"] :is(.cms-composition-right, .region-right) * {
     font-size: 12px !important;
 }
+
+/* 3.6.2: тот же размер внутри нативной колонки, включая оформленные блоки. */
+.public-theme .material-article .material-region-sidebar,
+.public-theme .material-article .material-region-sidebar * {
+    font-size: 12px !important;
+}
