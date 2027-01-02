@@ -5,7 +5,7 @@ if(PHP_SAPI!=='cli'){ini_set('display_errors','0');ini_set('display_startup_erro
 require_once __DIR__ . '/update-lock.php';
 core_update_guard(dirname(__DIR__));
 
-const CMS_VERSION = '3.6.2';
+const CMS_VERSION = '3.6.3';
 const CMS_NAME = 'Арзамас';
 // Compatibility alias for existing templates and extensions. Keep one version source.
 const CMS_DISPLAY_VERSION = CMS_VERSION;

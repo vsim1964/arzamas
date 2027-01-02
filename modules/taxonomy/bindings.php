@@ -111,16 +111,20 @@ function taxonomy_binding_apply(int $typeId,array $ids,string $action,?string $e
 }
 
 // Hidden controllers automatically hide their dependents for this editor only.
-function taxonomy_editor_groups(array $groups,array $settings,int $typeId): array
+function taxonomy_editor_groups(array $groups,array $settings,int $typeId,?array $local=null, array $rules=[]): array
 {
-    return array_values(array_filter($groups,static function($g)use($settings,$typeId){
+    $groups=array_values(array_filter($groups,static function($g)use($settings,$typeId){
         return !taxonomy_binding_hidden($settings,$typeId,(int)$g['id'])&&
             !taxonomy_binding_hidden($settings,$typeId,(int)($g['dependency']['controller']??0));
     }));
+    $local??=[];
+    foreach($groups as &$g){$config=free_tag_config($local,(int)$g['id']);if($config['enabled']&&free_tag_eligible((int)$g['id'],$g['terms'],$rules)){$g['free_tags']=$config;}}unset($g);
+    return $groups;
 }
 
 function taxonomy_editor_revision(array $groups): string
 {
+    foreach($groups as &$g){if(isset($g['free_tags'])){unset($g['terms']);}}unset($g);
     return hash('sha256',serialize($groups));
 }
 
@@ -173,6 +177,12 @@ function taxonomy_binding_usage(PDO $pdo,int $typeId): array
 
 function taxonomy_binding_delete_vocabulary_settings(PDO $pdo,int $vocabId): void
 {
+    $pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute(['free_tags_'.$vocabId]);
+    foreach($pdo->query("SELECT name,value FROM cms_settings WHERE name LIKE 'free_tag_pending_%'")->fetchAll() as $row){
+        $pending=json_decode($row['value'],true);
+        if(!isset($pending[$vocabId])||!preg_match('/\Afree_tag_pending_([1-9][0-9]*)\z/D',$row['name'],$m)){continue;}
+        unset($pending[$vocabId]);free_tag_store_pending($pdo,(int)$m[1],$pending);
+    }
     foreach(taxonomy_binding_settings($pdo) as $key=>$value){
         if(preg_match('/\Atype_taxonomy_hidden_[1-9][0-9]*_'. $vocabId .'\z/D',$key)){
             $pdo->prepare('DELETE FROM cms_settings WHERE name=?')->execute([$key]);

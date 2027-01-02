@@ -47,9 +47,12 @@ try {
     $fieldRevision=editor_form_revision($allDefinitions,$editorSettings,$typeId);
     $values = $id ? field_values($id) : [];
     $taxonomyVisible = type_taxonomy_editor_visible(site_settings(),$typeId);
-    $groups = $taxonomyVisible ? taxonomy_editor_groups(taxonomy_groups($typeId),taxonomy_binding_settings(database()),$typeId) : [];
+    $groups = $taxonomyVisible ? taxonomy_editor_groups(taxonomy_groups($typeId),taxonomy_binding_settings(database()),$typeId,$editorSettings,taxonomy_dependency_rules(database())) : [];
     $taxonomyRevision=taxonomy_editor_revision($groups);
+    $freePending=$id?free_tag_pending($editorSettings,$id):[];
+    $freeInput=[];foreach($freePending as $vid=>$names){$freeInput[$vid]=implode("\n",$names);}
     $selectedTerms = $taxonomyVisible && $id ? material_term_ids($id) : [];
+    $freeRevision=($freePending||array_filter($groups,static fn($g)=>isset($g['free_tags'])))?free_tag_revision($freePending,$id?material_term_ids($id):[]):'';
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($_POST === [] && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
             $errors[] = 'Запрос слишком велик. Проверьте размер изображения и лимит post_max_size в PHP.';
@@ -87,6 +90,10 @@ try {
             }
             $errors = array_merge($errors,validate_material($data));
             $data['taxonomy_editor']=post_string('taxonomy_editor');
+            $data['free_tags']=$_POST['free_tags']??[];
+            $data['free_revision']=post_string('free_revision');
+            if(!hash_equals($freeRevision,$data['free_revision'])){$errors[]='Теги или заявки изменились в другом сеансе. Скопируйте правки и откройте редактор заново.';$freeRevision=$data['free_revision'];}
+            try{free_tag_submission($groups,$data['free_tags'],$user);foreach($data['free_tags'] as $vid=>$value){$freeInput[$vid]=$value;}}catch(InvalidArgumentException $e){$errors[]=$e->getMessage();}
             $data['taxonomy_revision']=post_string('taxonomy_revision');
             if(!hash_equals($taxonomyRevision,$data['taxonomy_revision'])){$errors[]='Состав словарей изменился. Скопируйте правки и откройте редактор заново.';}
             try{type_taxonomy_editor_check($taxonomyVisible,$data['taxonomy_editor']);}
@@ -176,7 +183,8 @@ if(is_superadmin($user)&&is_array($conversionReport)&&$conversionReport['id']===
 <label class="checkbox-label"><input type="checkbox" name="sidebar_image_original" value="1"> Загрузить без оптимизации</label>
 <small>Сохранено для совместимости. Для новых изображений добавьте поле типа «Изображение». Основное изображение не изменяется.</small></details><?php endif; ?>
 <?php if($definitions): ?><h2 id="additional-fields" class="field-heading">Дополнительные поля</h2><?php field_set_editor($definitions,$values,$id,$typeId,$editorSettings); ?><?php endif; ?>
-<?php if($taxonomyVisible){render_taxonomy_fields($groups,$selectedTerms);} ?>
+<?php if($taxonomyVisible){render_taxonomy_fields($groups,$selectedTerms,$user,$freeInput);} ?>
+<input type="hidden" name="free_revision" value="<?= e($freeRevision) ?>">
 <input type="hidden" name="taxonomy_revision" value="<?= e($taxonomyRevision) ?>">
 <input type="hidden" name="taxonomy_editor" value="<?= $taxonomyVisible?'1':'0' ?>">
 <input type="hidden" name="field_revision" value="<?= e($fieldRevision) ?>">

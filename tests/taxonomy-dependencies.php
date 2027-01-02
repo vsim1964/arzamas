@@ -173,3 +173,10 @@ try{
         echo '</form></body></html>';
     }
 }finally{if($dbName!==null){$pdo->exec('DROP DATABASE `'.$dbName.'`');}}
+
+// Keep the free-taxonomy regression suite on the same CI paths, without
+// contaminating the special HTML fixture consumed by the browser test.
+if(!in_array('--html',$argv,true)){
+    passthru(escapeshellarg(PHP_BINARY).(php_ini_loaded_file()?' -c '.escapeshellarg(php_ini_loaded_file()):'').' '.escapeshellarg(__DIR__.'/free-tags.php'),$freeStatus);
+    if($freeStatus!==0){exit($freeStatus);}
+}

@@ -52,17 +52,27 @@ function type_taxonomy_editor_check(bool $visible,string $marker): void
 }
 
 // The material save already holds the type lock. Never replace assignments when hidden.
-function type_taxonomy_editor_apply_terms(PDO $pdo,int $id,int $typeId,array $termIds,?string $marker,?string $revision=null): void
+function type_taxonomy_editor_apply_terms(PDO $pdo,int $id,int $typeId,array $termIds,?string $marker,?string $revision=null,?array $freeNames=null,?array $actor=null,?string $freeRevision=null): void
 {
     $stmt=$pdo->prepare('SELECT value FROM cms_settings WHERE name=? FOR UPDATE');
     $stmt->execute(['type_taxonomy_editor_hidden_'.$typeId]);
     $visible=$stmt->fetchColumn()!=='1';
     if($marker!==null){type_taxonomy_editor_check($visible,$marker);}
+    if(!$visible&&!empty($freeNames)){throw new InvalidArgumentException('Таксономия скрыта в редакторе.');}
     if($visible){
         $all=taxonomy_groups($typeId);
-        $groups=taxonomy_editor_groups($all,taxonomy_binding_settings($pdo),$typeId);
+        $groups=taxonomy_editor_groups($all,taxonomy_binding_settings($pdo),$typeId,$freeNames!==null?site_settings():null,$freeNames!==null?taxonomy_dependency_rules($pdo):[]);
         if($revision!==null&&!hash_equals(taxonomy_editor_revision($groups),$revision)){
             throw new InvalidArgumentException('Состав словарей изменился. Скопируйте правки и откройте редактор заново.');
+        }
+        if($freeRevision!==null&&$freeRevision!==''){
+            $fresh=free_tag_revision(free_tag_pending(site_settings(),$id),material_term_ids($id));
+            if(!hash_equals($fresh,$freeRevision)){throw new InvalidArgumentException('Теги или заявки изменились в другом сеансе. Откройте редактор заново.');}
+        }
+        if($freeNames!==null){
+            [$groups,$termIds]=free_tag_apply($pdo,$id,$groups,$freeNames,$actor??[],$termIds);
+            $byId=array_column($groups,null,'id');
+            foreach($all as &$g){if(isset($byId[$g['id']])){$g=$byId[$g['id']];}}unset($g);
         }
         $old=material_term_ids($id);
         $new=taxonomy_editor_selection($all,$groups,$old,$termIds);
@@ -234,6 +244,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
     $pdo->beginTransaction();
     $oldSidebar=null;$changeSidebar=false;
     try {
+        if(!empty($data['free_tags'])){field_structure_lock($pdo);}
         $typeLock=$pdo->prepare('SELECT id FROM cms_content_types WHERE id=? FOR UPDATE');
         $typeLock->execute([$typeId]);
         if (!$typeLock->fetchColumn()) { throw new InvalidArgumentException('Тип материала удалён.'); }
@@ -294,7 +305,7 @@ function save_typed_material(int $id, array $data, ?string $image, int $author, 
         }
         save_active_scalar_fields($pdo,$saved,$definitions,$checked);
         save_material_references($pdo,$saved,$definitions,$checked);
-        type_taxonomy_editor_apply_terms($pdo,$saved,$typeId,$termIds,$data['taxonomy_editor']??null,$data['taxonomy_revision']??null);
+        type_taxonomy_editor_apply_terms($pdo,$saved,$typeId,$termIds,$data['taxonomy_editor']??null,$data['taxonomy_revision']??null,$data['free_tags']??null,$actor,$data['free_revision']??null);
         $pdo->commit();
         if($changeSidebar&&empty($data['keep_old_sidebar'])){remove_image($oldSidebar);}
         return $saved;

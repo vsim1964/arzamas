@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require_once __DIR__.'/dependencies.php';
 require_once __DIR__.'/bindings.php';
+require_once __DIR__.'/free-tags.php';
 
 function vocabularies(): array
 {
@@ -69,6 +70,11 @@ function taxonomy_save_term(int $vocabId,int $id,array $data): int
         if(!$lock->fetchColumn()){throw new InvalidArgumentException('Словарь не найден.');}
         $terms=vocabulary_terms($vocabId);
         if(!valid_term_parent($terms,$id,$data['parent'])){throw new InvalidArgumentException('Нельзя назначить термин его собственным родителем или выбрать его потомка.');}
+        $config=free_tag_config(site_settings(),$vocabId);
+        if($config['enabled']){
+            if($data['parent']){throw new InvalidArgumentException('Сначала отключите свободный ввод тегов для создания иерархии.');}
+            foreach($terms as $term){if((int)$term['id']!==$id&&free_tag_equal($term['label'],$data['label'])){throw new InvalidArgumentException('Термин с таким названием уже существует.');}}
+        }
         $parent=$data['parent']?:null;
         if($id){
             $existing=taxonomy_term($id);

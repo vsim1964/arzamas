@@ -151,6 +151,30 @@ def run():
                     check(request(path,dict(csrf=csrf,action='editor_visibility',taxonomy_editor='0'))[0]==303,'hide taxonomy independently')
                     check('data-taxonomy-vocab="'+vid+'"' not in request(edit)[1] and count()==1,'hidden editor keeps binding')
                     check(request(path,dict(csrf=csrf,action='editor_visibility',taxonomy_editor='1'))[0]==303 and 'data-taxonomy-vocab="'+vid+'"' in request(edit)[1],'show taxonomy restores editor')
+                    # Exercise free tagging through the actual administrative form after update.
+                    vocabpath='/admin/vocabulary-edit.php?id='+other
+                    status,page,_=request(vocabpath)
+                    if 'name="free_enabled"' in page:
+                        status,page,_=request(vocabpath,dict(csrf=hidden(page,'csrf'),label='Дополнительный словарь',machine_name='other_topics',description='',free_enabled='1',free_autocomplete='1',free_multiple='1'))
+                        check(status==303,'enable free tagging for an existing flat vocabulary')
+                        status,page,_=request(edit)
+                        field='free_tags['+other+']'
+                        check(status==200 and 'name="'+field+'"' in page and 'data-free-entry' in page,'actual material editor contains free-tag controls')
+                        def tagform(page,title,names):
+                            return dict(csrf=hidden(page,'csrf'),title=title,body='Текст теста',summary='',status='draft',material_date='2026-12-31',form_complete='1',taxonomy_editor='1',taxonomy_revision=hidden(page,'taxonomy_revision'),field_revision=hidden(page,'field_revision'),free_revision=hidden(page,'free_revision'),**{field:names})
+                        check(request(edit,tagform(page,'','Не сохранять'))[0]==200,'invalid material does not save tags')
+                        check(query("echo $p->query(\"SELECT COUNT(*) FROM cms_terms WHERE label='Не сохранять'\")->fetchColumn();")=='0','invalid material leaves vocabulary unchanged')
+                        status,page,_=request(edit)
+                        check(request(edit,tagform(page,'Свободные теги','Новый тег, НОВЫЙ ТЕГ, Тестовый термин'))[0]==303,'save new article with free names')
+                        check(query("echo $p->query(\"SELECT COUNT(*) FROM cms_terms WHERE label='Новый тег'\")->fetchColumn();")=='1','new tag saved exactly once')
+                        mid2=query("echo $p->query(\"SELECT id FROM cms_materials WHERE title='Свободные теги'\")->fetchColumn();")
+                        check(query('echo $p->query("SELECT COUNT(*) FROM cms_material_terms WHERE material_id='+mid2+'")->fetchColumn();')=='2','both existing and new tags assigned to the article')
+                        status,page,_=request('/admin/material-edit.php?id='+mid2)
+                        check('Новый тег' in page and 'data-free-existing' in page,'saved tag available on reopen')
+                        status,page,_=request(edit)
+                        check(request(edit,tagform(page,'Следующая статья','новый тег'))[0]==303,'reuse tag in next article')
+                        check(query("echo $p->query(\"SELECT COUNT(*) FROM cms_terms WHERE label='Новый тег'\")->fetchColumn();")=='1','next article does not duplicate tag')
+
                 except BaseException:
                     log.seek(0);print(log.read()[-5000:]);raise
                 finally:

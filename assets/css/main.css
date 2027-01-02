@@ -519,3 +519,11 @@ html.taxonomy-modal-open{overflow:hidden}
 .public-theme .material-article .material-region-sidebar * {
     font-size: 12px !important;
 }
+
+/* Free taxonomy: selectable existing terms and editable new tags. */
+.free-tag-editor { margin: .5rem 0 .8rem; }
+.free-tag-entry { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; flex-wrap: wrap; }
+.free-tag-entry input { flex: 1 1 14rem; min-width: 0; }
+.free-tag-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.free-tag-chips .free-tag-chip { padding: .3rem .65rem; border-radius: 1rem; font-size: .85rem; line-height: 1.3; }
+.free-tag-chips .free-tag-new { border: 1px dashed currentColor; }

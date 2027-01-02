@@ -152,6 +152,7 @@ function bulk_delete_materials(array $ids,array $user): void
         }
         $marks=implode(',',array_fill(0,count($ids),'?'));
         material_remove_incoming_references($pdo,$ids);
+        $pdo->prepare('DELETE FROM cms_settings WHERE name IN ('.$marks.')')->execute(array_map(static fn($id)=>'free_tag_pending_'.$id,$ids));
         $pdo->prepare('DELETE FROM cms_materials WHERE id IN ('.$marks.')')->execute($ids);
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction()){$pdo->rollBack();}throw $e;}
