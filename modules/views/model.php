@@ -91,7 +91,7 @@ function view_string(mixed $v): string{return is_string($v)?trim($v):'';}
 
 function view_default_config(): array
 {
-    return ['types'=>[],'columns'=>['title','date','body'],'conditions'=>[],'filters'=>[],'sort'=>'date','direction'=>'desc','format'=>'list','page_size'=>'all'];
+    return ['types'=>[],'columns'=>['title','date','body'],'conditions'=>[],'filters'=>[],'sort'=>'date','direction'=>'desc','format'=>'list','page_size'=>'all','excerpt_length'=>360,'excerpt_mode'=>'words','excerpt_ellipsis'=>true];
 }
 
 function view_normalize_config(array $raw,array $catalog,array $types): array
@@ -139,6 +139,16 @@ function view_normalize_config(array $raw,array $catalog,array $types): array
     $config['format']=view_string($raw['format']??'');
     if(!in_array($config['direction'],['asc','desc'],true)||!in_array($config['format'],['list','table','cards'],true)){throw new InvalidArgumentException('Проверьте формат и направление сортировки.');}
     $config['page_size']=view_page_size($raw['page_size']??'all');
+    $length=$raw['excerpt_length']??360;
+    $length=filter_var($length,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>10000]]);
+    if($length===false||($length!==0&&$length<20)){throw new InvalidArgumentException('Длина анонса: 0 (полностью) либо 20–10000 символов.');}
+    $mode=$raw['excerpt_mode']??'words';
+    if(!in_array($mode,['words','sentences'],true)){throw new InvalidArgumentException('Выберите способ сокращения анонса.');}
+    $ellipsis=$raw['excerpt_ellipsis']??true;
+    if(!in_array($ellipsis,[true,false,0,1,'0','1'],true)){throw new InvalidArgumentException('Некорректная настройка многоточия.');}
+    $config['excerpt_length']=$length;
+    $config['excerpt_mode']=$mode;
+    $config['excerpt_ellipsis']=in_array($ellipsis,[true,1,'1'],true);
     return $config;
 }
 
@@ -224,7 +234,8 @@ function view_query_plan(array $config,array $catalog,array $active,int $page): 
     $dir=$config['direction']==='asc'?'ASC':'DESC';
     $size=view_page_size($config['page_size']);
     $limit=$size==='all'?'':' LIMIT '.($size+1).' OFFSET '.((view_page_number($config,$page)-1)*$size);
-    $select='m.id,m.title,m.material_date,m.created_at,m.updated_at,COALESCE(mv.view_count,0) AS view_count,m.image_name,m.summary,m.status,(SELECT u.username FROM cms_users u WHERE u.id=m.author_id) AS author_name,LEFT(m.body,360) AS excerpt,t.label AS type_label,'.$sort.' AS sort_value';
+    $excerpt=in_array('body',$config['columns'],true)||in_array('summary',$config['columns'],true)?'m.body':"''";
+    $select='m.id,m.title,m.material_date,m.created_at,m.updated_at,COALESCE(mv.view_count,0) AS view_count,m.image_name,m.summary,m.status,(SELECT u.username FROM cms_users u WHERE u.id=m.author_id) AS author_name,'.$excerpt.' AS excerpt,t.label AS type_label,'.$sort.' AS sort_value';
     $sql='SELECT '.$select.' FROM cms_materials m JOIN cms_material_type_map mm ON mm.material_id=m.id JOIN cms_content_types t ON t.id=mm.type_id LEFT JOIN cms_material_views mv ON mv.material_id=m.id WHERE '.implode(' AND ',$conditions).' ORDER BY (sort_value IS NULL) ASC,sort_value '.$dir.',m.id DESC'.$limit;
     return [$sql,$params];
 }
@@ -237,7 +248,7 @@ function view_results(array $config,array $catalog,array $active,int $page): arr
     $more=$size!=='all'&&count($rows)>$size;
     if($size!=='all'){$rows=array_slice($rows,0,$size);}
     if(!$rows){return [$rows,$more];}
-    if(in_array('body',$config['columns'],true)||in_array('summary',$config['columns'],true)){$rows=material_excerpts($rows);}
+    if(in_array('body',$config['columns'],true)||in_array('summary',$config['columns'],true)){$rows=material_excerpts($rows,$config+view_default_config());}
     // Batch-load only selected public values and taxonomy links.
     $ids=array_map('intval',array_column($rows,'id'));
     $custom=[];$vocabs=[];$referenceFields=[];

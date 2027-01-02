@@ -70,3 +70,27 @@ function render_taxonomy_map_block(): void
     unset($v);
     require theme_template('taxonomy-map');
 }
+
+
+/** Counts only published material links. Pending free-tag requests are not term records. */
+function taxonomy_block_counts(int $vocab): array
+{
+    $q=database()->prepare("SELECT t.id,COUNT(m.id) AS total FROM cms_terms t LEFT JOIN cms_material_terms mt ON mt.term_id=t.id LEFT JOIN cms_materials m ON m.id=mt.material_id AND m.status='published' WHERE t.vocabulary_id=? GROUP BY t.id");
+    $q->execute([$vocab]);$counts=[];
+    foreach($q->fetchAll() as $row){$counts[(int)$row['id']]=(int)$row['total'];}
+    return $counts;
+}
+
+function render_taxonomy_block_terms(array $terms,string $format,array $counts=[]): void
+{
+    if($format==='list'){
+        ?><ul class="taxonomy-tree"><?php foreach($terms as $term): ?><li><?= e(str_repeat('— ',min(20,(int)$term['depth']))) ?><a href="<?= e(url('term.php?id='.$term['id'])) ?>"><?= e($term['label']) ?></a></li><?php endforeach; ?></ul><?php
+        return;
+    }
+    if($format==='comma'){
+        ?><div class="taxonomy-inline"><?php foreach($terms as $i=>$term): ?><?= $i?', ':'' ?><a href="<?= e(url('term.php?id='.$term['id'])) ?>"><?= e($term['label']) ?></a><?php endforeach; ?></div><?php
+        return;
+    }
+    $max=max(array_merge([1],array_values($counts)));
+    ?><ul class="taxonomy-cloud" role="list"><?php foreach($terms as $term): $count=$counts[(int)$term['id']]??0;$weight=min(5,(int)round(5*sqrt($count/$max))); ?><li><a class="tag-weight-<?= $weight ?>" href="<?= e(url('term.php?id='.$term['id'])) ?>"><?= e($term['label']) ?> <span class="tag-count">(<?= $count ?>)</span></a></li><?php endforeach; ?></ul><?php
+}

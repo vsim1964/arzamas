@@ -46,12 +46,12 @@ probe=r'''<script>
  checks.override=s(chosen).paddingTop==='5px'&&s(chosen).borderRadius==='6px'&&s(chosen.querySelector('dd')).fontSize==='12px'&&px(s(chosen.querySelector('dd')).lineHeight,32.3)&&s(chosen.querySelector('dd')).color==='rgb(18, 52, 86)'&&s(chosen).backgroundColor==='rgb(245, 228, 200)';
  chosen.removeAttribute('style');chosen.removeAttribute('data-style-props');
  const menu=document.createElement('section');menu.className='site-block';menu.dataset.blockKind='menu';menu.textContent='Menu';a.append(menu);
- checks.trailingMenu=s(f[2],'::after').content==='none';
+ checks.trailingMenu=s(f[2],'::after').borderBottomWidth==='1px';
  const grouped=f[1].cloneNode(true);grouped.dataset.blockKind='material_fields';
  grouped.querySelector('dl').innerHTML+='<dt>Поле 2</dt><dd class="article-body">Текст</dd>';
  a.insertBefore(grouped,menu);
  const dd=grouped.querySelectorAll('dd');
- checks.group=s(dd[0]).marginBottom==='18px'&&s(dd[0]).whiteSpace==='normal'&&s(dd[0]).borderBottomWidth==='1px'&&s(dd[1]).borderBottomWidth==='0px'&&s(grouped,'::after').content==='none'&&s(f[2],'::after').borderBottomWidth==='1px';
+ checks.group=s(dd[0]).marginBottom==='18px'&&s(dd[0]).whiteSpace==='normal'&&s(dd[0]).borderBottomWidth==='1px'&&s(dd[1]).borderBottomWidth==='0px'&&s(grouped,'::after').borderBottomWidth==='1px'&&s(f[2],'::after').borderBottomWidth==='1px';
  grouped.remove();menu.remove();
  // Left and non-material pages are not selected by the new rule.
  const left=a.cloneNode(true);left.className='cms-composition-side cms-composition-left';left.dataset.region='left';a.before(left);

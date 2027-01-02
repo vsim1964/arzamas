@@ -527,3 +527,23 @@ html.taxonomy-modal-open{overflow:hidden}
 .free-tag-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
 .free-tag-chips .free-tag-chip { padding: .3rem .65rem; border-radius: 1rem; font-size: .85rem; line-height: 1.3; }
 .free-tag-chips .free-tag-new { border: 1px dashed currentColor; }
+
+/* Native dictionary display formats. The list format keeps its historic tree. */
+.taxonomy-inline{overflow-wrap:anywhere;line-height:1.55}
+.taxonomy-cloud{list-style:none;display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 9px;margin:0;padding:0}
+.taxonomy-cloud li{list-style:none;margin:0;padding:0;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.taxonomy-cloud .tag-count{font-size:.8em;opacity:.8}
+.taxonomy-cloud a{font-size:.9em}
+.taxonomy-cloud .tag-weight-1{font-size:1em}
+.taxonomy-cloud .tag-weight-2{font-size:1.1em}
+.taxonomy-cloud .tag-weight-3{font-size:1.2em}
+.taxonomy-cloud .tag-weight-4{font-size:1.3em}
+.taxonomy-cloud .tag-weight-5{font-size:1.4em}
+/* A deliberate cloud format overrides the uniform 12px material sidebar
+   font only for cloud links; all other sidebar fields stay at 12px. */
+.public-theme[data-page-scope="material"] :is(.cms-composition-right,.region-right,.material-region-sidebar) .taxonomy-cloud a{font-size:12px!important}
+.public-theme[data-page-scope="material"] :is(.cms-composition-right,.region-right,.material-region-sidebar) .taxonomy-cloud .tag-weight-1{font-size:13px!important}
+.public-theme[data-page-scope="material"] :is(.cms-composition-right,.region-right,.material-region-sidebar) .taxonomy-cloud .tag-weight-2{font-size:14px!important}
+.public-theme[data-page-scope="material"] :is(.cms-composition-right,.region-right,.material-region-sidebar) .taxonomy-cloud .tag-weight-3{font-size:15px!important}
+.public-theme[data-page-scope="material"] :is(.cms-composition-right,.region-right,.material-region-sidebar) .taxonomy-cloud .tag-weight-4{font-size:16px!important}
+.public-theme[data-page-scope="material"] :is(.cms-composition-right,.region-right,.material-region-sidebar) .taxonomy-cloud .tag-weight-5{font-size:17px!important}

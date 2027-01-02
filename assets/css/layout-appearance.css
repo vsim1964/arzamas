@@ -98,12 +98,12 @@
     font-family:inherit;font-size:inherit;line-height:inherit;text-indent:0;
 }
 .public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) p:last-child{margin-bottom:0}
-/* Use the block's full width for the divider, independently of its inner dl.
-   Do not put a divider after the final actual field, even if a menu follows. */
-.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]):has(~.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"])){
-    position:relative;padding-bottom:10px;
+/* Every adjacent visible element in the unified material sidebar shares a divider.
+   Empty blocks are omitted by the renderer; the last actual block has no divider. */
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block.site-block:not(:last-child){
+    position:relative;padding-bottom:10px;margin-bottom:18px;
 }
-.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]):has(~.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]))::after{
+.public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:not(:last-child)::after{
     content:"";position:absolute;bottom:0;left:0;right:0;border-bottom:1px solid var(--cms-sidebar-divider,#c9c9c5);pointer-events:none;
 }
 .public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"]) .custom-values>dd:not(:last-child){
@@ -113,3 +113,29 @@
    Core nonce declarations on the block itself retain precedence. */
 .public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"])[data-style-props~="font-size"] .custom-values>dt{font-size:inherit!important}
 .public-theme.composed-page[data-page-scope="material"][data-layout-appearance="unified"] aside.cms-composition-right[data-region="right"]>.site-block:is([data-field-element],[data-block-kind="material_field"],[data-block-kind="material_common_field"],[data-block-kind="material_fields"],[data-block-kind="material_author"],[data-block-kind="material_date"],[data-block-kind="material_updated"],[data-block-kind="material_type_label"],[data-block-kind="material_status"],[data-block-kind="material_summary"],[data-block-kind="material_subtitle"])[data-style-props~="line-height"] .custom-values>dt{line-height:inherit!important}
+
+/* First rich-content element at the top of the main region is not a section
+   separator. Only remove its leading margin, not internal heading spacing. */
+.public-theme[data-page-scope="material"] :is(.cms-composition-content,.material-region-body,.region-content)>.site-block[data-block-kind="material_text"]:first-child>.rich-content>:is(h1,h2,h3,h4,h5,h6):first-child{
+    margin-top:0;
+}
+.public-theme[data-page-scope="material"] .material-region-body>.article-body.rich-content:first-child>:is(h1,h2,h3,h4,h5,h6):first-child{
+    margin-top:0;
+}
+
+/* Sidebars shared by array, catalog, search and term pages. Macrohistory
+   deliberately gives the outer view block zero padding, including lists.
+   Its title retains its own padding; only the list needs an inner inset. */
+.public-theme.theme-macrohistory.composed-page :is(.region-left,.region-right)>[data-block-kind="view"]>.view-list{
+    padding:12px 15px 14px;
+}
+.public-theme.theme-macrohistory.composed-page :is(.region-left,.region-right)>[data-block-kind="view"]>.table-wrap{
+    margin:10px 12px 14px;
+}
+.public-theme :is(.region-left,.region-right,.cms-composition-side,.material-region-sidebar) .site-block[data-block-kind="view"]>.view-list>.view-item+.view-item{
+    border-top:1px solid var(--cms-sidebar-divider,#c9c9c5);
+    margin-top:10px;padding-top:10px;
+}
+.public-theme[data-page-scope="material"][data-layout-appearance="unified"] .cms-composition-right>.site-block[data-block-kind="taxonomy"]>.block-title{
+    margin:0 0 3px;padding:0;font-weight:600;line-height:1.45;
+}

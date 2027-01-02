@@ -132,7 +132,9 @@ function prepare_public_regions(array $context,?array $placements=null,?array &$
                 if(!$vocab){ob_end_clean();continue;}
                 $terms=taxonomy_tree(vocabulary_terms((int)$vocab['id']));
                 if(!$terms){ob_end_clean();continue;}
-                ?><ul class="taxonomy-tree"><?php foreach($terms as $term): ?><li><?= e(str_repeat('— ',min(20,$term['depth']))) ?><a href="<?= e(url('term.php?id='.$term['id'])) ?>"><?= e($term['label']) ?></a></li><?php endforeach; ?></ul><?php
+                $format=taxonomy_block_format($block['body']??'');
+                $counts=$format==='cloud'?taxonomy_block_counts((int)$vocab['id']):[];
+                render_taxonomy_block_terms($terms,$format,$counts);
             }elseif($block['kind']==='view'){
                 $view=view_find((int)$block['view_id']);
                 if(!$view||!$view['enabled']){ob_end_clean();continue;}

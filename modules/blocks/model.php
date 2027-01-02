@@ -89,6 +89,16 @@ function block_kinds(): array
 {
     return array_map(static fn(array $d): string=>$d['label'],block_registry());
 }
+function taxonomy_block_formats(): array
+{
+    return ['list'=>'Вертикальный список','comma'=>'Через запятую','cloud'=>'Облако тегов'];
+}
+
+function taxonomy_block_format(mixed $value): string
+{
+    return is_string($value)&&isset(taxonomy_block_formats()[$value])?$value:'list';
+}
+
 function block_definition_defaults(): array
 {
     return ['label'=>'','kind'=>'text','body'=>'','view_id'=>null,'vocabulary_id'=>null,'enabled'=>1,'show_title'=>1,'item_limit'=>5];
@@ -185,6 +195,9 @@ function block_normalize(array $raw,array $views,array $vocabs,array $types): ar
     }elseif($data['kind']==='material_fields'){
         $options=block_options($data['body']);
         $data['body']=isset($options['group'])?json_encode(['group'=>$options['group']],JSON_THROW_ON_ERROR):'';
+    }elseif($data['kind']==='taxonomy'){
+        // Stored in the existing block body, no schema migration.
+        $data['body']=taxonomy_block_format($data['body']);
     }elseif($data['kind']!=='text'){$data['body']='';}
     if(($data['kind']==='view'&&!$data['view_id'])||($data['kind']==='taxonomy'&&!$data['vocabulary_id'])){throw new InvalidArgumentException('Выберите источник содержимого блока.');}
     if(!region_scope_compatible($data['region'],$data['page_scope'])){throw new InvalidArgumentException('Этот регион доступен только на странице материала или на главной с материалом в качестве источника.');}

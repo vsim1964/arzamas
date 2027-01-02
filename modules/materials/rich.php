@@ -302,20 +302,47 @@ function excerpt_text(string $text): string
     return rtrim($match[0]??'');
 }
 
-function rich_excerpt(string $html): string
+function view_excerpt_text(string $text, int $limit=360, string $mode='words', bool $ellipsis=true): string
+{
+    $text=trim(preg_replace('/[\s\p{Z}]+/u',' ',$text)??'');
+    if($limit===0||mb_strlen($text,'UTF-8')<=$limit){return $text;}
+    $budget=$limit-($ellipsis?1:0);
+    $part=mb_substr($text,0,$budget,'UTF-8');
+    $next=mb_substr($text,$budget,1,'UTF-8');
+    // If the next character is whitespace, the cut already ends on a word.
+    if(!preg_match('/^[\s\p{P}]/u',$next)&&!str_ends_with($part,' ')){
+        $part=preg_replace('/ [^ ]*$/u','',$part)??$part;
+    }
+    $part=rtrim($part);
+    if($mode==='sentences'){
+        preg_match_all('/[.!?…]+[»”"\)]*(?= |$)/u',$part,$matches,PREG_OFFSET_CAPTURE);
+        $last=end($matches[0]);
+        if($last!==false){
+            $sentence=substr($part,0,$last[1]+strlen($last[0]));
+            // Avoid a tiny teaser consisting of just an abbreviation or heading.
+            if(mb_strlen($sentence,'UTF-8')>=intdiv($budget,2)){$part=$sentence;}
+        }
+    }
+    if($ellipsis){return str_ends_with($part,'…')?$part:rtrim($part," .,:;!?").'…';}
+    return $part;
+}
+
+function rich_excerpt(string $html, ?array $options=null): string
 {
     $doc=rich_document($html);$body=$doc->getElementsByTagName('body')->item(0);
-    return $body?excerpt_text(rich_text_node($body,0,true)):'';
+    if(!$body){return '';}
+    $text=rich_text_node($body,0,true);
+    return $options===null?excerpt_text($text):view_excerpt_text($text,$options['excerpt_length'],$options['excerpt_mode'],$options['excerpt_ellipsis']);
 }
 
 // Read stored HTML in small batches; do not alter the article or search index.
-function material_excerpts(array $rows): array
+function material_excerpts(array $rows, ?array $options=null): array
 {
     if(!$rows){return $rows;}
     $positions=[];
     foreach($rows as $i=>&$row){
-        if(trim((string)($row['summary']??''))!==''){$row['excerpt']=$row['summary'];continue;}
-        $row['excerpt']=excerpt_text((string)$row['excerpt']);
+        if(trim((string)($row['summary']??''))!==''){$row['excerpt']=$options===null?$row['summary']:view_excerpt_text($row['summary'],$options['excerpt_length'],$options['excerpt_mode'],$options['excerpt_ellipsis']);continue;}
+        $row['excerpt']=$options===null?excerpt_text((string)$row['excerpt']):view_excerpt_text((string)$row['excerpt'],$options['excerpt_length'],$options['excerpt_mode'],$options['excerpt_ellipsis']);
         $positions[(int)$row['id']][]=$i;
     }
     unset($row);
@@ -326,7 +353,7 @@ function material_excerpts(array $rows): array
         $q->execute($ids);
         while($rich=$q->fetch()){
             $record=longread_unpack($rich['html']);
-            $excerpt=rich_excerpt($record['html']);
+            $excerpt=rich_excerpt($record['html'],$options);
             if($excerpt===''&&$record['longread']!==null){continue;}
             foreach($positions[(int)$rich['material_id']] as $i){$rows[$i]['excerpt']=$excerpt;}
         }
