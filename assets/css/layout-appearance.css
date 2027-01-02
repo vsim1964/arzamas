@@ -125,11 +125,12 @@
 
 /* Sidebars shared by array, catalog, search and term pages. Macrohistory
    deliberately gives the outer view block zero padding, including lists.
-   Its title retains its own padding; only the list needs an inner inset. */
-.public-theme.theme-macrohistory.composed-page :is(.region-left,.region-right)>[data-block-kind="view"]>.view-list{
+   Its title retains its own padding; only the list needs an inner inset.
+   Explicit cards already have outer padding; unified uses different regions. */
+.public-theme.theme-macrohistory.composed-page:not([data-layout-appearance]) :is(.region-left,.region-right)>[data-block-kind="view"]>.view-list{
     padding:12px 15px 14px;
 }
-.public-theme.theme-macrohistory.composed-page :is(.region-left,.region-right)>[data-block-kind="view"]>.table-wrap{
+.public-theme.theme-macrohistory.composed-page:not([data-layout-appearance]) :is(.region-left,.region-right)>[data-block-kind="view"]>.table-wrap{
     margin:10px 12px 14px;
 }
 .public-theme :is(.region-left,.region-right,.cms-composition-side,.material-region-sidebar) .site-block[data-block-kind="view"]>.view-list>.view-item+.view-item{
